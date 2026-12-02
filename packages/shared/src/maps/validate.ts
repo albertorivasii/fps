@@ -6,20 +6,21 @@
  * movement rules from doc 07 (walk/step-up, mantle, drop, ladders), and checks
  * the rules from doc 10 against that graph.
  */
+import { BODY, MANTLE, MOVEMENT } from '../config/player';
 import type { Facing, Lane, MapBrush, MapData, MapLadder, MapRamp, Vec3 } from './schema';
 
 /**
- * Movement and layout numbers the validator relies on (docs 07 and 10).
- * TODO: read the player numbers from `config/player.ts` once the scaffold lands.
+ * Numbers the validator relies on. Movement numbers come from `config/player.ts` (doc 07);
+ * the layout targets are doc 10's map rules.
  */
 export const MAP_RULES = {
-  playerHeight: 1.8,
-  capsuleRadius: 0.35,
-  stepUp: 0.4,
-  mantleMax: 1.6,
+  playerHeight: BODY.standHeight,
+  capsuleRadius: BODY.capsuleRadius,
+  stepUp: MOVEMENT.stepUpHeight,
+  mantleMax: MANTLE.maxHeight,
   /** Horizontal reach for a mantle or a drop between two surfaces. */
   mantleReach: 1.0,
-  runSpeed: 5.5,
+  runSpeed: MOVEMENT.walkSpeed,
   minSpawns: 12,
   maxSpawns: 16,
   spawnSurfaceTolerance: 0.05,
@@ -129,7 +130,11 @@ class BrushIndex {
     this.stamp = new Uint32Array(brushes.length);
     brushes.forEach((b, i) => {
       for (let bx = Math.floor(b.min[0] / this.size); bx <= Math.floor(b.max[0] / this.size); bx++)
-        for (let bz = Math.floor(b.min[2] / this.size); bz <= Math.floor(b.max[2] / this.size); bz++) {
+        for (
+          let bz = Math.floor(b.min[2] / this.size);
+          bz <= Math.floor(b.max[2] / this.size);
+          bz++
+        ) {
           const k = `${bx},${bz}`;
           let list = this.buckets.get(k);
           if (!list) this.buckets.set(k, (list = []));
@@ -160,9 +165,12 @@ class BrushIndex {
     for (const i of this.query(x0, z0, x1, z1)) {
       const b = this.brushes[i]!;
       if (
-        b.min[0] < x1 - EPS && b.max[0] > x0 + EPS &&
-        b.min[1] < y1 - EPS && b.max[1] > y0 + EPS &&
-        b.min[2] < z1 - EPS && b.max[2] > z0 + EPS
+        b.min[0] < x1 - EPS &&
+        b.max[0] > x0 + EPS &&
+        b.min[1] < y1 - EPS &&
+        b.max[1] > y0 + EPS &&
+        b.min[2] < z1 - EPS &&
+        b.max[2] > z0 + EPS
       )
         return true;
     }
@@ -173,9 +181,12 @@ class BrushIndex {
     for (const i of this.query(x, z, x, z)) {
       const b = this.brushes[i]!;
       if (
-        x > b.min[0] + EPS && x < b.max[0] - EPS &&
-        y > b.min[1] + EPS && y < b.max[1] - EPS &&
-        z > b.min[2] + EPS && z < b.max[2] - EPS
+        x > b.min[0] + EPS &&
+        x < b.max[0] - EPS &&
+        y > b.min[1] + EPS &&
+        y < b.max[1] - EPS &&
+        z > b.min[2] + EPS &&
+        z < b.max[2] - EPS
       )
         return true;
     }
@@ -236,7 +247,8 @@ function buildGraph(map: MapData, index: BrushIndex, cell: number): Graph {
       }
       for (const bi of index.query(x, z, x, z)) {
         const b = map.brushes[bi]!;
-        if (x < b.min[0] - EPS || x > b.max[0] + EPS || z < b.min[2] - EPS || z > b.max[2] + EPS) continue;
+        if (x < b.min[0] - EPS || x > b.max[0] + EPS || z < b.min[2] - EPS || z > b.max[2] + EPS)
+          continue;
         // a ramp wedge fills the space under its surface
         if (b.max[1] < rampTop - 0.05) continue;
         heights.push(b.max[1]);
@@ -246,7 +258,8 @@ function buildGraph(map: MapData, index: BrushIndex, cell: number): Graph {
       for (const h of heights) {
         if (h - last < 0.02) continue;
         last = h;
-        if (index.boxBlocked(x - r, h + R.stepUp, z - r, x + r, h + R.playerHeight, z + r)) continue;
+        if (index.boxBlocked(x - r, h + R.stepUp, z - r, x + r, h + R.playerHeight, z + r))
+          continue;
         if (h + R.playerHeight > map.bounds.max[1] + EPS) continue;
         hs.push(h);
         cellsOf.push(c);
@@ -255,7 +268,12 @@ function buildGraph(map: MapData, index: BrushIndex, cell: number): Graph {
   }
   cellStart[nx * nz] = hs.length;
   return {
-    nx, nz, cell, ox, oz, cellStart,
+    nx,
+    nz,
+    cell,
+    ox,
+    oz,
+    cellStart,
     nodeH: Float32Array.from(hs),
     nodeCell: Int32Array.from(cellsOf),
     count: hs.length,
@@ -270,7 +288,14 @@ function nodeXZ(g: Graph, n: number): [number, number] {
 }
 
 /** Nodes within `radius` of (x, z) whose height is within `tol` of `h`. */
-function nodesNear(g: Graph, x: number, z: number, radius: number, h: number, tol: number): number[] {
+function nodesNear(
+  g: Graph,
+  x: number,
+  z: number,
+  radius: number,
+  h: number,
+  tol: number,
+): number[] {
   const out: number[] = [];
   const i0 = Math.max(0, Math.floor((x - radius - g.ox) / g.cell));
   const i1 = Math.min(g.nx - 1, Math.floor((x + radius - g.ox) / g.cell));
@@ -331,7 +356,8 @@ function reach(
       const t = s / steps;
       const x = x0 + (x1 - x0) * t;
       const z = z0 + (z1 - z0) * t;
-      for (const dy of [0.1, 0.5, 0.9, 1.3, 1.7]) if (index.pointBlocked(x, y + dy, z)) return false;
+      for (const dy of [0.1, 0.5, 0.9, 1.3, 1.7])
+        if (index.pointBlocked(x, y + dy, z)) return false;
     }
     return true;
   };
@@ -351,7 +377,7 @@ function reach(
       for (let m = g.cellStart[c2]!; m < g.cellStart[c2 + 1]!; m++) {
         if (seen[m]) continue;
         const dh = g.nodeH[m]! - h;
-        let ok = false;
+        let ok: boolean;
         if (Math.abs(dh) <= R.stepUp + EPS) ok = adjacent;
         else {
           // forward: up to mantleMax, down any. reverse: the mirror image.
@@ -425,16 +451,21 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
   if (errors.length) return done();
 
   map.brushes.forEach((b, i) => {
-    if (!finite3(b.min) || !finite3(b.max)) return errors.push(`brush #${i}: min/max are not numeric`);
+    if (!finite3(b.min) || !finite3(b.max))
+      return errors.push(`brush #${i}: min/max are not numeric`);
     for (let a = 0; a < 3; a++)
-      if (!(b.min[a]! < b.max[a]!)) errors.push(`brush #${i}: min must be < max on axis ${'xyz'[a]} (${fmtV(b.min)} → ${fmtV(b.max)})`);
+      if (!(b.min[a]! < b.max[a]!))
+        errors.push(
+          `brush #${i}: min must be < max on axis ${'xyz'[a]} (${fmtV(b.min)} → ${fmtV(b.max)})`,
+        );
     if (!b.material) errors.push(`brush #${i}: missing material`);
     if (b.min.some((v, a) => v < bmin[a]! - EPS) || b.max.some((v, a) => v > bmax[a]! + EPS))
       warnings.push(`brush #${i}: extends outside the bounds`);
     return undefined;
   });
   map.ramps.forEach((r, i) => {
-    if (!finite3(r.from) || !finite3(r.to) || !(r.width > 0)) return errors.push(`ramp #${i}: bad from/to/width`);
+    if (!finite3(r.from) || !finite3(r.to) || !(r.width > 0))
+      return errors.push(`ramp #${i}: bad from/to/width`);
     const run = Math.hypot(r.to[0] - r.from[0], r.to[2] - r.from[2]);
     if (run < EPS) return errors.push(`ramp #${i}: from and to have the same xz position`);
     const slope = (Math.atan2(Math.abs(r.to[1] - r.from[1]), run) * 180) / Math.PI;
@@ -444,7 +475,8 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
   });
   map.ladders.forEach((l, i) => {
     if (!finite3(l.base) || !(l.height > 0)) errors.push(`ladder #${i}: bad base/height`);
-    if (!FACINGS.includes(l.facing)) errors.push(`ladder #${i}: facing must be one of ${FACINGS.join(' ')}`);
+    if (!FACINGS.includes(l.facing))
+      errors.push(`ladder #${i}: facing must be one of ${FACINGS.join(' ')}`);
   });
 
   // ---- lanes ---------------------------------------------------------------
@@ -453,8 +485,10 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
       errors.push(`lanes.${lane} is missing`);
 
   // ---- spawns (static) -----------------------------------------------------
-  if (map.spawns.length < R.minSpawns) errors.push(`only ${map.spawns.length} spawns (need ≥ ${R.minSpawns})`);
-  else if (map.spawns.length > R.maxSpawns) warnings.push(`${map.spawns.length} spawns (doc 10 asks for 12–16)`);
+  if (map.spawns.length < R.minSpawns)
+    errors.push(`only ${map.spawns.length} spawns (need ≥ ${R.minSpawns})`);
+  else if (map.spawns.length > R.maxSpawns)
+    warnings.push(`${map.spawns.length} spawns (doc 10 asks for 12–16)`);
   map.spawns.forEach((s, i) => {
     if (!finite3(s.pos) || !Number.isFinite(s.yaw)) return errors.push(`spawn #${i}: bad pos/yaw`);
     if (!LANES.includes(s.lane)) errors.push(`spawn #${i}: unknown lane "${String(s.lane)}"`);
@@ -469,17 +503,33 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
   const r = R.capsuleRadius;
   map.spawns.forEach((s, i) => {
     const [x, y, z] = s.pos;
-    if (x <= bmin[0] || x >= bmax[0] || z <= bmin[2] || z >= bmax[2] || y < bmin[1] || y + R.playerHeight > bmax[1])
+    if (
+      x <= bmin[0] ||
+      x >= bmax[0] ||
+      z <= bmin[2] ||
+      z >= bmax[2] ||
+      y < bmin[1] ||
+      y + R.playerHeight > bmax[1]
+    )
       errors.push(`spawn #${i} ${fmtV(s.pos)}: outside the bounds`);
     let onSurface = false;
     for (const b of map.brushes)
-      if (x >= b.min[0] - EPS && x <= b.max[0] + EPS && z >= b.min[2] - EPS && z <= b.max[2] + EPS &&
-          Math.abs(b.max[1] - y) <= R.spawnSurfaceTolerance) onSurface = true;
+      if (
+        x >= b.min[0] - EPS &&
+        x <= b.max[0] + EPS &&
+        z >= b.min[2] - EPS &&
+        z <= b.max[2] + EPS &&
+        Math.abs(b.max[1] - y) <= R.spawnSurfaceTolerance
+      )
+        onSurface = true;
     for (const ramp of map.ramps) {
       const h = rampHeightAt(ramp, x, z);
       if (h !== null && Math.abs(h - y) <= R.spawnSurfaceTolerance) onSurface = true;
     }
-    if (!onSurface) errors.push(`spawn #${i} ${fmtV(s.pos)}: not standing on a brush top or ramp (±${R.spawnSurfaceTolerance} m)`);
+    if (!onSurface)
+      errors.push(
+        `spawn #${i} ${fmtV(s.pos)}: not standing on a brush top or ramp (±${R.spawnSurfaceTolerance} m)`,
+      );
     map.brushes.forEach((b, bi) => {
       if (segmentBoxDistance(x, y + r, y + R.playerHeight - r, z, b) < r - 1e-3)
         errors.push(`spawn #${i} ${fmtV(s.pos)}: capsule intersects brush #${bi}`);
@@ -506,9 +556,12 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
       warnings.push(`ladder #${i} at ${fmtV(l.base)}: no wall behind it`);
     const bottom = nodesNear(g, cx, cz, 0.75, by, 0.3);
     const topN = nodesNear(g, bx + fx * 0.3, bz + fz * 0.3, 1.0, top, R.ladderTopTolerance);
-    if (!bottom.length) errors.push(`ladder #${i} at ${fmtV(l.base)}: base is not on a walkable surface`);
+    if (!bottom.length)
+      errors.push(`ladder #${i} at ${fmtV(l.base)}: base is not on a walkable surface`);
     if (!topN.length)
-      errors.push(`ladder #${i} at ${fmtV(l.base)}: top (${fmt(top)} m) is not within ${R.ladderTopTolerance} m of a walkable surface`);
+      errors.push(
+        `ladder #${i} at ${fmtV(l.base)}: top (${fmt(top)} m) is not within ${R.ladderTopTolerance} m of a walkable surface`,
+      );
     const links = { bottom, top: topN };
     ladderLinks.push(links);
     if (bottom.length && topN.length)
@@ -540,7 +593,8 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
   const rev = reach(g, index, [spawnNode[root]!], false, ladderLinks, ladderAt);
   spawnNode.forEach((n, i) => {
     if (n < 0) errors.push(`spawn #${i}: no room to stand at ${fmtV(map.spawns[i]!.pos)}`);
-    else if (!fwd[n] || !rev[n]) errors.push(`spawn #${i}: not connected to spawn #${root} by walking/mantling/ladders`);
+    else if (!fwd[n] || !rev[n])
+      errors.push(`spawn #${i}: not connected to spawn #${root} by walking/mantling/ladders`);
   });
 
   // perimeter: no reachable node at the edge of the bounds, plus tall walls along every edge
@@ -549,14 +603,18 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
     if (!fwd[n]) continue;
     const [x, z] = nodeXZ(g, n);
     if (x - bmin[0] < 0.5 || bmax[0] - x < 0.5 || z - bmin[2] < 0.5 || bmax[2] - z < 0.5) {
-      if (leaks++ < 3) errors.push(`perimeter leak: a player can reach ${fmtV([x, g.nodeH[n]!, z])} at the edge of the bounds`);
+      if (leaks++ < 3)
+        errors.push(
+          `perimeter leak: a player can reach ${fmtV([x, g.nodeH[n]!, z])} at the edge of the bounds`,
+        );
     }
   }
   if (leaks > 3) errors.push(`perimeter leak: ${leaks - 3} more cells at the edge of the bounds`);
   const wallH = Math.min(R.perimeterWallHeight, bmax[1]);
   const gaps: string[] = [];
   const edgeCheck = (x: number, z: number, nx: number, nz: number) => {
-    for (let d = 0.1; d <= 3; d += 0.25) if (index.columnTop(x + nx * d, z + nz * d) >= wallH - EPS) return;
+    for (let d = 0.1; d <= 3; d += 0.25)
+      if (index.columnTop(x + nx * d, z + nz * d) >= wallH - EPS) return;
     gaps.push(fmtV([x, z]));
   };
   for (let x = bmin[0] + 0.25; x < bmax[0]; x += 0.5) {
@@ -568,12 +626,16 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
     edgeCheck(bmax[0], z, -1, 0);
   }
   if (gaps.length)
-    errors.push(`perimeter is not closed by walls ≥ ${fmt(wallH)} m at ${gaps.length} points along the bounds (e.g. x,z ${gaps.slice(0, 3).join(' ')})`);
+    errors.push(
+      `perimeter is not closed by walls ≥ ${fmt(wallH)} m at ${gaps.length} points along the bounds (e.g. x,z ${gaps.slice(0, 3).join(' ')})`,
+    );
 
   // platforms. Each `platform` brush must be reachable. Touching platform brushes with the
   // same top (a roof split around a hatch, a roof + catwalk) form one platform for the
   // "has a ladder" and "≥ 2 ways up" checks.
-  const platformIdx = map.brushes.map((b, i) => ((b.tags ?? []).includes('platform') ? i : -1)).filter((i) => i >= 0);
+  const platformIdx = map.brushes
+    .map((b, i) => ((b.tags ?? []).includes('platform') ? i : -1))
+    .filter((i) => i >= 0);
   const brushNodes = new Map<number, Set<number>>();
   for (const pi of platformIdx) {
     const b = map.brushes[pi]!;
@@ -586,7 +648,9 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
     brushNodes.set(pi, set);
     if (!set.size) errors.push(`platform brush #${pi}: no room to stand on top`);
     else if (![...set].some((n) => fwd[n]))
-      errors.push(`platform brush #${pi} (top ${fmt(b.max[1])} m): not reachable by ladder or mantle chain`);
+      errors.push(
+        `platform brush #${pi} (top ${fmt(b.max[1])} m): not reachable by ladder or mantle chain`,
+      );
   }
   const parent = new Map<number, number>(platformIdx.map((i) => [i, i]));
   const find = (i: number): number => (parent.get(i) === i ? i : find(parent.get(i)!));
@@ -597,8 +661,10 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
       const B = map.brushes[b]!;
       const touch =
         Math.abs(A.max[1] - B.max[1]) <= 0.05 &&
-        A.min[0] <= B.max[0] + 0.05 && B.min[0] <= A.max[0] + 0.05 &&
-        A.min[2] <= B.max[2] + 0.05 && B.min[2] <= A.max[2] + 0.05;
+        A.min[0] <= B.max[0] + 0.05 &&
+        B.min[0] <= A.max[0] + 0.05 &&
+        A.min[2] <= B.max[2] + 0.05 &&
+        B.min[2] <= A.max[2] + 0.05;
       if (touch) parent.set(find(a), find(b));
     }
   const groups = new Map<number, number[]>();
@@ -612,10 +678,14 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
     return { members, set };
   });
   const label = (members: number[]): string =>
-    members.length === 1 ? `platform brush #${members[0]}` : `platform (brushes #${members.join(', #')})`;
+    members.length === 1
+      ? `platform brush #${members[0]}`
+      : `platform (brushes #${members.join(', #')})`;
   for (const { members, set } of groupNodes) {
     const reachable = [...set].some((n) => fwd[n]);
-    const ladders = ladderLinks.filter((l) => l.bottom.length && l.top.some((n) => set.has(n))).length;
+    const ladders = ladderLinks.filter(
+      (l) => l.bottom.length && l.top.some((n) => set.has(n)),
+    ).length;
     stats.platforms.push({
       brush: members[0]!,
       top: map.brushes[members[0]!]!.max[1],
@@ -623,7 +693,8 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
       reachable,
       ladders,
     });
-    if (reachable && !ladders) warnings.push(`${label(members)}: no ladder reaches it (doc 10: each platform has a ladder)`);
+    if (reachable && !ladders)
+      warnings.push(`${label(members)}: no ladder reaches it (doc 10: each platform has a ladder)`);
   }
   // ≥ 2 ways up: a platform must stay reachable when any single ladder is removed
   map.ladders.forEach((_, li) => {
@@ -649,7 +720,10 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
   stats.platformArea = Math.round(plat * a);
   stats.walkableArea = stats.groundArea + stats.platformArea;
   stats.platformShare = ground + plat ? Math.round((plat / (ground + plat)) * 1000) / 1000 : 0;
-  if (platformIdx.length && (stats.platformShare < R.platformShareMin || stats.platformShare > R.platformShareMax))
+  if (
+    platformIdx.length &&
+    (stats.platformShare < R.platformShareMin || stats.platformShare > R.platformShareMax)
+  )
     warnings.push(
       `platform share is ${fmt(stats.platformShare * 100)}% of walkable area (target about 25%, ${R.platformShareMin * 100}–${R.platformShareMax * 100}%)`,
     );
