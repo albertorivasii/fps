@@ -15,6 +15,8 @@ The manager writes docs, assigns work, and merges branches into `main`. Workers 
 
 Note: the Docker files moved from track S to track H, so the two could run in parallel.
 
+**Who runs what.** Phase 1 runs as manager-spawned subagents. Phases 2–3 run in peer Claude Code sessions: **Worker 4 = `work-game-6b`** takes the column under Worker 1 (C → D), **Worker 5 = `work-game-0e`** the one under Worker 2 (A → E), and **Worker 6 = `work-game-66`** the one under Worker 3 (B → N → F). Each works in its own worktree at `../work-game-<track>` on branch `track/<letter>-<name>`.
+
 ## Rules for every agent
 
 1. **Read first:** `docs/README.md` → `docs/decisions.md` → this file → the docs listed for your track.
@@ -22,7 +24,7 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 3. **Contract changes** (`packages/shared/src/protocol`, `config`, `maps/schema`, the sim function signatures) are made in their own small commit. Update `04-protocol.md` or the relevant doc, bump `PROTOCOL_VERSION` when the wire format changes, and add a row to `decisions.md`.
 4. **Undecided item?** Use the recommended default in `15-open-questions.md`. Don't invent new behavior silently. If it isn't listed, add it there.
 5. **Tests:** each track ships Vitest tests for its logic. `pnpm test` and `pnpm typecheck` must pass before merging.
-6. **Tick off tasks** in this file in the same commit that completes them.
+6. **Don't tick tasks yourself.** List the checklist items you finished in your report, and the manager ticks them in this file.
 7. **One branch per track:** `track/<letter>-<name>` (e.g. `track/c-movement`). Rebase on `main` often.
 
 ## Dependency graph
