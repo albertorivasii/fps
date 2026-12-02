@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-imports, no-restricted-globals -- dev script run with tsx in Node; not part of the shared runtime */
 /**
  * Top-down SVG preview of a map JSON, for checking layouts by eye.
  *
@@ -78,7 +79,9 @@ out.push(
 );
 
 // bounds
-out.push(`<rect x="${sx(x0)}" y="${sz(z0)}" width="${(x1 - x0) * PX}" height="${(z1 - z0) * PX}" fill="#f6f1e6" stroke="#999" stroke-dasharray="4 3"/>`);
+out.push(
+  `<rect x="${sx(x0)}" y="${sz(z0)}" width="${(x1 - x0) * PX}" height="${(z1 - z0) * PX}" fill="#f6f1e6" stroke="#999" stroke-dasharray="4 3"/>`,
+);
 
 // brushes, lowest tops first; walls go after platforms so door gaps under a roof stay visible
 const isWall = (i: number): boolean => (map.brushes[i]!.tags ?? []).includes('wall');
@@ -89,13 +92,17 @@ function isOverhead(i: number): boolean {
   let below = -Infinity;
   for (const o of map.brushes) {
     if (o === b || o.max[1] > b.min[1] + 1e-3) continue;
-    if (o.min[0] < b.max[0] && o.max[0] > b.min[0] && o.min[2] < b.max[2] && o.max[2] > b.min[2]) below = Math.max(below, o.max[1]);
+    if (o.min[0] < b.max[0] && o.max[0] > b.min[0] && o.min[2] < b.max[2] && o.max[2] > b.min[2])
+      below = Math.max(below, o.max[1]);
   }
   return below > -Infinity && b.min[1] - below >= 1.8;
 }
 const order = map.brushes
   .map((b, i) => i)
-  .sort((a, b) => Number(isWall(a)) - Number(isWall(b)) || map.brushes[a]!.max[1] - map.brushes[b]!.max[1]);
+  .sort(
+    (a, b) =>
+      Number(isWall(a)) - Number(isWall(b)) || map.brushes[a]!.max[1] - map.brushes[b]!.max[1],
+  );
 for (const i of order) {
   const b = map.brushes[i]!;
   const tags = b.tags ?? [];
@@ -208,7 +215,9 @@ map.spawns.forEach((s, i) => {
 
 // legend + validator summary
 const ly = sz(z1) + 26;
-out.push(`<text x="${PAD}" y="${ly}" font-size="15" font-weight="bold">${map.name} (${map.id})  ${x1 - x0} × ${z1 - z0} m, north up</text>`);
+out.push(
+  `<text x="${PAD}" y="${ly}" font-size="15" font-weight="bold">${map.name} (${map.id})  ${x1 - x0} × ${z1 - z0} m, north up</text>`,
+);
 const swatches: [string, string][] = [
   [heightColor(-1.5), 'top -1.5 m'],
   [heightColor(0), 'top 0 m'],
@@ -219,7 +228,9 @@ const swatches: [string, string][] = [
 ];
 swatches.forEach(([c, label], i) => {
   const x = PAD + i * 95;
-  out.push(`<rect x="${x}" y="${ly + 10}" width="14" height="14" fill="${c}" stroke="#0004"/><text x="${x + 18}" y="${ly + 21}" font-size="10">${label}</text>`);
+  out.push(
+    `<rect x="${x}" y="${ly + 10}" width="14" height="14" fill="${c}" stroke="#0004"/><text x="${x + 18}" y="${ly + 21}" font-size="10">${label}</text>`,
+  );
 });
 out.push(
   `<text x="${PAD}" y="${ly + 42}" font-size="10"><tspan fill="#0b8a3a" font-weight="bold">▬ ladder</tspan>   <tspan fill="#7a5a2a" font-weight="bold">→ ramp (uphill)</tspan>   spawns: <tspan fill="${LANE_COLOR.long}">long</tspan> <tspan fill="${LANE_COLOR.medium}">medium</tspan> <tspan fill="${LANE_COLOR.short}">short</tspan></text>`,
@@ -235,7 +246,9 @@ if (!flags.includes('--no-validate')) {
     ...v.warnings.slice(0, 4).map((w) => `W: ${w}`),
   ];
   lines.forEach((t, i) =>
-    out.push(`<text x="${PAD}" y="${ly + 62 + i * 13}" font-size="10" fill="${t.startsWith('E:') ? '#c00' : '#333'}">${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`),
+    out.push(
+      `<text x="${PAD}" y="${ly + 62 + i * 13}" font-size="10" fill="${t.startsWith('E:') ? '#c00' : '#333'}">${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`,
+    ),
   );
 }
 out.push('</svg>');

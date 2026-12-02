@@ -24,7 +24,11 @@ function baseMap(half = 10, length = 10): MapData {
     id: 'test',
     name: 'Test',
     bounds: { min: [-half, -1, -length], max: [half, 10, length] },
-    environment: { hdri: 'x', sun: { dir: [0, -1, 0], intensity: 1 }, fog: { color: '#fff', near: 1, far: 2 } },
+    environment: {
+      hdri: 'x',
+      sun: { dir: [0, -1, 0], intensity: 1 },
+      fog: { color: '#fff', near: 1, far: 2 },
+    },
     brushes: [
       box([-half, -1, -length], [half, 0, length], 'sand', ['floor']),
       box([-half, 0, -length], [-half + 0.5, 6, length], 'adobe_wall', ['wall']),
@@ -45,8 +49,16 @@ function withPlatform(map: MapData, cx = 0, cz = -3): MapData {
   map.brushes.push(box([cx - 2, 0, cz - 2], [cx + 2, 3.5, cz + 2], 'adobe_wall', ['platform']));
   return map;
 }
-const ladderSouth = (cx = 0, cz = -3): MapLadder => ({ base: [cx, 0, cz + 2], height: 3.5, facing: '-z' });
-const ladderEast = (cx = 0, cz = -3): MapLadder => ({ base: [cx + 2, 0, cz], height: 3.5, facing: '-x' });
+const ladderSouth = (cx = 0, cz = -3): MapLadder => ({
+  base: [cx, 0, cz + 2],
+  height: 3.5,
+  facing: '-z',
+});
+const ladderEast = (cx = 0, cz = -3): MapLadder => ({
+  base: [cx + 2, 0, cz],
+  height: 3.5,
+  facing: '-x',
+});
 
 // spawns that would sit inside the default platform block are moved out of the way
 function clearSpawns(map: MapData, x0: number, z0: number, x1: number, z1: number): MapData {
@@ -126,7 +138,9 @@ describe('validateMap: spawns', () => {
     m.brushes.push(box([-2, 0, 6], [0, 1, 9.5], 'concrete'));
     m.spawns[1] = { ...m.spawns[1]!, pos: [-1, 0.5, 4] };
     // the spawn at (-2, 0, 6) is now inside the step; move it
-    m.spawns = m.spawns.map((s) => (s.pos[0] === -2 && s.pos[2] === 6 ? { ...s, pos: [-4, 0, 3] } : s));
+    m.spawns = m.spawns.map((s) =>
+      s.pos[0] === -2 && s.pos[2] === 6 ? { ...s, pos: [-4, 0, 3] } : s,
+    );
     expect(validateMap(m).errors).toEqual([]);
   });
 
@@ -194,8 +208,13 @@ describe('validateMap: platforms', () => {
   it('accepts a ladder + crate-stack mantle chain (1.2 → 2.4 → 3.5)', () => {
     const m = clearSpawns(withPlatform(baseMap()), -2, -5, 2, -1);
     m.ladders.push(ladderSouth());
-    m.brushes.push(box([-3.4, 0, -4], [-2, 2.4, -2.6], 'wood_crate'), box([-4.8, 0, -4], [-3.4, 1.2, -2.6], 'wood_crate'));
-    m.spawns = m.spawns.map((s) => (s.pos[0] === -6 && s.pos[2] === -6 ? { ...s, pos: [-6, 0, -8] } : s));
+    m.brushes.push(
+      box([-3.4, 0, -4], [-2, 2.4, -2.6], 'wood_crate'),
+      box([-4.8, 0, -4], [-3.4, 1.2, -2.6], 'wood_crate'),
+    );
+    m.spawns = m.spawns.map((s) =>
+      s.pos[0] === -6 && s.pos[2] === -6 ? { ...s, pos: [-6, 0, -8] } : s,
+    );
     const v = validateMap(m);
     expect(v.errors).toEqual([]);
     expect(v.warnings.join('\n')).not.toMatch(/only one way up/);
@@ -218,7 +237,9 @@ describe('validateMap: platforms', () => {
   it('rejects a ladder whose base is in the air', () => {
     const m = clearSpawns(withPlatform(baseMap()), -2, -5, 2, -1);
     m.ladders.push({ base: [0, 1, -1], height: 2.5, facing: '-z' });
-    expect(validateMap(m).errors.join('\n')).toMatch(/ladder #0 .*base is not on a walkable surface/);
+    expect(validateMap(m).errors.join('\n')).toMatch(
+      /ladder #0 .*base is not on a walkable surface/,
+    );
   });
 
   it('rejects a ladder with a blocked climbing column', () => {
@@ -242,7 +263,10 @@ describe('validateMap: platforms', () => {
       box([0.6, 3.2, -6], [3, 3.5, 0], 'adobe_wall', ['platform']),
       box([-0.6, 3.2, -4.4], [0.6, 3.5, 0], 'adobe_wall', ['platform']),
     );
-    m.ladders.push({ base: [0, 0, -5.6], height: 3.5, facing: '-z' }, { base: [3, 0, -3], height: 3.5, facing: '-x' });
+    m.ladders.push(
+      { base: [0, 0, -5.6], height: 3.5, facing: '-z' },
+      { base: [3, 0, -3], height: 3.5, facing: '-x' },
+    );
     const v = validateMap(m);
     expect(v.errors).toEqual([]);
     expect(v.warnings.join('\n')).not.toMatch(/no ladder|only one way/);
