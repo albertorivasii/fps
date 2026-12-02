@@ -78,12 +78,12 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (B) Client render + input
 **Owns:** `apps/client/src/{main.ts,render/,input/}`
 **Read:** 02, 07, 10, 12
-- [ ] Renderer setup, resize, presets (Low/Med/High), FPS counter
-- [ ] Map builder: map JSON → merged meshes per material, ladders, sky/HDRI, sun + shadow fitted to bounds, fog
-- [ ] Pointer lock with `unadjustedMovement`, key bindings, an input sampler producing `InputCmd`
-- [ ] First-person camera (FOV, ADS zoom lerp), placeholder viewmodel, placeholder capsule players
-- [ ] Local offline sandbox mode (`/?offline`) that runs the shared sim directly, for M1
-- [ ] `/?debug=map` top-down 2D map view with lanes colored
+- [x] Renderer setup, resize, presets (Low/Med/High), FPS counter
+- [x] Map builder: map JSON → merged meshes per material, ladders, sky/HDRI, sun + shadow fitted to bounds, fog
+- [x] Pointer lock with `unadjustedMovement`, key bindings, an input sampler producing `InputCmd`
+- [x] First-person camera (FOV, ADS zoom lerp), placeholder viewmodel, placeholder capsule players
+- [x] Local offline sandbox mode (`/?offline`) that runs the shared sim directly, for M1
+- [x] `/?debug=map` top-down 2D map view with lanes colored
 
 ## (C) Shared simulation
 **Owns:** `packages/shared/src/sim/`, `packages/shared/src/math/`

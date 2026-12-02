@@ -65,3 +65,8 @@ Every locked decision is listed here in one line. **Source** is either the user 
 | D59 | HP may be fractional (the wire rounds up). Death threshold is 1e-6 | track C | [07](07-player.md) |
 | D60 | KCC: skin 0.01 m, max slope 50°, snap-to-ground 0.3 m. Players pass through each other in v1. Props are never collidable, because the schema has no prop size | track C | [10](10-maps.md) |
 | D61 | Shield regen is not in `stepPlayer`. The server calls `regenShield` each tick from track D's `afterTick` hook | manager | [07](07-player.md) |
+| D62 | The FOV setting (70–110, default 90) is horizontal degrees at 16:9 (Hor+). ADS zoom divides that angle. ADS look speed is zoom-matched (tan ratio) × `adsSensitivityMult` | track B | [08](08-weapons.md) |
+| D63 | Mouse sensitivity is 0.022°/count × sens, default 2.0 (Quake/Source scale) | track B | [11](11-hud-ui-audio.md) |
+| D64 | Anti-aliasing is renderer MSAA until post-processing exists. The Low preset keeps shadows on at 1024 | track B | [12](12-graphics-and-performance.md) |
+| D65 | Client routes: `/?offline` (sandbox; debug keys P spawn, L class, N noclip, O preset), `/?debug=map` (top-down with ruler). Flags: `map=`, `preset=`, `class=`. The sandbox and debug view are lazy-loaded (first chunk 12.8 kB, sandbox about 1.8 MB gzip, mostly Rapier WASM) | track B | [02](02-architecture.md) |
+| D66 | Default crouch key is **C**, because Ctrl+W can close the tab outside fullscreen. Ctrl stays as a secondary binding | manager | [07](07-player.md) |
