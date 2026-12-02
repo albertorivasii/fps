@@ -138,8 +138,8 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (G) Maps: one agent per map is fine
 **Owns:** `packages/shared/src/maps/*.json`, `packages/shared/src/maps/validate.ts`, `docs/maps/`
 **Read:** 10 + the map's doc
-- [ ] Map validator (rules from 10) + tests
-- [ ] `desert-outpost.json` (MVP map, highest priority)
+- [x] Map validator (rules from 10) + tests
+- [x] `desert-outpost.json` (MVP map, highest priority)
 - [ ] `downtown-crossroads.json`
 - [ ] `drydock.json`
 - [ ] Each map: ≥ 12 spawns, passes the validator, about 75/25 ground/platform split, lane sightline ranges checked in the `/?debug=map` view
