@@ -1,0 +1,52 @@
+# Browser FPS: one container (static client + WebSocket server on one port).
+# See deploy/README.md. Usage:
+#   cp .env.example .env   # then set INVITE_CODE
+#   docker compose up -d --build
+
+services:
+  game:
+    build: .
+    image: game-fps:latest
+    container_name: game
+    env_file: .env
+    # Publish on the host. Put your reverse proxy (TLS for game.domain.com) in
+    # front of this. Use "127.0.0.1:8080:8080" to only allow a proxy on the
+    # same host. If you change PORT in .env, change the right-hand side too.
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    init: true            # forwards SIGTERM to node and reaps zombies
+    stop_grace_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# ---------------------------------------------------------------------------
+# Alternative: behind a reverse proxy on a shared Docker network (Caddy,
+# Traefik, nginx running in another compose project). No host port is
+# published; the proxy reaches the container as http://game:8080.
+#
+#   1. Create the network once (skip if your proxy already has one):
+#        docker network create proxy
+#   2. In the service above, delete the `ports:` block and add:
+#        networks: [proxy]
+#      (for Traefik, also add the labels from deploy/traefik-labels.md)
+#   3. Uncomment this at the bottom of the file:
+#
+# networks:
+#   proxy:
+#     external: true
+# ---------------------------------------------------------------------------
