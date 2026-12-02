@@ -4,3 +4,8 @@ coverage
 pnpm-lock.yaml
 docs
 CLAUDE.md
+.claude
+# Prose and YAML are not Prettier-checked (owned by docs/deploy tracks)
+*.md
+*.yml
+*.yaml
