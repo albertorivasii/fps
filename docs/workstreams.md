@@ -2,6 +2,19 @@
 
 The work splits into tracks, and each track **owns a set of paths**. M0 (scaffold + contracts) is done first by one agent. After that, tracks run in parallel in separate git worktrees or branches. They coordinate only through `packages/shared` contracts and these docs.
 
+## Execution plan (MVP, 3 workers + manager)
+
+The manager writes docs, assigns work, and merges branches into `main`. Workers commit only to their own `track/*` branch in their own worktree and report back. They never edit `docs/`. Deviations and new decisions go in their final report, and the manager records them.
+
+| Phase | Worker 1 | Worker 2 | Worker 3 | Gate to next phase |
+|---|---|---|---|---|
+| **P1** | (S) Scaffold + contracts | (H) Deploy (Docker, proxy configs) | (G) Map validator + Desert Outpost JSON | S merged, `pnpm test/typecheck/build` green |
+| **P2** | (C) Shared sim: movement, weapons, damage | (A) Server core: join, room loop, snapshots | (B) Client render + input + offline sandbox | Offline sandbox playable on Desert Outpost. Server accepts joins |
+| **P3** | (D) Combat: lag comp, hits, melee, drops, spawns | (E) Match flow + server stats | (N) Client netcode, then (F) UI/HUD | Full networked match playable end-to-end |
+| **P4** | Integration bug-fixing + balance | Docker image verified + deployed | (I) Art pass on Desert Outpost | **MVP** (M6) |
+
+Note: the Docker files moved from track S to track H, so the two could run in parallel.
+
 ## Rules for every agent
 
 1. **Read first:** `docs/README.md` → `docs/decisions.md` → this file → the docs listed for your track.
@@ -47,7 +60,7 @@ The work splits into tracks, and each track **owns a set of paths**. M0 (scaffol
 - [ ] `maps/schema.ts`: types for the map JSON from 10, plus a tiny `test-box.json` map
 - [ ] Sim signatures with stubs: `stepMovement(state, input, world, dt)`, `stepWeapon(state, input, tick)`, `applyDamage(target, dmg, headshot)`
 - [ ] `GameMode` interface (see 14) and an empty `FfaMode`
-- [ ] Dockerfile + compose + `.env.example`. The image builds and serves the hello-cube
+- Dockerfile, compose, and `.env.example` were moved to track (H)
 - [ ] `CLAUDE.md` kept up to date
 
 ## (A) Server core
