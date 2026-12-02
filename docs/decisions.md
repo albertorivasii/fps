@@ -55,3 +55,13 @@ Every locked decision is listed here in one line. **Source** is either the user 
 | D49 | Client and server both call only `stepPlayer(state, input, world, tick)` = movement → weapon → `prevButtons`. The individual steps never set `prevButtons` | manager | `shared/src/sim` |
 | D50 | Server hooks for combat: `RoomHooks` (`onWeaponStep`, `afterTick`, `drops`). Spawning goes through the single seam `FfaMode.selectSpawn`. Map yaw is converted from degrees to radians at spawn | manager | `apps/server/src/room` |
 | D51 | Host kick (Q13) is added as a protocol message, with `PROTOCOL_VERSION` 2 | manager | [04](04-protocol.md) |
+| D52 | `stepMovement(state, input, world, dt, tick)` takes the tick, because mantles use absolute ticks. Client prediction replays each input with the server's tick. `createWorld(map): Promise<PhysicsWorld>`, and `SimWorld` is an alias | track C | `shared/src/sim` |
+| D53 | Input axes: `moveX` +127 = strafe right, `moveZ` +127 = forward, scaled by /127, with diagonals normalized | track C | [04](04-protocol.md) |
+| D54 | Fire intervals in whole ticks: AR 6, SMG 4, pistol 9, sniper 66. For semi-auto and bolt guns, a press during cooldown is dropped, not buffered | track C | [08](08-weapons.md) |
+| D55 | Sprinting stands you up from a crouch. Sprint is blocked while ADS ≥ 50%. Sprint-out is 12 ticks after sprinting stops | track C | [07](07-player.md) |
+| D56 | Melee is blocked on ladders and while mantling. It cancels a reload and ends spawn protection | track C | [08](08-weapons.md) |
+| D57 | Spread: crouch ×0.75 on the whole cone. "Moving" = horizontal speed > 1 m/s. Airborne replaces moving (no stacking). Burst growth resets on release. Uniform disk sampling. Recoil recovers when not mid-burst, with no vertical cap yet. **Recoil is tuning priority #1 in playtest** | track C | [08](08-weapons.md) |
+| D58 | Ladders: grab within 60° of facing the wall. Jump-off adds a 2 m/s upward kick. Auto-mantle at the top within 0.96 m. Mantle can't vault thin walls | track C | [07](07-player.md) |
+| D59 | HP may be fractional (the wire rounds up). Death threshold is 1e-6 | track C | [07](07-player.md) |
+| D60 | KCC: skin 0.01 m, max slope 50°, snap-to-ground 0.3 m. Players pass through each other in v1. Props are never collidable, because the schema has no prop size | track C | [10](10-maps.md) |
+| D61 | Shield regen is not in `stepPlayer`. The server calls `regenShield` each tick from track D's `afterTick` hook | manager | [07](07-player.md) |

@@ -88,12 +88,12 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (C) Shared simulation
 **Owns:** `packages/shared/src/sim/`, `packages/shared/src/math/`
 **Read:** 03, 07, 08, 09
-- [ ] Rapier world from map brushes, ramps, and ladders (same code on client and server)
-- [ ] `stepMovement`: walk/sprint/crouch/jump/air control/step-up/mantle/ladders. Deterministic, with unit tests per mechanic
-- [ ] `stepWeapon`: fire timing, ammo, reload, ADS state, swap, sprint-out delay, melee cooldown
-- [ ] Seeded spread and recoil (`hash(playerId, shotIndex)`)
-- [ ] `applyDamage`: falloff, headshot multiplier, shield → health overflow, shield regen timer
-- [ ] Hitbox definitions (head sphere, body capsule) for each stance
+- [x] Rapier world from map brushes, ramps, and ladders (same code on client and server)
+- [x] `stepMovement`: walk/sprint/crouch/jump/air control/step-up/mantle/ladders. Deterministic, with unit tests per mechanic
+- [x] `stepWeapon`: fire timing, ammo, reload, ADS state, swap, sprint-out delay, melee cooldown
+- [x] Seeded spread and recoil (`hash(playerId, shotIndex)`)
+- [x] `applyDamage`: falloff, headshot multiplier, shield → health overflow, shield regen timer
+- [x] Hitbox definitions (head sphere, body capsule) for each stance
 
 ## (D) Combat (server)
 **Owns:** `apps/server/src/{combat/,spawn/}`
