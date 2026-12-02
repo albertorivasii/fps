@@ -1,0 +1,50 @@
+# 04 — Protocol
+
+**Status: proposed.** This is the contract between client and server, implemented only in `packages/shared/src/protocol`. Frequent messages (inputs, snapshots) are **binary**. Rare messages (lobby, events) are **JSON**. Every message starts with a 1-byte type id. JSON messages are sent as a text frame with a `t` field.
+
+> Changing anything in this file is a cross-track change. Bump `PROTOCOL_VERSION`, update this doc and the codec tests in the same commit, and add a row to `decisions.md`.
+
+`PROTOCOL_VERSION = 1`
+
+## Client → Server
+
+| Type | Format | Fields | Notes |
+|---|---|---|---|
+| `Join` | JSON | `protocolVersion`, `nickname` (1–16 chars, `[A-Za-z0-9 _-]`), `inviteCode` | First message after connecting. Anything else first → disconnect |
+| `Input` | binary | `seq u32`, `renderTick u32`, `buttons u16` (bitmask), `yaw f32`, `pitch f32`, `moveX i8`, `moveZ i8` | Sent at 60 Hz. Each packet holds the last 3 inputs |
+| `SelectClass` | JSON | `cls: "sniper" \| "ar" \| "smg"` | Allowed in the lobby, on the death screen, and before first spawn |
+| `UpdateSettings` | JSON | `map`, `scoreLimit`, `timeLimitSec` | Host only, lobby only |
+| `StartMatch` | JSON | — | Host only |
+| `Ping` | binary | `clientTime f64` | Once per second, for the ping column on the scoreboard |
+
+**`buttons` bits:** 0 fire, 1 ads, 2 jump, 3 crouch, 4 sprint, 5 reload, 6 melee, 7 interact (E), 8 switch weapon, 9 select primary, 10 select pistol.
+
+## Server → Client
+
+| Type | Format | Fields | Notes |
+|---|---|---|---|
+| `Welcome` | JSON | `playerId`, `tickRate`, `snapshotRate`, `serverTick`, `lobby` (LobbyState) | Successful join |
+| `JoinRejected` | JSON | `reason: "bad_code" \| "full" \| "bad_nickname" \| "version" \| "rate_limited"` | Server closes the socket after sending this |
+| `LobbyState` | JSON | `phase: "lobby" \| "countdown" \| "playing" \| "results"`, `hostId`, `players[{id, nickname, cls}]`, `settings` | Sent on any change |
+| `MatchStart` | JSON | `map`, `settings`, `startTick`, `endsAtTick` | Followed by a 3 s countdown |
+| `Snapshot` | binary | `tick u32`, `lastProcessedSeq u32`, `players[]`, `drops[]` | 30 Hz. Layouts below |
+| `Event` | JSON | `kind` + payload (below) | Reliable, in order |
+| `MatchEnd` | JSON | `winnerIds[]`, `stats[]` | Then the results screen is shown for 20 s, then everyone returns to the lobby |
+| `Pong` | binary | `clientTime f64`, `serverTick u32` | |
+
+**Snapshot player entry:** `id u8`, `flags u8` (alive, crouching, sprinting, ads, reloading, onLadder, spawnProtected), `pos f32×3`, `vel f32×3`, `yaw f32`, `pitch f32`, `weapon u8`, `cls u8`. About 38 bytes. **Only your own entry** adds `health u8`, `shield u8`, `mag u8`, `reserve u16`, `pistolMag u8`, `pistolReserve u16`.
+
+**Snapshot drop entry:** `id u16`, `cls u8`, `pos f32×3`.
+
+**Event kinds:**
+- `kill {killerId, victimId, weapon, headshot}`
+- `hitConfirm {targetId, damage, headshot, killed}` (sent to the shooter only)
+- `damaged {fromDir yaw}` (sent to the victim only)
+- `spawn {playerId, pos, yaw}`
+- `playerJoined`, `playerLeft`, `hostChanged`
+
+## Bandwidth estimate
+A snapshot is about 13 + 6×38 + 20 ≈ 260 bytes. At 30 Hz that's about 8 KB/s per client, or about 47 KB/s outbound for 6 players. Inputs are about 50 B × 60 Hz ≈ 3 KB/s per client.
+
+## Stats object (`MatchEnd.stats[]`)
+`{id, nickname, kills, deaths, kd, damageDealt, headshots, shotsFired, shotsHit, accuracy, left: boolean}`

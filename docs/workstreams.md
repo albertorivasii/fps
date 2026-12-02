@@ -1,0 +1,151 @@
+# Workstreams: parallel agent plan
+
+The work splits into tracks, and each track **owns a set of paths**. M0 (scaffold + contracts) is done first by one agent. After that, tracks run in parallel in separate git worktrees or branches. They coordinate only through `packages/shared` contracts and these docs.
+
+## Rules for every agent
+
+1. **Read first:** `docs/README.md` → `docs/decisions.md` → this file → the docs listed for your track.
+2. **Stay in your owned paths.** If you need a change somewhere else, write it as a request under "Cross-track requests" at the bottom of this file instead of editing that code.
+3. **Contract changes** (`packages/shared/src/protocol`, `config`, `maps/schema`, the sim function signatures) are made in their own small commit. Update `04-protocol.md` or the relevant doc, bump `PROTOCOL_VERSION` when the wire format changes, and add a row to `decisions.md`.
+4. **Undecided item?** Use the recommended default in `15-open-questions.md`. Don't invent new behavior silently. If it isn't listed, add it there.
+5. **Tests:** each track ships Vitest tests for its logic. `pnpm test` and `pnpm typecheck` must pass before merging.
+6. **Tick off tasks** in this file in the same commit that completes them.
+7. **One branch per track:** `track/<letter>-<name>` (e.g. `track/c-movement`). Rebase on `main` often.
+
+## Dependency graph
+
+```
+                 M0  (S) Scaffold + contracts   ← serial, everything waits on it
+                         │
+   ┌──────────┬──────────┼──────────┬───────────┬───────────┬──────────┐
+   ▼          ▼          ▼          ▼           ▼           ▼          ▼
+ (C) Sim    (B) Client  (A) Server (G) Maps    (F) UI/HUD  (H) Deploy (I) Art     
+ movement   render/     net/room   JSON +      screens     Docker     assets
+ + weapons  input       tick       validator   (mock data) proxy      pipeline
+   │          │          │                        │
+   └────┬─────┴────┬─────┘                        │
+        ▼          ▼                              │
+   (D) Combat   (N) Client netcode  ◀─────────────┘ (F wires to N)
+   lag comp     predict/reconcile/interp
+        │          │
+        └────┬─────┘
+             ▼
+        (E) Match flow  →  M6 integration / MVP
+```
+
+**Can start right after M0:** A, B, C, F, G, H, I. **Need C + A:** D. **Need A + B + C:** N. **Needs A + F:** E.
+
+---
+
+## (S) Scaffold + contracts: M0, one agent, serial
+**Owns:** everything at the root, `packages/shared/src/{protocol,config,maps/schema.ts}` (initial versions)
+**Read:** 01, 02, 04, 05, 07, 08, 10
+- [ ] pnpm workspace, TS strict, ESLint/Prettier, Vitest, root scripts (`dev`, `build`, `test`, `typecheck`)
+- [ ] `apps/client` Vite + Three.js hello-cube. `apps/server` HTTP + `/ws` echo + `/healthz`
+- [ ] `config/weapons.ts`, `config/player.ts`, `config/match.ts` with every number from docs 07/08/06
+- [ ] `protocol/`: all message types from 04 + binary codec for `Input` and `Snapshot` + round-trip tests
+- [ ] `maps/schema.ts`: types for the map JSON from 10, plus a tiny `test-box.json` map
+- [ ] Sim signatures with stubs: `stepMovement(state, input, world, dt)`, `stepWeapon(state, input, tick)`, `applyDamage(target, dmg, headshot)`
+- [ ] `GameMode` interface (see 14) and an empty `FfaMode`
+- [ ] Dockerfile + compose + `.env.example`. The image builds and serves the hello-cube
+- [ ] `CLAUDE.md` kept up to date
+
+## (A) Server core
+**Owns:** `apps/server/src/{index.ts,env.ts,net/,room/}`
+**Read:** 02, 03, 04, 05
+- [ ] Env loading and validation (refuse to start without `INVITE_CODE`)
+- [ ] Join handshake: version, invite code (constant-time compare), nickname rules, max players, IP rate limiting
+- [ ] Room with a fixed-step 60 Hz loop (drift-corrected), input queues (max 2 per tick), 30 Hz snapshot broadcast
+- [ ] Ping/pong, 10 s timeout, disconnect cleanup
+- [ ] Message size and rate limits
+- [ ] Headless fake-client script for load testing (6 clients, random inputs)
+
+## (B) Client render + input
+**Owns:** `apps/client/src/{main.ts,render/,input/}`
+**Read:** 02, 07, 10, 12
+- [ ] Renderer setup, resize, presets (Low/Med/High), FPS counter
+- [ ] Map builder: map JSON → merged meshes per material, ladders, sky/HDRI, sun + shadow fitted to bounds, fog
+- [ ] Pointer lock with `unadjustedMovement`, key bindings, an input sampler producing `InputCmd`
+- [ ] First-person camera (FOV, ADS zoom lerp), placeholder viewmodel, placeholder capsule players
+- [ ] Local offline sandbox mode (`/?offline`) that runs the shared sim directly, for M1
+- [ ] `/?debug=map` top-down 2D map view with lanes colored
+
+## (C) Shared simulation
+**Owns:** `packages/shared/src/sim/`, `packages/shared/src/math/`
+**Read:** 03, 07, 08, 09
+- [ ] Rapier world from map brushes, ramps, and ladders (same code on client and server)
+- [ ] `stepMovement`: walk/sprint/crouch/jump/air control/step-up/mantle/ladders. Deterministic, with unit tests per mechanic
+- [ ] `stepWeapon`: fire timing, ammo, reload, ADS state, swap, sprint-out delay, melee cooldown
+- [ ] Seeded spread and recoil (`hash(playerId, shotIndex)`)
+- [ ] `applyDamage`: falloff, headshot multiplier, shield → health overflow, shield regen timer
+- [ ] Hitbox definitions (head sphere, body capsule) for each stance
+
+## (D) Combat (server)
+**Owns:** `apps/server/src/{combat/,spawn/}`
+**Needs:** A, C · **Read:** 03, 08, 09, 10
+- [ ] Hitbox history ring buffer (1 s), rewind/restore, max 200 ms
+- [ ] Hitscan resolution against rewound hitboxes + world. Headshot detection
+- [ ] Melee sweep (2 m, 100 dmg)
+- [ ] Death → kill event, weapon drop (rules from 09), 2 s respawn
+- [ ] Drops: despawn after 30 s, cap of 12, same-class auto ammo, hold-E swap, pistol mag
+- [ ] Spawn selection (distance + line of sight) and spawn protection
+- [ ] Per-player stat counters (kills, deaths, damage, headshots, shots fired/hit)
+
+## (N) Client netcode
+**Owns:** `apps/client/src/net/`
+**Needs:** A, B, C · **Read:** 03, 04
+- [ ] Socket wrapper, join flow, decode/encode via shared protocol
+- [ ] Prediction + pending input buffer + reconciliation with smoothing
+- [ ] Snapshot buffer + 100 ms interpolation for remote players and drops
+- [ ] Clock sync (ping/pong → server tick estimate), `renderTick` on inputs
+- [ ] Dev latency/jitter simulator flag
+- [ ] Local effects: muzzle flash and tracer immediately, hit marker only on `hitConfirm`
+
+## (E) Match flow
+**Owns:** `apps/server/src/match/`, `FfaMode`
+**Needs:** A, F · **Read:** 06
+- [ ] Phases: lobby → countdown → playing → results → lobby
+- [ ] Host assignment and transfer, settings validation (ranges from 06), Start Match gate (`MIN_PLAYERS_TO_START`)
+- [ ] Class selection, join in progress, disconnect "(left)" handling
+- [ ] Score limit, time limit, tie-breaks, early end
+- [ ] `MatchEnd` stats assembly
+
+## (F) UI / HUD
+**Owns:** `apps/client/src/ui/`
+**Read:** 06, 11 · Build against mock data first, then wire to N
+- [ ] Join screen (nickname remembered, inline errors)
+- [ ] Lobby screen (host crown, settings editable only by the host, Start Match, class picker)
+- [ ] HUD: crosshair (spread-reactive), hit markers, damage direction, shield/health, ammo, kill feed, match bar, interact prompt
+- [ ] Tab scoreboard, death screen with class picker, results screen, Esc menu
+- [ ] Settings screen + `localStorage`
+- [ ] Sniper scope overlay
+
+## (G) Maps: one agent per map is fine
+**Owns:** `packages/shared/src/maps/*.json`, `packages/shared/src/maps/validate.ts`, `docs/maps/`
+**Read:** 10 + the map's doc
+- [ ] Map validator (rules from 10) + tests
+- [ ] `desert-outpost.json` (MVP map, highest priority)
+- [ ] `downtown-crossroads.json`
+- [ ] `drydock.json`
+- [ ] Each map: ≥ 12 spawns, passes the validator, about 75/25 ground/platform split, lane sightline ranges checked in the `/?debug=map` view
+
+## (H) Deploy
+**Owns:** `Dockerfile`, `docker-compose.yml`, `.env.example`, `deploy/`
+**Read:** 05
+- [ ] Production multi-stage build, non-root user, healthcheck, resource limits
+- [ ] Example proxy configs (Caddy, nginx) in `deploy/`
+- [ ] `deploy/README.md`: how to run on the homelab and how to change the invite code
+
+## (I) Art
+**Owns:** `apps/client/public/assets/`, `CREDITS.md`
+**Read:** 12, map docs
+- [ ] Asset pipeline: glTF + KTX2 compression script, texture naming convention
+- [ ] Material set per map (CC0 PBR textures)
+- [ ] Character model + animations. Weapon view and world models
+- [ ] `CREDITS.md` with every asset's source and license
+- **No audio in v1 (D33).** Don't build a sound system or add sound files.
+
+---
+
+## Cross-track requests
+_Add requests here: `- [ ] (from X → to Y) what you need and why`_

@@ -1,0 +1,66 @@
+# 05 — Deployment
+
+**Status: decided (D6, D7). Details are proposed.** One Docker container runs the Node server, which serves the built client files **and** accepts WebSocket connections on the same port. A reverse proxy on the homelab terminates TLS for `game.domain.com`.
+
+## Container
+
+- Multi-stage `Dockerfile`:
+  1. `node:22-slim` build stage: `pnpm install --frozen-lockfile`, build shared, client (Vite → static files), and server (tsc/esbuild).
+  2. `node:22-slim` runtime stage: copy only the server bundle, the client `dist/`, and production deps. Run as a non-root user.
+- Exposes one port (default `8080`). HTTP `GET /` serves the client. `GET /ws` upgrades to WebSocket. `GET /healthz` returns 200.
+- Uses `slim` rather than `alpine` because Rapier's WASM and native deps behave better on glibc.
+
+## `.env` (`.env.example` committed, `.env` gitignored)
+
+| Var | Default | Meaning |
+|---|---|---|
+| `INVITE_CODE` | *(required, no default)* | Shared code players must type. The server refuses to start if it's empty |
+| `PORT` | `8080` | HTTP + WS port inside the container |
+| `MAX_PLAYERS` | `6` | Hard cap, including players who join mid-match |
+| `MIN_PLAYERS_TO_START` | `2` | Set to `1` for solo testing |
+| `DEFAULT_MAP` | `desert-outpost` | |
+| `DEFAULT_SCORE_LIMIT` | `20` | |
+| `DEFAULT_TIME_LIMIT_SEC` | `600` | |
+| `TICK_RATE` | `60` | |
+| `SNAPSHOT_RATE` | `30` | |
+| `LOG_LEVEL` | `info` | |
+
+## docker-compose.yml (shape)
+
+```yaml
+services:
+  game:
+    build: .
+    env_file: .env
+    ports: ["8080:8080"]      # or no ports + a shared proxy network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8080/healthz').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+```
+
+## Reverse proxy
+
+The proxy must pass WebSocket upgrades on `/ws`. Example for Caddy:
+
+```
+game.domain.com {
+    reverse_proxy game:8080
+}
+```
+
+Caddy handles WebSocket upgrades and TLS automatically. With nginx, add `proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade"; proxy_read_timeout 3600s;`. With Traefik, a plain router plus service works. **Open:** which proxy the homelab uses. See [15](15-open-questions.md).
+
+## Security
+
+- The invite code is compared in constant time. After 5 failed joins per IP per minute, that IP gets `rate_limited` for 5 minutes.
+- Nicknames are validated against `[A-Za-z0-9 _-]{1,16}`, and duplicate names get a `#2` suffix. They're rendered with `textContent` only, never `innerHTML`.
+- Max WS message size is 4 KB. More than 200 messages/s from one socket disconnects it.
+- The client never sees `INVITE_CODE`. It's checked only on the server.
+
+## Server budget
+
+Target: **1 vCPU, ≤ 256 MB RAM**. Expected use with 6 players is below 10% of one core and about 100 MB RSS. Bandwidth is about 50 KB/s outbound (see [04](04-protocol.md)). Any small VM or LXC is enough.
