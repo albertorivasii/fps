@@ -1,0 +1,264 @@
+import { describe, expect, it } from 'vitest';
+import { WEAPONS } from '../config';
+import type { ClassId } from '../config/weapons';
+import { Button } from '../protocol/buttons';
+import { DEG2RAD, viewDir } from '../math/vec3';
+import { createPlayerState, spawnPlayer } from './state';
+import type { InputCmd, PlayerState, WeaponStepResult } from './types';
+import {
+  FIRE_INTERVAL_TICKS,
+  MELEE_COOLDOWN_TICKS,
+  SPRINT_OUT_TICKS,
+  SWAP_TICKS,
+  currentSpreadDeg,
+  reloadTicks,
+  shotDirection,
+  stepWeapon,
+} from './weapons';
+
+const spawn = (cls: ClassId = 'ar', id = 1): PlayerState =>
+  spawnPlayer(createPlayerState(id, cls), { x: 0, y: 0, z: 0 }, 0, 0);
+const cmd = (buttons = 0): InputCmd => ({ seq: 0, renderTick: 0, buttons, yaw: 0, pitch: 0, moveX: 0, moveZ: 0 });
+
+/** Runs ticks [from, to) with the same buttons; returns every result. */
+function run(p: PlayerState, from: number, to: number, buttons: number | ((t: number) => number)): WeaponStepResult[] {
+  const out: WeaponStepResult[] = [];
+  for (let t = from; t < to; t++) out.push(stepWeapon(p, cmd(typeof buttons === 'number' ? buttons : buttons(t)), t));
+  return out;
+}
+const shotCount = (rs: WeaponStepResult[]) => rs.reduce((n, r) => n + r.shots.length, 0);
+
+describe('fire timing', () => {
+  it('converts fire intervals to ticks', () => {
+    expect(FIRE_INTERVAL_TICKS).toEqual({ sniper: 66, ar: 6, smg: 4, pistol: 9 });
+  });
+
+  it('AR auto fires 600 RPM while held: 10 shots in 1 s', () => {
+    const p = spawn('ar');
+    expect(shotCount(run(p, 0, 60, Button.Fire))).toBe(10);
+    expect(p.weapon.primaryAmmo.mag).toBe(20);
+    expect(p.weapon.shotIndex).toBe(10);
+  });
+
+  it('SMG auto fires 900 RPM: 15 shots in 1 s', () => {
+    expect(shotCount(run(spawn('smg'), 0, 60, Button.Fire))).toBe(15);
+  });
+
+  it('pistol is semi-auto: holding fires once, tapping is capped at 400 RPM', () => {
+    const p = spawn('ar');
+    p.weapon.active = 'pistol';
+    expect(shotCount(run(p, 0, 60, Button.Fire))).toBe(1);
+    const q = spawn('ar');
+    q.weapon.active = 'pistol';
+    // Press on every even tick: wants 30 shots/s. The 9-tick cooldown drops early presses, so the
+    // next accepted press is tick 10: shots at 0, 10, ..., 50.
+    expect(shotCount(run(q, 0, 60, (t) => (t % 2 === 0 ? Button.Fire : 0)))).toBe(6);
+  });
+
+  it('sniper is bolt action: one shot per 1.1 s even when tapping', () => {
+    const p = spawn('sniper');
+    expect(shotCount(run(p, 0, 132, (t) => (t % 2 === 0 ? Button.Fire : 0)))).toBe(2);
+  });
+});
+
+describe('reload', () => {
+  it('R reloads after the full reload time and moves ammo from reserve', () => {
+    const p = spawn('ar');
+    run(p, 0, 30, Button.Fire); // 5 shots
+    const rs = run(p, 30, 31, Button.Reload);
+    expect(rs[0]?.reloadStarted).toBe(true);
+    const end = 30 + reloadTicks('ar');
+    run(p, 31, end, 0);
+    expect(p.weapon.primaryAmmo.mag).toBe(25);
+    const fin = run(p, end, end + 1, 0);
+    expect(fin[0]?.reloadFinished).toBe(true);
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 30, reserve: 85 });
+  });
+
+  it('firing an empty mag starts a reload; no firing while reloading', () => {
+    const p = spawn('ar');
+    p.weapon.primaryAmmo.mag = 0;
+    const rs = run(p, 0, 10, Button.Fire);
+    expect(rs[0]?.reloadStarted).toBe(true);
+    expect(shotCount(rs)).toBe(0);
+  });
+
+  it('does not reload a full mag or with no reserve', () => {
+    const p = spawn('ar');
+    expect(run(p, 0, 1, Button.Reload)[0]?.reloadStarted).toBe(false);
+    p.weapon.primaryAmmo = { mag: 3, reserve: 0 };
+    expect(run(p, 1, 2, Button.Reload)[0]?.reloadStarted).toBe(false);
+  });
+
+  it('sprint and swap cancel a reload and keep the ammo', () => {
+    const p = spawn('ar');
+    p.weapon.primaryAmmo.mag = 10;
+    run(p, 0, 1, Button.Reload);
+    p.sprinting = true;
+    run(p, 1, 2, 0);
+    expect(p.weapon.reloadEndTick).toBeNull();
+    p.sprinting = false;
+    run(p, 2, 3, Button.Reload);
+    run(p, 3, 4, Button.SwitchWeapon);
+    expect(p.weapon.reloadEndTick).toBeNull();
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 10, reserve: 90 });
+  });
+});
+
+describe('swap, sprint-out, ladder, mantle', () => {
+  it('swap takes 0.35 s, during which nothing fires', () => {
+    const p = spawn('ar');
+    const rs = run(p, 0, 1, Button.SwitchWeapon);
+    expect(rs[0]?.swapStarted).toBe(true);
+    expect(p.weapon.active).toBe('pistol');
+    const during = run(p, 1, SWAP_TICKS, (t) => (t % 2 ? Button.Fire : 0));
+    expect(shotCount(during)).toBe(0);
+    expect(shotCount(run(p, SWAP_TICKS, SWAP_TICKS + 1, Button.Fire))).toBe(1);
+  });
+
+  it('select keys pick a slot; selecting the held slot does nothing', () => {
+    const p = spawn('ar');
+    expect(run(p, 0, 1, Button.SelectPrimary)[0]?.swapStarted).toBe(false);
+    expect(run(p, 1, 2, Button.SelectPistol)[0]?.swapStarted).toBe(true);
+    expect(p.weapon.active).toBe('pistol');
+  });
+
+  it('auto-swaps when the gun in hand is out of all ammo', () => {
+    const p = spawn('ar');
+    p.weapon.primaryAmmo = { mag: 0, reserve: 0 };
+    expect(run(p, 0, 1, 0)[0]?.swapStarted).toBe(true);
+    expect(p.weapon.active).toBe('pistol');
+  });
+
+  it('no firing while sprinting, then a 0.2 s sprint-out', () => {
+    const p = spawn('ar');
+    p.sprinting = true;
+    expect(shotCount(run(p, 0, 10, Button.Fire))).toBe(0);
+    p.sprinting = false;
+    const rs = run(p, 10, 40, Button.Fire);
+    const first = rs.findIndex((r) => r.shots.length > 0);
+    expect(first).toBe(SPRINT_OUT_TICKS);
+  });
+
+  it('no firing on a ladder or while mantling', () => {
+    const p = spawn('ar');
+    p.ladder = 0;
+    expect(shotCount(run(p, 0, 10, Button.Fire))).toBe(0);
+    p.ladder = -1;
+    p.mantle = { startTick: 10, endTick: 31, from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 1, z: -1 } };
+    expect(shotCount(run(p, 10, 20, Button.Fire))).toBe(0);
+  });
+
+  it('dead players do nothing', () => {
+    const p = spawn('ar');
+    p.alive = false;
+    expect(shotCount(run(p, 0, 30, Button.Fire))).toBe(0);
+  });
+});
+
+describe('melee', () => {
+  it('swings on press with a 0.9 s cooldown and ends spawn protection', () => {
+    const p = spawn('ar');
+    p.spawnProtectedUntilTick = 100;
+    const rs = run(p, 0, 120, (t) => (t % 2 === 0 ? Button.Melee : 0));
+    const swings = rs.map((r, t) => (r.melee ? t : -1)).filter((t) => t >= 0);
+    expect(swings[0]).toBe(0);
+    expect(swings[1]).toBe(MELEE_COOLDOWN_TICKS);
+    expect(p.spawnProtectedUntilTick).toBe(0);
+  });
+});
+
+describe('ADS', () => {
+  it('reaches full aim in adsSec and returns when released', () => {
+    const p = spawn('ar');
+    const ticks = Math.ceil(WEAPONS.ar.adsSec * 60);
+    run(p, 0, ticks - 1, Button.Ads);
+    expect(p.weapon.adsT).toBeLessThan(1);
+    run(p, ticks - 1, ticks + 1, Button.Ads);
+    expect(p.weapon.adsT).toBe(1);
+    run(p, ticks + 1, ticks + 30, 0);
+    expect(p.weapon.adsT).toBe(0);
+  });
+
+  it('cannot aim while sprinting', () => {
+    const p = spawn('ar');
+    p.sprinting = true;
+    run(p, 0, 30, Button.Ads);
+    expect(p.weapon.adsT).toBe(0);
+  });
+});
+
+describe('spread and recoil', () => {
+  it('ADS, crouch, movement, air and sustained fire change the cone', () => {
+    const p = spawn('ar');
+    expect(currentSpreadDeg(p)).toBeCloseTo(3.0);
+    p.weapon.adsT = 1;
+    expect(currentSpreadDeg(p)).toBeCloseTo(0.4);
+    p.weapon.adsT = 0;
+    p.stance = 'crouch';
+    expect(currentSpreadDeg(p)).toBeCloseTo(2.25);
+    p.stance = 'stand';
+    p.vel.x = 5;
+    expect(currentSpreadDeg(p)).toBeCloseTo(4.5);
+    p.grounded = false;
+    expect(currentSpreadDeg(p)).toBeCloseTo(7.5);
+    p.vel.x = 0;
+    p.grounded = true;
+    p.weapon.burstCount = 100;
+    expect(currentSpreadDeg(p)).toBeCloseTo(3.0 * 1.6);
+  });
+
+  it('shot directions are deterministic and stay inside the cone', () => {
+    const fwd = viewDir(0.3, 0.1);
+    for (let i = 0; i < 500; i++) {
+      const a = shotDirection(3, i, 0.3, 0.1, 3);
+      const b = shotDirection(3, i, 0.3, 0.1, 3);
+      expect(a).toEqual(b);
+      expect(Math.hypot(a.x, a.y, a.z)).toBeCloseTo(1);
+      const angle = Math.acos(Math.min(1, a.x * fwd.x + a.y * fwd.y + a.z * fwd.z));
+      expect(angle).toBeLessThanOrEqual(3 * DEG2RAD + 1e-9);
+    }
+    expect(shotDirection(3, 1, 0, 0, 3)).not.toEqual(shotDirection(4, 1, 0, 0, 3));
+  });
+
+  it('zero spread shoots exactly along the view', () => {
+    expect(shotDirection(1, 0, 0, 0, 0)).toEqual(viewDir(0, 0));
+  });
+
+  it('two identical runs produce identical shots (client/server agreement)', () => {
+    const a = spawn('smg', 5);
+    const b = spawn('smg', 5);
+    const ra = run(a, 0, 120, Button.Fire);
+    const rb = run(b, 0, 120, Button.Fire);
+    expect(ra).toEqual(rb);
+    expect(a).toEqual(b);
+  });
+
+  it('recoil kicks up per shot, then recovers after firing stops', () => {
+    const p = spawn('ar');
+    run(p, 0, 30, Button.Fire);
+    expect(p.weapon.recoilPitch).toBeCloseTo(5 * WEAPONS.ar.recoilKickDeg * DEG2RAD);
+    // Later shots aim higher than the first.
+    const q = spawn('ar');
+    const shots = run(q, 0, 60, Button.Fire).flatMap((r) => r.shots);
+    expect(shots[9]!.dir.y).toBeGreaterThan(shots[0]!.dir.y - 0.06);
+    run(p, 30, 300, 0);
+    expect(p.weapon.recoilPitch).toBe(0);
+    expect(p.weapon.recoilYaw).toBe(0);
+  });
+
+  it('firing ends spawn protection', () => {
+    const p = spawn('ar');
+    p.spawnProtectedUntilTick = 60;
+    run(p, 0, 1, Button.Fire);
+    expect(p.spawnProtectedUntilTick).toBe(0);
+  });
+
+  it('shots start at the eye', () => {
+    const p = spawn('ar');
+    const s = run(p, 0, 1, Button.Fire)[0]!.shots[0]!;
+    expect(s.origin).toEqual({ x: 0, y: 1.65, z: 0 });
+    expect(s.weapon).toBe('ar');
+    expect(s.shotIndex).toBe(0);
+  });
+});
