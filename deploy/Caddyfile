@@ -1,0 +1,10 @@
+# Caddy: TLS + WebSocket upgrades are automatic; no extra config is needed for /ws.
+#
+# Upstream:
+#   - Caddy in Docker on the same "proxy" network as the game:  game:8080
+#   - Caddy on the host, game publishes 8080:                    127.0.0.1:8080
+
+game.domain.com {
+	encode zstd gzip
+	reverse_proxy game:8080
+}
