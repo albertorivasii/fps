@@ -1,0 +1,114 @@
+// Simulation state. Owned by track C; shape agreed in M0 so client, server, and combat can build against it.
+// All timers are absolute server ticks (shared never reads a clock). Angles are radians.
+import type { ClassId, KillWeapon, WeaponId } from '../config/weapons';
+import type { InputCmd, PlayerId } from '../protocol/types';
+import type { V3 } from '../math/vec3';
+
+export type { InputCmd };
+
+export type Stance = 'stand' | 'crouch';
+export type ActiveSlot = 'primary' | 'pistol';
+
+export interface AmmoState {
+  mag: number;
+  reserve: number;
+}
+
+export interface MantleState {
+  startTick: number;
+  endTick: number;
+  /** Feet position when the mantle started. */
+  from: V3;
+  /** Feet position standing on the ledge. */
+  to: V3;
+}
+
+export interface WeaponState {
+  /** Primary carried this life. Starts as the selected class; changes on a hold-E drop swap. */
+  primary: ClassId;
+  active: ActiveSlot;
+  primaryAmmo: AmmoState;
+  pistolAmmo: AmmoState;
+  /** Earliest tick the active gun may fire again (fire interval). */
+  nextFireTick: number;
+  /** Tick the current reload finishes, or null if not reloading. Applies to `active`. */
+  reloadEndTick: number | null;
+  /** Tick the current swap finishes, or null. Can't fire or reload during a swap. */
+  swapEndTick: number | null;
+  /** Can't fire before this tick: set when sprinting stops (sprint-out) and by mantles/ladders. */
+  sprintOutEndTick: number;
+  /** Earliest tick melee may be used again. */
+  meleeReadyTick: number;
+  /** ADS progress: 0 = hipfire, 1 = fully aimed. Advances by dt / adsSec. */
+  adsT: number;
+  /** Total shots fired this life. Seeds spread/recoil via hash(playerId, shotIndex). */
+  shotIndex: number;
+  /** Consecutive shots without a pause (spread growth). */
+  burstCount: number;
+  /** Current recoil offset added to the view (radians). Recovers toward 0. */
+  recoilPitch: number;
+  recoilYaw: number;
+}
+
+export interface PlayerState {
+  id: PlayerId;
+  /** Class selected for the next spawn (SelectClass). The current life's gun is `weapon.primary`. */
+  cls: ClassId;
+  alive: boolean;
+  /** Feet position (bottom of the capsule), meters. */
+  pos: V3;
+  vel: V3;
+  yaw: number;
+  pitch: number;
+  grounded: boolean;
+  stance: Stance;
+  sprinting: boolean;
+  /** Index into `map.ladders`, or -1 when not on a ladder. */
+  ladder: number;
+  mantle: MantleState | null;
+  health: number;
+  shield: number;
+  /** Tick of the last damage taken (shield regen delay). -Infinity if never. */
+  lastDamageTick: number;
+  /** Spawn protection ends at this tick (or earlier, when the player fires). */
+  spawnProtectedUntilTick: number;
+  /** Buttons from the previous processed input, for edge detection (semi-auto, jump, swap). */
+  prevButtons: number;
+  weapon: WeaponState;
+}
+
+/** One shot produced by stepWeapon. The server resolves it with lag compensation. */
+export interface ShotFired {
+  weapon: WeaponId;
+  shotIndex: number;
+  /** Eye position the ray starts from. */
+  origin: V3;
+  /** Unit direction after spread and recoil. */
+  dir: V3;
+}
+
+export interface WeaponStepResult {
+  shots: ShotFired[];
+  /** True on the tick a melee swing happens. The server runs the sweep. */
+  melee: boolean;
+  reloadStarted: boolean;
+  reloadFinished: boolean;
+  swapStarted: boolean;
+}
+
+/** Damage about to be applied. `base` is the body damage after range falloff. */
+export interface Damage {
+  base: number;
+  weapon: KillWeapon;
+  tick: number;
+}
+
+export interface DamageResult {
+  /** Total HP removed (shield + health). Counts toward "damage dealt". */
+  dealt: number;
+  shieldDealt: number;
+  healthDealt: number;
+  killed: boolean;
+  /** True when this hit took the shield to 0 (shield-break flash). */
+  shieldBroken: boolean;
+}
