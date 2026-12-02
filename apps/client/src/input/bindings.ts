@@ -32,7 +32,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   fire: ['Mouse0'],
   ads: ['Mouse2'],
   jump: ['Space'],
-  crouch: ['ControlLeft', 'KeyC'],
+  // C is the default; Ctrl is secondary because Ctrl+W can't be blocked outside fullscreen.
+  crouch: ['KeyC', 'ControlLeft'],
   sprint: ['ShiftLeft'],
   reload: ['KeyR'],
   melee: ['KeyV', 'Mouse4'],

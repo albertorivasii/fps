@@ -3,7 +3,7 @@
 //   /?offline            offline sandbox: shared sim runs locally, no server
 //   (none)               sandbox for now, plus a /ws ping to show the server link. TODO(track N): join flow.
 // Shared flags: map=<id> (default desert-outpost if registered, else test-box), preset=low|medium|high,
-// class=sniper|ar|smg, sim=shared|fallback (force the movement implementation in the sandbox).
+// class=sniper|ar|smg.
 import {
   CLASS_IDS,
   DEFAULT_CLASS,
@@ -89,7 +89,6 @@ async function main(): Promise<void> {
 
   const presetParam = params.get('preset');
   const clsParam = params.get('class');
-  const simParam = params.get('sim');
   // Lazy: three.js and the Rapier WASM stay out of the first-load chunk (doc 12: <= 5 MB before join).
   const { startSandbox } = await import('./render/sandbox/sandbox');
   await startSandbox({
@@ -100,7 +99,6 @@ async function main(): Promise<void> {
     cls: (CLASS_IDS as readonly string[]).includes(clsParam ?? '')
       ? (clsParam as ClassId)
       : DEFAULT_CLASS,
-    forceSim: simParam === 'shared' || simParam === 'fallback' ? simParam : undefined,
     status: params.has('offline') ? undefined : pingServer(),
   });
 }

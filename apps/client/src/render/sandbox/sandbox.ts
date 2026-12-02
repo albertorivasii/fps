@@ -1,6 +1,5 @@
-// Offline sandbox (`/?offline`): runs the shared sim locally at 60 Hz with no server, for M1 and for
-// testing maps and movement. Uses track C's `stepMovement` / `stepWeapon` once they are implemented
-// (detected at startup), and client-only stand-ins until then.
+// Offline sandbox (`/?offline`): runs the shared sim (`stepPlayer`) locally at 60 Hz with no server,
+// for M1 and for testing maps and movement.
 import * as THREE from 'three';
 import {
   Button,
@@ -8,19 +7,19 @@ import {
   DEG2RAD,
   TICK_DT,
   WEAPONS,
+  activeAmmo,
   clonePlayerState,
-  createPhysicsWorld,
   createPlayerState,
+  createWorld,
+  currentSpreadDeg,
+  disposePhysicsWorld,
   hasButton,
   heldWeapon,
-  initPhysics,
-  pressed,
   spawnPlayer,
-  stepMovement,
-  stepWeapon,
+  stepPlayer,
   v3,
 } from '@game/shared';
-import type { ClassId, MapData, PlayerState } from '@game/shared';
+import type { ClassId, MapData } from '@game/shared';
 import { InputState, attachInput, createPointerLock } from '../../input';
 import { setupEnvironment } from '../environment';
 import { FirstPersonCamera, zoomLookScale } from '../fpCamera';
@@ -31,8 +30,6 @@ import { PRESETS } from '../presets';
 import type { PresetId } from '../presets';
 import { createRenderer } from '../renderer';
 import { Viewmodel } from '../viewmodel';
-import { fallbackStepMovement } from './fallbackMovement';
-import { probeSharedSim } from './simProbe';
 
 export interface SandboxOptions {
   container: HTMLElement;
@@ -41,8 +38,6 @@ export interface SandboxOptions {
   map: MapData;
   preset: PresetId;
   cls: ClassId;
-  /** Force a movement implementation (`?sim=shared|fallback`). */
-  forceSim?: 'shared' | 'fallback';
   /** Extra status line (e.g. server ping) shown in the overlay. */
   status?: () => string;
 }
@@ -53,26 +48,9 @@ export interface Sandbox {
 
 const PRESET_ORDER: PresetId[] = ['low', 'medium', 'high'];
 
-/** Client-only ADS progress and slot switching, used until track C's stepWeapon is implemented. */
-function fallbackStepWeapon(s: PlayerState, buttons: number, dt: number): void {
-  const w = s.weapon;
-  if (pressed(buttons, s.prevButtons, Button.SelectPrimary)) w.active = 'primary';
-  if (pressed(buttons, s.prevButtons, Button.SelectPistol)) w.active = 'pistol';
-  if (pressed(buttons, s.prevButtons, Button.SwitchWeapon))
-    w.active = w.active === 'primary' ? 'pistol' : 'primary';
-  const aiming = hasButton(buttons, Button.Ads) && !s.sprinting && s.ladder < 0;
-  const step = dt / WEAPONS[heldWeapon(s)].adsSec;
-  w.adsT = Math.max(0, Math.min(1, w.adsT + (aiming ? step : -step)));
-}
-
 export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   const { map } = opts;
-  await initPhysics();
-  const world = createPhysicsWorld(map);
-  const support = probeSharedSim(map, world);
-  const useShared =
-    opts.forceSim === 'shared' || (opts.forceSim !== 'fallback' && support.movement);
-  const sharedWeapons = support.weapons;
+  const world = await createWorld(map);
 
   const gr = createRenderer(opts.container, opts.preset);
   const scene = new THREE.Scene();
@@ -104,11 +82,11 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
     viewmodel.setAspect(w / h);
   });
 
-  // Crosshair dot (track F replaces this with the real HUD).
+  // Spread-reactive crosshair ring (track F replaces this with the real HUD).
   const dot = document.createElement('div');
   dot.style.cssText =
-    'position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;' +
-    'background:#fff;box-shadow:0 0 2px #000;pointer-events:none';
+    'position:fixed;left:50%;top:50%;border:1.5px solid rgba(255,255,255,0.85);border-radius:50%;' +
+    'box-shadow:0 0 2px #000;pointer-events:none;transform:translate(-50%,-50%)';
   document.body.appendChild(dot);
 
   // Player.
@@ -182,14 +160,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       player.pitch = cmd.pitch;
       player.prevButtons = cmd.buttons;
     } else {
-      // Both steps see the same previous buttons for edge detection, whichever of them updates it.
-      const prevButtons = player.prevButtons;
-      if (useShared) stepMovement(player, cmd, world, TICK_DT);
-      else fallbackStepMovement(player, cmd, map, TICK_DT);
-      player.prevButtons = prevButtons;
-      if (sharedWeapons) stepWeapon(player, cmd, tick);
-      else fallbackStepWeapon(player, cmd.buttons, TICK_DT);
-      player.prevButtons = cmd.buttons;
+      stepPlayer(player, cmd, world, tick);
       if (player.pos.y < built.aabb.min.y - 20) respawn(); // fell out of the map
     }
     tick++;
@@ -229,6 +200,13 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         (adsT > 0 ? 1 + (input.currentSettings.adsSensitivityMult - 1) * adsT : 1),
     );
 
+    // Ring radius = spread cone projected to the screen.
+    const halfH = gr.canvas.clientHeight / 2;
+    const tanHalf = Math.tan((fp.camera.fov * DEG2RAD) / 2);
+    const ring = Math.max(2, (Math.tan(currentSpreadDeg(player) * DEG2RAD) / tanHalf) * halfH);
+    dot.style.width = dot.style.height = `${(ring * 2).toFixed(1)}px`;
+    dot.style.display = WEAPONS[weapon].scopeOverlay && adsT > 0.85 ? 'none' : 'block';
+
     invQ.copy(fp.camera.quaternion).invert();
     sunDirView
       .set(...map.environment.sun.dir)
@@ -257,7 +235,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       const p = player.pos;
       opts.hud.textContent =
         `${map.name}  |  ${fps.fps.toFixed(0)} fps (${fps.frameMs.toFixed(1)} ms)  |  ${worldCalls} draws, ${(worldTris / 1000).toFixed(1)}k tris  |  preset ${gr.preset.id}\n` +
-        `sim: movement ${useShared ? 'shared' : 'FALLBACK'}, weapons ${sharedWeapons ? 'shared' : 'FALLBACK'}${noclip ? '  |  NOCLIP' : ''}` +
+        `tick ${tick}  |  ammo ${activeAmmo(player).mag}/${activeAmmo(player).reserve}${noclip ? '  |  NOCLIP' : ''}` +
         `${opts.status ? `  |  ${opts.status()}` : ''}\n` +
         `pos ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}  speed ${Math.hypot(player.vel.x, player.vel.z).toFixed(2)}  ` +
         `${player.grounded ? 'ground' : 'air'} ${player.stance}${player.sprinting ? ' sprint' : ''}${player.ladder >= 0 ? ' ladder' : ''}  ` +
@@ -280,6 +258,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       avatars.dispose();
       lighting.dispose();
       built.dispose();
+      disposePhysicsWorld(world);
       gr.dispose();
     },
   };
