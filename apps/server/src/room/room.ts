@@ -5,7 +5,6 @@ import {
   DEFAULT_CLASS,
   DISCONNECT_TIMEOUT_MS,
   MAX_INPUTS_PER_TICK,
-  TICK_DT,
   TICK_MS,
   TICK_RATE,
   clonePlayerState,
@@ -14,8 +13,7 @@ import {
   encodeJson,
   encodeSnapshot,
   getMap,
-  stepMovement,
-  stepWeapon,
+  stepPlayer,
 } from '@game/shared';
 import type {
   ClientJsonMessage,
@@ -222,17 +220,15 @@ export class Room {
       for (const cmd of p.inputs.take(MAX_INPUTS_PER_TICK)) {
         const s = p.state;
         if (s.alive) {
-          stepMovement(s, cmd, this.world, TICK_DT);
-          const result = stepWeapon(s, cmd, tick);
+          // Movement, then weapons, then prevButtons: the same order client prediction uses.
+          const result = stepPlayer(s, cmd, this.world, tick);
           hooks?.onWeaponStep?.(this, p, result, cmd, tick);
         } else {
           // Dead or not yet spawned: keep the view angles so the death camera can look around.
           s.yaw = cmd.yaw;
           s.pitch = cmd.pitch;
+          s.prevButtons = cmd.buttons;
         }
-        // Edge detection for the next input. Set here, after both steps, so movement and weapons
-        // see the same previous buttons.
-        s.prevButtons = cmd.buttons;
       }
     }
 

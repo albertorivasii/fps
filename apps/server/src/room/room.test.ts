@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   Button,
   DISCONNECT_TIMEOUT_MS,
   createPlayerState,
   decodeServerMessage,
+  initPhysics,
   spawnPlayer,
 } from '@game/shared';
 import type { InputCmd, ServerMessage } from '@game/shared';
@@ -12,6 +13,8 @@ import type { PlayerConn } from './registry';
 import { CLOSE_STALLED, CLOSE_TIMEOUT, Room } from './room';
 import type { RoomOptions } from './room';
 import { buildSnapshot } from './snapshot';
+
+beforeAll(() => initPhysics());
 
 class FakeConn implements PlayerConn {
   sent: ServerMessage[] = [];
@@ -143,7 +146,7 @@ describe('Room', () => {
     expect(sa.players.find((p) => p.id === pb.id)?.own).toBeUndefined();
   });
 
-  it('runs the sim for living players and sets prevButtons after both steps', () => {
+  it('runs the sim for living players; stepPlayer has set prevButtons before onWeaponStep', () => {
     const seen: number[] = [];
     const room = new Room(
       opts({ hooks: { onWeaponStep: (_r, pl) => seen.push(pl.state.prevButtons) } }),
@@ -152,7 +155,7 @@ describe('Room', () => {
     spawnPlayer(p.state, { x: 0, y: 0, z: 0 }, 0, 0);
     room.onInput(p.id, [cmd(1, { buttons: Button.Fire }), cmd(2, { buttons: Button.Jump })]);
     room.runTick(1);
-    expect(seen).toEqual([0, Button.Fire]);
+    expect(seen).toEqual([Button.Fire, Button.Jump]);
     expect(p.state.prevButtons).toBe(Button.Jump);
   });
 
