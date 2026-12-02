@@ -70,3 +70,4 @@ Every locked decision is listed here in one line. **Source** is either the user 
 | D64 | Anti-aliasing is renderer MSAA until post-processing exists. The Low preset keeps shadows on at 1024 | track B | [12](12-graphics-and-performance.md) |
 | D65 | Client routes: `/?offline` (sandbox; debug keys P spawn, L class, N noclip, O preset), `/?debug=map` (top-down with ruler). Flags: `map=`, `preset=`, `class=`. The sandbox and debug view are lazy-loaded (first chunk 12.8 kB, sandbox about 1.8 MB gzip, mostly Rapier WASM) | track B | [02](02-architecture.md) |
 | D66 | Default crouch key is **C**, because Ctrl+W can close the tab outside fullscreen. Ctrl stays as a secondary binding | manager | [07](07-player.md) |
+| D67 | Inside `RoomHooks.onWeaponStep`, `state.prevButtons` already holds this tick's buttons. Hooks read edges from `input.buttons` and never from `prevButtons` | track C | `apps/server/src/room` |
