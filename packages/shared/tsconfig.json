@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No DOM and no Node types: shared must run unchanged on client and server.
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src"]
+}
