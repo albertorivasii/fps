@@ -42,6 +42,18 @@ services:
       interval: 30s
 ```
 
+### As built (track H, merged)
+- The real files are `Dockerfile`, `docker-compose.yml`, `.env.example`, and `deploy/` (Caddyfile, nginx.conf, traefik-labels.md, README.md). **Those files are the source of truth, not the sketch above.**
+- The Dockerfile needs BuildKit (on by default in current Docker). Dependencies are fetched with `pnpm fetch`, and server prod deps come from `pnpm --filter @game/server deploy --prod`. Written for pnpm 9: pnpm 10 would need `inject-workspace-packages=true`.
+- The healthcheck calls `127.0.0.1` (not `localhost`) to avoid an IPv6 `::1` miss. Compose adds `init: true`, log rotation, and healthcheck retries/start period.
+- **Requirements the code must meet:**
+  - The lockfile `pnpm-lock.yaml` is committed and current.
+  - `pnpm build` emits `apps/server/dist/index.js` and `apps/client/dist/index.html`.
+  - Every runtime external of the server bundle is in `@game/server` `dependencies`.
+  - The server listens on IPv4 (`0.0.0.0` or `::`).
+  - Nothing needs native compilation or writable dirs at runtime.
+- **Not yet verified:** Docker isn't installed on the dev machine, so the first real build happens in phase 4.
+
 ## Reverse proxy
 
 The proxy must pass WebSocket upgrades on `/ws`. Example for Caddy:
