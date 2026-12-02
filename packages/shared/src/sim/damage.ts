@@ -1,38 +1,78 @@
+import { HEALTH, TICK_DT, WEAPONS, secToTicks } from '../config';
 import type { WeaponId } from '../config/weapons';
 import type { Damage, DamageResult, PlayerState } from './types';
 
+/** Below this much health a player counts as dead (guards float residue from fractional damage). */
+const DEATH_EPSILON = 1e-6;
+
+/** The falloff multiplier alone (1 = full damage). Linear from `startM` to `endM`, flat beyond. */
+export function falloffMult(weapon: WeaponId, distanceM: number): number {
+  const f = WEAPONS[weapon].falloff;
+  if (!f || distanceM <= f.startM) return 1;
+  if (distanceM >= f.endM) return f.minMult;
+  const t = (distanceM - f.startM) / (f.endM - f.startM);
+  return 1 + (f.minMult - 1) * t;
+}
+
 /**
  * Body damage for `weapon` at `distanceM`, after linear falloff (config/weapons.ts `falloff`).
- * TODO(track C): implement. Currently returns 0.
+ * Full damage up to `startM`, `minMult` at `endM` and beyond, linear in between.
  */
 export function damageAtRange(weapon: WeaponId, distanceM: number): number {
-  void weapon;
-  void distanceM;
-  return 0;
+  return WEAPONS[weapon].bodyDamage * falloffMult(weapon, distanceM);
 }
+
+/** True while `target` is spawn-protected at `tick`. */
+export const isSpawnProtected = (target: PlayerState, tick: number): boolean =>
+  tick < target.spawnProtectedUntilTick;
 
 /**
  * Applies one hit to `target`. Mutates it.
  * - Headshot multiplies `dmg.base` by the weapon's headMultiplier (melee: no multiplier).
  * - Shield first; overflow carries into health in the same hit.
  * - Sets `lastDamageTick = dmg.tick` (shield regen delay) and `alive = false` at 0 health.
- * - Spawn-protected targets take no damage.
- *
- * TODO(track C): implement. Currently does nothing.
+ * - Spawn-protected and dead targets take no damage.
+ * HP values may be fractional (falloff, SMG head multiplier); the snapshot codec rounds them up.
  */
 export function applyDamage(target: PlayerState, dmg: Damage, headshot: boolean): DamageResult {
-  void target;
-  void dmg;
-  void headshot;
-  return { dealt: 0, shieldDealt: 0, healthDealt: 0, killed: false, shieldBroken: false };
+  const none: DamageResult = { dealt: 0, shieldDealt: 0, healthDealt: 0, killed: false, shieldBroken: false };
+  if (!target.alive || isSpawnProtected(target, dmg.tick) || !(dmg.base > 0)) return none;
+
+  const mult = headshot && dmg.weapon !== 'melee' ? WEAPONS[dmg.weapon].headMultiplier : 1;
+  let remaining = dmg.base * mult;
+
+  const shieldBefore = target.shield;
+  const shieldDealt = Math.min(target.shield, remaining);
+  target.shield -= shieldDealt;
+  remaining -= shieldDealt;
+
+  const healthDealt = Math.min(target.health, remaining);
+  target.health -= healthDealt;
+  target.lastDamageTick = dmg.tick;
+
+  let killed = false;
+  if (target.health <= DEATH_EPSILON) {
+    target.health = 0;
+    target.alive = false;
+    killed = true;
+  }
+  return {
+    dealt: shieldDealt + healthDealt,
+    shieldDealt,
+    healthDealt,
+    killed,
+    shieldBroken: shieldBefore > 0 && target.shield <= 0,
+  };
 }
+
+const REGEN_DELAY_TICKS = secToTicks(HEALTH.shieldRegenDelaySec);
 
 /**
  * Regenerates shield for one tick once HEALTH.shieldRegenDelaySec has passed since lastDamageTick.
- * TODO(track C): implement.
+ * Health never regenerates.
  */
-export function regenShield(target: PlayerState, tick: number, dt: number): void {
-  void target;
-  void tick;
-  void dt;
+export function regenShield(target: PlayerState, tick: number, dt: number = TICK_DT): void {
+  if (!target.alive || target.shield >= HEALTH.maxShield) return;
+  if (tick - target.lastDamageTick < REGEN_DELAY_TICKS) return;
+  target.shield = Math.min(HEALTH.maxShield, target.shield + HEALTH.shieldRegenPerSec * dt);
 }

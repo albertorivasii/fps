@@ -1,5 +1,191 @@
+// Player movement (doc 07, D18): walk, sprint, crouch, jump, air control, step-up, mantle, ladders.
+// Deterministic for a given engine: fixed dt, no clocks, no Math.random. Rapier's kinematic character
+// controller resolves collisions; small cross-browser float drift is corrected by reconciliation (doc 03).
+import { BODY, LADDER, LOOK, MANTLE, MOVEMENT, WEAPONS, secToTicks } from '../config';
+import { Button, hasButton, pressed } from '../protocol/buttons';
+import { clamp, lerp } from '../math/geom';
+import { DEG2RAD, cloneV3 } from '../math/vec3';
+import type { V3 } from '../math/vec3';
+import { WORLD_QUERY_FLAGS, WORLD_QUERY_GROUPS, capsuleBlocked, capsuleCenter, ladderAt, raycastWorld } from './physics';
 import type { PhysicsWorld } from './physics';
+import { heldWeapon } from './state';
 import type { InputCmd, PlayerState } from './types';
+
+/**
+ * Input axes (convention set by track C): `moveX` +127 = strafe right, `moveZ` +127 = forward.
+ * Values are scaled to [-1, 1]; a diagonal longer than 1 is normalized.
+ */
+export const MOVE_AXIS_MAX = 127;
+
+export const MANTLE_TICKS = secToTicks(MANTLE.durationSec);
+const MAX_PITCH = LOOK.maxPitchDeg * DEG2RAD;
+const SPRINT_COS = Math.cos(MOVEMENT.sprintMaxAngleDeg * DEG2RAD);
+/** Distances ahead of the capsule surface probed for a mantle ledge. */
+const MANTLE_PROBES = [0.15, 0.35, 0.6];
+/** Facing the wall within this angle lets you grab a ladder. */
+const LADDER_GRAB_COS = Math.cos(60 * DEG2RAD);
+/** Upward kick when jumping off a ladder (proposed by track C). */
+const LADDER_JUMP_UP = 2;
+/** Small lift used when testing a capsule placed on a surface, so touching the floor isn't "blocked". */
+const SKIN = 0.02;
+
+/** Horizontal forward and right unit vectors for a yaw (yaw 0 looks toward -z, +yaw turns left). */
+export function yawBasis(yaw: number): { fx: number; fz: number; rx: number; rz: number } {
+  const s = Math.sin(yaw);
+  const c = Math.cos(yaw);
+  return { fx: -s, fz: -c, rx: c, rz: -s };
+}
+
+/** Normalized move axes from the input (length ≤ 1). */
+export function moveAxes(input: InputCmd): { x: number; z: number } {
+  let x = clamp((input.moveX | 0) / MOVE_AXIS_MAX, -1, 1);
+  let z = clamp((input.moveZ | 0) / MOVE_AXIS_MAX, -1, 1);
+  const len = Math.hypot(x, z);
+  if (len > 1) {
+    x /= len;
+    z /= len;
+  }
+  return { x, z };
+}
+
+/** Top ground speed for the current state (stance, sprint, held weapon, ADS). */
+export function targetSpeed(s: PlayerState): number {
+  const base = s.sprinting
+    ? MOVEMENT.sprintSpeed
+    : s.stance === 'crouch'
+      ? MOVEMENT.crouchSpeed
+      : MOVEMENT.walkSpeed;
+  return base * WEAPONS[heldWeapon(s)].moveSpeedMult * lerp(1, MOVEMENT.adsSpeedMult, s.weapon.adsT);
+}
+
+/**
+ * Moves horizontal velocity toward `(tx, tz)` by at most `maxDelta` (vector move-toward). Snappy ground
+ * movement: reach top speed in ~0.1 s, stop in ~0.08 s (doc 07).
+ */
+export function accelerate(vel: V3, tx: number, tz: number, maxDelta: number): void {
+  const dx = tx - vel.x;
+  const dz = tz - vel.z;
+  const d = Math.hypot(dx, dz);
+  if (d <= maxDelta || d < 1e-9) {
+    vel.x = tx;
+    vel.z = tz;
+  } else {
+    vel.x += (dx / d) * maxDelta;
+    vel.z += (dz / d) * maxDelta;
+  }
+}
+
+/** Runs the character controller for a desired translation and applies the result to the state. */
+function moveCharacter(s: PlayerState, w: PhysicsWorld, dx: number, dy: number, dz: number, dt: number): void {
+  const col = w.capsules[s.stance];
+  col.setTranslation(capsuleCenter(s.pos, s.stance));
+  w.controller.computeColliderMovement(col, { x: dx, y: dy, z: dz }, WORLD_QUERY_FLAGS, WORLD_QUERY_GROUPS);
+  const m = w.controller.computedMovement();
+  s.pos.x += m.x;
+  s.pos.y += m.y;
+  s.pos.z += m.z;
+  s.grounded = w.controller.computedGrounded();
+
+  if (s.grounded && s.vel.y < 0) s.vel.y = 0;
+  // Bumped a ceiling.
+  if (dy > 0 && m.y < dy - 1e-4) s.vel.y = Math.min(s.vel.y, 0);
+  // Blocked horizontally: keep only the velocity that actually happened (slides along walls).
+  const want = Math.hypot(dx, dz);
+  const got = Math.hypot(m.x, m.z);
+  if (want > 1e-9 && got < want - 1e-6) {
+    s.vel.x = m.x / dt;
+    s.vel.z = m.z / dt;
+  }
+}
+
+/** Standing spot on top of a ledge in front of the player, or null (doc 07 mantle rules). */
+function findMantleTarget(s: PlayerState, w: PhysicsWorld): V3 | null {
+  const { fx, fz } = yawBasis(s.yaw);
+  for (const ahead of MANTLE_PROBES) {
+    const d = BODY.capsuleRadius + ahead;
+    const top = s.pos.y + MANTLE.maxHeight + 0.05;
+    const origin = { x: s.pos.x + fx * d, y: top, z: s.pos.z + fz * d };
+    const hit = raycastWorld(w, origin, { x: 0, y: -1, z: 0 }, MANTLE.maxHeight + 0.05 - MANTLE.minHeight);
+    if (!hit || hit.dist <= 0 || hit.normal.y < 0.7) continue;
+    const ledge = hit.point.y;
+    const h = ledge - s.pos.y;
+    if (h < MANTLE.minHeight || h > MANTLE.maxHeight) continue;
+    const to = { x: origin.x, y: ledge + SKIN, z: origin.z };
+    if (capsuleBlocked(w, to, 'stand')) continue;
+    // Room to rise straight up before moving over the ledge.
+    if (capsuleBlocked(w, { x: s.pos.x, y: ledge + SKIN, z: s.pos.z }, s.stance)) continue;
+    return to;
+  }
+  return null;
+}
+
+function startMantle(s: PlayerState, to: V3, tick: number): void {
+  s.mantle = { startTick: tick, endTick: tick + MANTLE_TICKS, from: cloneV3(s.pos), to };
+  s.vel.x = s.vel.y = s.vel.z = 0;
+  s.grounded = false;
+  s.sprinting = false;
+  s.ladder = -1;
+  s.stance = 'stand';
+}
+
+/** Mantle animation: rise first, then move over the ledge. Ends standing on the ledge. */
+function stepMantle(s: PlayerState, tick: number): void {
+  const m = s.mantle!;
+  const span = Math.max(1, m.endTick - m.startTick);
+  const t = clamp((tick - m.startTick) / span, 0, 1);
+  const ty = clamp(t / 0.6, 0, 1);
+  const th = clamp((t - 0.3) / 0.7, 0, 1);
+  s.pos.x = lerp(m.from.x, m.to.x, th);
+  s.pos.y = lerp(m.from.y, m.to.y, ty);
+  s.pos.z = lerp(m.from.z, m.to.z, th);
+  if (tick >= m.endTick) {
+    s.pos = cloneV3(m.to);
+    s.mantle = null;
+    s.grounded = true;
+  }
+}
+
+function stepLadder(s: PlayerState, input: InputCmd, w: PhysicsWorld, dt: number, tick: number): void {
+  const l = w.ladders[s.ladder];
+  if (!l) {
+    s.ladder = -1;
+    return;
+  }
+  const { z } = moveAxes(input);
+  s.sprinting = false;
+
+  if (pressed(input.buttons, s.prevButtons, Button.Jump)) {
+    s.ladder = -1;
+    s.vel.x = -l.facing.x * LADDER.jumpOffSpeed;
+    s.vel.z = -l.facing.z * LADDER.jumpOffSpeed;
+    s.vel.y = LADDER_JUMP_UP;
+    s.grounded = false;
+    return;
+  }
+
+  s.vel.x = 0;
+  s.vel.z = 0;
+  s.vel.y = z * LADDER.climbSpeed;
+  moveCharacter(s, w, 0, s.vel.y * dt, 0, dt);
+  const onFloor = s.grounded;
+  s.grounded = false;
+
+  // Reaching the top auto-mantles onto the platform.
+  if (LADDER.autoMantleAtTop && z > 0 && l.top - s.pos.y <= MANTLE.maxHeight * 0.6) {
+    const d = BODY.capsuleRadius + 0.35;
+    const to = { x: s.pos.x + l.facing.x * d, y: l.top + SKIN, z: s.pos.z + l.facing.z * d };
+    if (!capsuleBlocked(w, to, 'stand')) {
+      startMantle(s, to, tick);
+      return;
+    }
+  }
+  // Climbing down onto the floor, or out of the volume: let go.
+  if ((z < 0 && onFloor) || ladderAt(w, s.pos) !== s.ladder) {
+    s.ladder = -1;
+    s.grounded = onFloor;
+    s.vel.y = 0;
+  }
+}
 
 /**
  * Advances one player's movement by one input. Deterministic. Mutates `state` in place
@@ -9,16 +195,95 @@ import type { InputCmd, PlayerState } from './types';
  * (with ADS and weapon multipliers), ground accel/friction, jump, gravity, air control, step-up,
  * mantle, ladders, and stand-up blocking. Uses only numbers from config/player.ts.
  *
- * TODO(track C): implement. Currently only copies the look angles.
+ * `tick` is the server tick this input is simulated at (mantles are timed in absolute ticks, like weapons).
+ * Reads `prevButtons` for edge detection but never updates it: only `stepPlayer` does.
  */
 export function stepMovement(
   state: PlayerState,
   input: InputCmd,
   world: PhysicsWorld,
   dt: number,
+  tick: number,
 ): void {
-  void world;
-  void dt;
-  state.yaw = input.yaw;
-  state.pitch = input.pitch;
+  const s = state;
+  if (!s.alive) return;
+  if (Number.isFinite(input.yaw)) s.yaw = input.yaw;
+  if (Number.isFinite(input.pitch)) s.pitch = clamp(input.pitch, -MAX_PITCH, MAX_PITCH);
+
+  if (s.mantle) {
+    s.sprinting = false;
+    stepMantle(s, tick);
+    return;
+  }
+
+  const buttons = input.buttons;
+  const jumpPressed = pressed(buttons, s.prevButtons, Button.Jump);
+  const jumpHeld = hasButton(buttons, Button.Jump);
+  const axes = moveAxes(input);
+
+  // Stance: crouch is held; standing up needs headroom. Sprinting stands you up.
+  const wantCrouch = hasButton(buttons, Button.Crouch);
+  if (wantCrouch && s.stance === 'stand' && s.ladder < 0) {
+    s.stance = 'crouch';
+  } else if (s.stance === 'crouch' && (!wantCrouch || hasButton(buttons, Button.Sprint))) {
+    if (!capsuleBlocked(world, { x: s.pos.x, y: s.pos.y + SKIN, z: s.pos.z }, 'stand')) s.stance = 'stand';
+  }
+
+  if (s.ladder >= 0) {
+    stepLadder(s, input, world, dt, tick);
+    return;
+  }
+
+  const { fx, fz, rx, rz } = yawBasis(s.yaw);
+
+  // Grab a ladder: inside its volume, pushing forward, facing the wall.
+  if (axes.z > 0 && !jumpHeld && s.stance === 'stand') {
+    const li = ladderAt(world, s.pos);
+    const l = world.ladders[li];
+    if (l && fx * l.facing.x + fz * l.facing.z >= LADDER_GRAB_COS) {
+      s.ladder = li;
+      s.sprinting = false;
+      s.vel.x = s.vel.y = s.vel.z = 0;
+      s.grounded = false;
+      return;
+    }
+  }
+
+  // Mantle: press jump (or hold it while airborne) facing a 0.5-1.6 m ledge with room on top.
+  if (jumpPressed || (jumpHeld && !s.grounded)) {
+    const to = findMantleTarget(s, world);
+    if (to) {
+      startMantle(s, to, tick);
+      return;
+    }
+  }
+
+  // Sprint: held, standing, moving forward within ±45°, not aiming.
+  const moveLen = Math.hypot(axes.x, axes.z);
+  s.sprinting =
+    hasButton(buttons, Button.Sprint) &&
+    s.stance === 'stand' &&
+    axes.z > 0 &&
+    axes.z >= SPRINT_COS * moveLen - 1e-9 &&
+    s.weapon.adsT < 0.5;
+
+  const speed = targetSpeed(s);
+  const tx = (rx * axes.x + fx * axes.z) * speed;
+  const tz = (rz * axes.x + fz * axes.z) * speed;
+  const wishing = moveLen > 1e-6;
+
+  if (s.grounded) {
+    accelerate(s.vel, tx, tz, (wishing ? MOVEMENT.groundAccel : MOVEMENT.groundFriction) * dt);
+    if (jumpPressed) {
+      s.vel.y = MOVEMENT.jumpVelocity;
+      s.grounded = false;
+    }
+  } else if (wishing) {
+    accelerate(s.vel, tx, tz, MOVEMENT.groundAccel * MOVEMENT.airControl * dt);
+  }
+
+  // Exact for constant gravity: displacement uses the mid-step velocity, so jump height is 1.0 m.
+  const vy0 = s.vel.y;
+  s.vel.y -= MOVEMENT.gravity * dt;
+  moveCharacter(s, world, s.vel.x * dt, ((vy0 + s.vel.y) / 2) * dt, s.vel.z * dt, dt);
 }
