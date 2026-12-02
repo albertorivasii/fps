@@ -68,12 +68,12 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (A) Server core
 **Owns:** `apps/server/src/{index.ts,env.ts,net/,room/}`
 **Read:** 02, 03, 04, 05
-- [ ] Env loading and validation (refuse to start without `INVITE_CODE`)
-- [ ] Join handshake: version, invite code (constant-time compare), nickname rules, max players, IP rate limiting
-- [ ] Room with a fixed-step 60 Hz loop (drift-corrected), input queues (max 2 per tick), 30 Hz snapshot broadcast
-- [ ] Ping/pong, 10 s timeout, disconnect cleanup
-- [ ] Message size and rate limits
-- [ ] Headless fake-client script for load testing (6 clients, random inputs)
+- [x] Env loading and validation (refuse to start without `INVITE_CODE`)
+- [x] Join handshake: version, invite code (constant-time compare), nickname rules, max players, IP rate limiting
+- [x] Room with a fixed-step 60 Hz loop (drift-corrected), input queues (max 2 per tick), 30 Hz snapshot broadcast
+- [x] Ping/pong, 10 s timeout, disconnect cleanup
+- [x] Message size and rate limits
+- [x] Headless fake-client script for load testing (6 clients, random inputs)
 
 ## (B) Client render + input
 **Owns:** `apps/client/src/{main.ts,render/,input/}`
