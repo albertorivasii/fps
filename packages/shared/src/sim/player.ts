@@ -1,0 +1,20 @@
+// One full player step: movement then weapons, in the order both client prediction and the server use.
+import { TICK_DT } from '../config';
+import { stepMovement } from './movement';
+import type { PhysicsWorld } from './physics';
+import type { InputCmd, PlayerState, WeaponStepResult } from './types';
+import { stepWeapon } from './weapons';
+
+/**
+ * Simulates one input for one player at server tick `tick`: `stepMovement` then `stepWeapon`
+ * (which updates `prevButtons`). Shield regen is separate (`regenShield`, server only).
+ */
+export function stepPlayer(
+  state: PlayerState,
+  input: InputCmd,
+  world: PhysicsWorld,
+  tick: number,
+): WeaponStepResult {
+  stepMovement(state, input, world, TICK_DT, tick);
+  return stepWeapon(state, input, tick);
+}

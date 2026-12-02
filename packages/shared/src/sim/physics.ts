@@ -24,4 +24,13 @@ export function createPhysicsWorld(map: MapData): PhysicsWorld {
   return { map, rapier: null };
 }
 
+/** The sim world handle. */
+export type SimWorld = PhysicsWorld;
+
+/** Loads Rapier (once) and builds the world for `map`. */
+export async function createWorld(map: MapData): Promise<PhysicsWorld> {
+  await initPhysics();
+  return createPhysicsWorld(map);
+}
+
 export { RAPIER };

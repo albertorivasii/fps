@@ -9,6 +9,8 @@ import type { InputCmd, PlayerState } from './types';
  * (with ADS and weapon multipliers), ground accel/friction, jump, gravity, air control, step-up,
  * mantle, ladders, and stand-up blocking. Uses only numbers from config/player.ts.
  *
+ * `tick` is the server tick this input is simulated at (mantles are timed in absolute ticks, like weapons).
+ *
  * TODO(track C): implement. Currently only copies the look angles.
  */
 export function stepMovement(
@@ -16,9 +18,11 @@ export function stepMovement(
   input: InputCmd,
   world: PhysicsWorld,
   dt: number,
+  tick: number,
 ): void {
   void world;
   void dt;
+  void tick;
   state.yaw = input.yaw;
   state.pitch = input.pitch;
 }
