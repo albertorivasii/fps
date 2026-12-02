@@ -1,0 +1,16 @@
+export type Vec3 = [number, number, number];          // meters, y is up
+export type Lane = 'long' | 'medium' | 'short';
+export type Facing = '+x' | '-x' | '+z' | '-z';
+export interface MapBrush { min: Vec3; max: Vec3; material: string; tags?: string[] } // solid axis-aligned box; collision + render
+export interface MapRamp { from: Vec3; to: Vec3; width: number; material: string }    // from/to = center of low edge / high edge on the walking surface
+export interface MapLadder { base: Vec3; height: number; facing: Facing }             // base = bottom center at the wall face; facing = direction the climber looks (toward the wall)
+export interface MapProp { model: string; pos: Vec3; yaw: number; collide: 'none' | 'box' }
+export interface MapSpawn { pos: Vec3; yaw: number; lane: Lane }                       // pos on the walking surface; yaw in degrees, 0 = facing -z
+export interface MapEnvironment { hdri: string; sun: { dir: Vec3; intensity: number }; fog: { color: string; near: number; far: number } }
+export interface MapData {
+  id: string; name: string;
+  bounds: { min: Vec3; max: Vec3 };
+  environment: MapEnvironment;
+  brushes: MapBrush[]; ramps: MapRamp[]; ladders: MapLadder[]; props: MapProp[]; spawns: MapSpawn[];
+  lanes: Record<Lane, string>;
+}
