@@ -1,0 +1,94 @@
+// Player tuning (doc 07, D16, D18). The runtime source of truth.
+// If you change a number here, update the doc in the same commit.
+
+export const HEALTH = {
+  maxShield: 100,
+  maxHealth: 100,
+  /** Shield starts regenerating this long after the last damage taken. */
+  shieldRegenDelaySec: 4.0,
+  /** Shield regen per second (empty -> full in 2 s). */
+  shieldRegenPerSec: 50,
+  /** Health never regenerates; it resets on respawn. */
+  healthRegenPerSec: 0,
+  fallDamage: false,
+} as const;
+
+/** Effective HP of a fresh player. */
+export const TOTAL_HP = HEALTH.maxShield + HEALTH.maxHealth;
+
+export const MOVEMENT = {
+  walkSpeed: 5.5,
+  sprintSpeed: 7.5,
+  /** Sprint only works when the move direction is within this many degrees of forward. */
+  sprintMaxAngleDeg: 45,
+  /** Sprint duration is unlimited (Q3 default). */
+  sprintUnlimited: true,
+  crouchSpeed: 2.75,
+  adsSpeedMult: 0.6,
+  /** Reach top speed in about this long. */
+  accelTimeSec: 0.1,
+  /** Stop from top speed in about this long. */
+  stopTimeSec: 0.08,
+  /** Derived: walkSpeed / accelTimeSec (m/s^2). */
+  groundAccel: 5.5 / 0.1,
+  /** Derived: walkSpeed / stopTimeSec (m/s^2). */
+  groundFriction: 5.5 / 0.08,
+  /** Air acceleration is this fraction of ground acceleration. */
+  airControl: 0.3,
+  jumpHeight: 1.0,
+  gravity: 20,
+  /** Derived: sqrt(2 * gravity * jumpHeight). */
+  jumpVelocity: Math.sqrt(2 * 20 * 1.0),
+  stepUpHeight: 0.4,
+  sliding: false,
+} as const;
+
+export const BODY = {
+  standHeight: 1.8,
+  crouchHeight: 1.15,
+  standEyeHeight: 1.65,
+  crouchEyeHeight: 1.0,
+  capsuleRadius: 0.35,
+} as const;
+
+export const MANTLE = {
+  /** Ledge height above the feet that can be mantled. */
+  minHeight: 0.5,
+  maxHeight: 1.6,
+  durationSec: 0.35,
+  canFire: false,
+} as const;
+
+export const LADDER = {
+  climbSpeed: 3.5,
+  canFire: false,
+  canSwap: true,
+  /** Jumping off a ladder pushes you backward at this speed (proposed by track S; doc 07 gives no number). */
+  jumpOffSpeed: 4,
+  /** Half-width of the ladder volume (proposed by track S). */
+  halfWidth: 0.4,
+  /** How far out from the wall face the ladder volume reaches (proposed by track S). */
+  depth: 0.6,
+  /** Reaching the top auto-mantles onto the platform. */
+  autoMantleAtTop: true,
+} as const;
+
+/**
+ * Hitboxes (doc 03: "sizes in config/player.ts"). Doc 03 gives no numbers, so these are proposed by track S.
+ * Heights are measured from the feet. The body capsule runs from feet + radius to `bodyTop - radius`.
+ */
+export const HITBOX = {
+  stand: { headCenterY: 1.62, headRadius: 0.16, bodyRadius: 0.32, bodyTop: 1.45 },
+  crouch: { headCenterY: 0.97, headRadius: 0.16, bodyRadius: 0.32, bodyTop: 0.82 },
+} as const;
+
+/** Crouch is hold by default, with a toggle option in client settings (doc 07). */
+export const CROUCH = {
+  hipSpreadMult: 0.75,
+  canStandWhenBlocked: false,
+} as const;
+
+/** Pitch limits for look input (doc 03: inputs are clamped to +/-89 degrees). */
+export const LOOK = {
+  maxPitchDeg: 89,
+} as const;
