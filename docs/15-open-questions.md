@@ -16,3 +16,5 @@ Each question has a **recommended default**. Agents should build the default unl
 | Q10 | Should the end-of-match screen show per-weapon stats? | No, totals only | [06](06-lobby-and-match.md) |
 | Q11 | Are players told apart by color (armband/helmet) or by a nameplate above the head? | Both. Nameplates appear only within 25 m and with line of sight | [12](12-graphics-and-performance.md) |
 | Q12 | Is the sniper body one-shot too strong in a small map? | Keep it, but it's the first thing to check in balance testing (e.g. 190 body damage + no shield = kill) | [08](08-weapons.md) |
+| Q13 | Host kick (Q9) needs a `Kick` message that doc 04 doesn't have. Add it (protocol v2)? | Yes. Add it during track E and bump `PROTOCOL_VERSION` | [04](04-protocol.md) |
+| Q14 | In `pnpm dev`, the server's static path resolves relative to `apps/server` | Harmless (Vite serves the client in dev). Leave it | [05](05-deployment.md) |

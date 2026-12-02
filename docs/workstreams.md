@@ -55,15 +55,15 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (S) Scaffold + contracts: M0, one agent, serial
 **Owns:** everything at the root, `packages/shared/src/{protocol,config,maps/schema.ts}` (initial versions)
 **Read:** 01, 02, 04, 05, 07, 08, 10
-- [ ] pnpm workspace, TS strict, ESLint/Prettier, Vitest, root scripts (`dev`, `build`, `test`, `typecheck`)
-- [ ] `apps/client` Vite + Three.js hello-cube. `apps/server` HTTP + `/ws` echo + `/healthz`
-- [ ] `config/weapons.ts`, `config/player.ts`, `config/match.ts` with every number from docs 07/08/06
-- [ ] `protocol/`: all message types from 04 + binary codec for `Input` and `Snapshot` + round-trip tests
-- [ ] `maps/schema.ts`: types for the map JSON from 10, plus a tiny `test-box.json` map
-- [ ] Sim signatures with stubs: `stepMovement(state, input, world, dt)`, `stepWeapon(state, input, tick)`, `applyDamage(target, dmg, headshot)`
-- [ ] `GameMode` interface (see 14) and an empty `FfaMode`
+- [x] pnpm workspace, TS strict, ESLint/Prettier, Vitest, root scripts (`dev`, `build`, `test`, `typecheck`)
+- [x] `apps/client` Vite + Three.js hello-cube. `apps/server` HTTP + `/ws` echo + `/healthz`
+- [x] `config/weapons.ts`, `config/player.ts`, `config/match.ts` with every number from docs 07/08/06
+- [x] `protocol/`: all message types from 04 + binary codec for `Input` and `Snapshot` + round-trip tests
+- [x] `maps/schema.ts`: types for the map JSON from 10, plus a tiny `test-box.json` map
+- [x] Sim signatures with stubs: `stepMovement(state, input, world, dt)`, `stepWeapon(state, input, tick)`, `applyDamage(target, dmg, headshot)`
+- [x] `GameMode` interface (see 14) and an empty `FfaMode`
 - Dockerfile, compose, and `.env.example` were moved to track (H)
-- [ ] `CLAUDE.md` kept up to date
+- [x] `CLAUDE.md` kept up to date
 
 ## (A) Server core
 **Owns:** `apps/server/src/{index.ts,env.ts,net/,room/}`

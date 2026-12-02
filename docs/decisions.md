@@ -37,3 +37,12 @@ Every locked decision is listed here in one line. **Source** is either the user 
 | D31 | PvE mode with escalating enemy waves is planned for v2. Not built in v1 | user | [14](14-v2-pve.md) |
 | D32 | MVP = 1 map, FFA, 3 primaries + pistol + melee, nickname join, deployed in Docker | user | [13](13-roadmap.md) |
 | D33 | **No audio in v1.** No sound effects, music, or volume settings. All feedback is visual. Audio is planned for after v1 | user | [11](11-hud-ui-audio.md) |
+| D34 | Toolchain pins: TypeScript ~6.0.3 (typescript-eslint doesn't support TS 7 yet), Vite 8, Vitest 5, ESLint 10, pnpm 9.15.9 via corepack | track S | `package.json` |
+| D35 | Angles are **radians** on the wire and in sim state. Yaw 0 faces −z, +yaw turns left (Three.js `rotation.y`), +pitch looks up. Map JSON yaw stays in degrees | track S | [04](04-protocol.md) |
+| D36 | JSON messages carry a string `t`. Binary frames start with a type byte: Input=1, Ping=2, Snapshot=3, Pong=4. Events are flattened `{t:'event', kind, ...}` | track S | [04](04-protocol.md) |
+| D37 | Wire is little-endian. An Input packet = `u8 type, u8 count(1–3)` + inputs oldest first. Snapshot player entry is 36 B (+8 B own extras, flagged by bit 7). A drop is 15 B. Class and weapon bytes index `CLASS_IDS` and `WEAPON_IDS` | track S | `shared/src/protocol` |
+| D38 | Sim functions mutate state in place. All sim timers are absolute ticks. `applyDamage(target, {base, weapon, tick}, headshot)`, where `base` = body damage after falloff | track S | `shared/src/sim` |
+| D39 | `GameMode` and `FfaMode` live in the server (`apps/server/src/match/`), not in shared | track S | [14](14-v2-pve.md) |
+| D40 | Placeholder tuning values (marked "proposed" in config): recoil per gun, spread growth, melee sweep radius 0.3 m, ladder jump-off 4 m/s, hitboxes (head r 0.16, body r 0.32) | track S | `shared/src/config` |
+| D41 | Rapier `KinematicCharacterController` at a fixed dt of 1/60. Same-engine determinism is tested. Cross-browser bit-exactness is not a goal, because reconciliation absorbs drift | manager | [03](03-netcode.md) |
+| D42 | `createWorld(map): Promise<SimWorld>` is async (Rapier WASM init). Sim steps take the `SimWorld` handle | manager | `shared/src/sim` |
