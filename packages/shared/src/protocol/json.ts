@@ -68,6 +68,15 @@ export function decodeClientJson(text: string): ClientJsonMessage {
       };
     case 'startMatch':
       return { t: 'startMatch' };
+    case 'kick':
+      if (
+        !Number.isInteger(o.playerId) ||
+        (o.playerId as number) < 0 ||
+        (o.playerId as number) > 255
+      ) {
+        throw new ProtocolError('bad kick');
+      }
+      return { t: 'kick', playerId: o.playerId as number };
     default:
       throw new ProtocolError(`unknown client message ${String(o.t)}`);
   }
