@@ -23,7 +23,11 @@ const cmd = (buttons = 0): InputCmd => ({ seq: 0, renderTick: 0, buttons, yaw: 0
 /** Runs ticks [from, to) with the same buttons; returns every result. */
 function run(p: PlayerState, from: number, to: number, buttons: number | ((t: number) => number)): WeaponStepResult[] {
   const out: WeaponStepResult[] = [];
-  for (let t = from; t < to; t++) out.push(stepWeapon(p, cmd(typeof buttons === 'number' ? buttons : buttons(t)), t));
+  for (let t = from; t < to; t++) {
+    const c = cmd(typeof buttons === 'number' ? buttons : buttons(t));
+    out.push(stepWeapon(p, c, t));
+    p.prevButtons = c.buttons; // what stepPlayer does
+  }
   return out;
 }
 const shotCount = (rs: WeaponStepResult[]) => rs.reduce((n, r) => n + r.shots.length, 0);

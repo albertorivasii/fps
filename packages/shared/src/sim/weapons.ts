@@ -110,8 +110,8 @@ function startSwap(s: PlayerState, to: ActiveSlot, tick: number): void {
 /**
  * Advances the weapon state machine by one input at server tick `tick`. Deterministic. Mutates `state`.
  * Run it after `stepMovement` for the same input (it reads `sprinting`, `mantle`, `ladder`, `stance`,
- * `grounded`, `vel`, and the new `yaw`/`pitch`). It updates `prevButtons` at the end, so call it exactly
- * once per input, or use `stepPlayer`, which does both in order.
+ * `grounded`, `vel`, and the new `yaw`/`pitch`). Reads `prevButtons` for edge detection but never
+ * updates it. Client and server should call only `stepPlayer`, which runs both and then sets it.
  *
  * Covers: fire timing per fire mode (auto / semi / bolt), ammo, reload (R or empty mag; cancelled by
  * sprint, swap, mantle), ADS progress, primary <-> pistol swap, sprint-out delay, no firing on ladders
@@ -128,7 +128,6 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
   };
   const buttons = input.buttons;
   const prev = state.prevButtons;
-  state.prevButtons = buttons;
   if (!state.alive) return res;
 
   const w = state.weapon;

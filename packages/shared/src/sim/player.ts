@@ -6,8 +6,9 @@ import type { InputCmd, PlayerState, WeaponStepResult } from './types';
 import { stepWeapon } from './weapons';
 
 /**
- * Simulates one input for one player at server tick `tick`: `stepMovement` then `stepWeapon`
- * (which updates `prevButtons`). Shield regen is separate (`regenShield`, server only).
+ * Simulates one input for one player at server tick `tick`: `stepMovement`, then `stepWeapon`, then
+ * `prevButtons = input.buttons`. Client prediction and the server both call only this, so the order
+ * always matches. Shield regen is separate (`regenShield`, server only).
  */
 export function stepPlayer(
   state: PlayerState,
@@ -16,5 +17,7 @@ export function stepPlayer(
   tick: number,
 ): WeaponStepResult {
   stepMovement(state, input, world, TICK_DT, tick);
-  return stepWeapon(state, input, tick);
+  const result = stepWeapon(state, input, tick);
+  state.prevButtons = input.buttons;
+  return result;
 }

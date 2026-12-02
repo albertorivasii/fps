@@ -1,9 +1,11 @@
 // Rapier world built from map data. Same code on client and server.
-// TODO(track C): build colliders from brushes, ramps (oriented boxes), and ladder volumes;
-// create the kinematic character controller (step-up 0.4 m, slopes); expose raycasts for
-// hitscan, mantle checks, and spawn line-of-sight.
+// Static colliders only: brushes (boxes), ramps (wedges), plus a kinematic character controller.
+// Ladders are plain volumes (math, not colliders). Hitboxes are not in this world (see hitbox.ts).
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { MapData } from '../maps/schema';
+import { BODY, LADDER, MOVEMENT } from '../config';
+import type { Facing, MapData, MapLadder } from '../maps/schema';
+import type { V3 } from '../math/vec3';
+import type { Stance } from './types';
 
 let initPromise: Promise<void> | null = null;
 
@@ -13,24 +15,215 @@ export function initPhysics(): Promise<void> {
   return initPromise;
 }
 
-export interface PhysicsWorld {
-  map: MapData;
-  /** The Rapier world. Null until track C builds it. */
-  rapier: RAPIER.World | null;
+/** Collision groups: map geometry vs the query-only character capsules. */
+const GROUP_WORLD = 0x0001;
+const GROUP_CHARACTER = 0x0002;
+const groups = (membership: number, filter: number): number =>
+  (((membership & 0xffff) << 16) | (filter & 0xffff)) >>> 0;
+/** Pass to every query against map geometry. */
+export const WORLD_QUERY_GROUPS = groups(0xffff, GROUP_WORLD);
+/** Character capsules are sensors; every query skips sensors as well as filtering by group. */
+export const WORLD_QUERY_FLAGS = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
+
+/** KCC skin: the capsule floats this far from surfaces. */
+export const CHARACTER_OFFSET = 0.01;
+
+export interface LadderVolume {
+  ladder: MapLadder;
+  /** Unit vector the climber faces (toward the wall). */
+  facing: V3;
+  /** Horizontal unit vector along the wall. */
+  side: V3;
+  /** World y of the ladder top (the platform surface). */
+  top: number;
 }
 
-/** TODO(track C): build the Rapier world. Currently returns an empty shell holding the map. */
-export function createPhysicsWorld(map: MapData): PhysicsWorld {
-  return { map, rapier: null };
+export interface PhysicsWorld {
+  map: MapData;
+  rapier: RAPIER.World;
+  controller: RAPIER.KinematicCharacterController;
+  /** Query-only capsules per stance; moved to the player before each movement query. */
+  capsules: Record<Stance, RAPIER.Collider>;
+  ladders: LadderVolume[];
 }
 
 /** The sim world handle. */
 export type SimWorld = PhysicsWorld;
 
+export interface WorldHit {
+  dist: number;
+  point: V3;
+  normal: V3;
+}
+
+export function facingVector(f: Facing): V3 {
+  switch (f) {
+    case '+x':
+      return { x: 1, y: 0, z: 0 };
+    case '-x':
+      return { x: -1, y: 0, z: 0 };
+    case '+z':
+      return { x: 0, y: 0, z: 1 };
+    case '-z':
+      return { x: 0, y: 0, z: -1 };
+  }
+}
+
+/** Capsule half-height (half the segment length) for a stance. */
+export const capsuleHalfHeight = (stance: Stance): number =>
+  (stance === 'crouch' ? BODY.crouchHeight : BODY.standHeight) / 2 - BODY.capsuleRadius;
+
+/** Capsule center for feet at `feet`. */
+export const capsuleCenter = (feet: V3, stance: Stance): V3 => ({
+  x: feet.x,
+  y: feet.y + capsuleHalfHeight(stance) + BODY.capsuleRadius,
+  z: feet.z,
+});
+
+const worldCollider = (desc: RAPIER.ColliderDesc): RAPIER.ColliderDesc =>
+  desc.setCollisionGroups(groups(GROUP_WORLD, 0xffff)).setFriction(0);
+
+/** Solid wedge under a ramp's walking surface (`from` = low edge center, `to` = high edge center). */
+function rampDesc(r: MapData['ramps'][number]): RAPIER.ColliderDesc | null {
+  const [fx, fy, fz] = r.from;
+  const [tx, ty, tz] = r.to;
+  const dx = tx - fx;
+  const dz = tz - fz;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-6 || r.width <= 0) return null;
+  const sx = (-dz / len) * (r.width / 2);
+  const sz = (dx / len) * (r.width / 2);
+  const base = Math.min(fy, ty) - 0.05;
+  const pts = [
+    [fx + sx, fy, fz + sz],
+    [fx - sx, fy, fz - sz],
+    [tx + sx, ty, tz + sz],
+    [tx - sx, ty, tz - sz],
+    [tx + sx, base, tz + sz],
+    [tx - sx, base, tz - sz],
+    [fx + sx, base, fz + sz],
+    [fx - sx, base, fz - sz],
+  ].flat();
+  return RAPIER.ColliderDesc.convexHull(new Float32Array(pts));
+}
+
+/**
+ * Builds the Rapier world for a map. `initPhysics()` must have resolved first (or use `createWorld`).
+ * Props are not collidable yet: the map schema gives them no size.
+ */
+export function createPhysicsWorld(map: MapData): PhysicsWorld {
+  const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+
+  for (const b of map.brushes) {
+    const hx = (b.max[0] - b.min[0]) / 2;
+    const hy = (b.max[1] - b.min[1]) / 2;
+    const hz = (b.max[2] - b.min[2]) / 2;
+    if (!(hx > 0 && hy > 0 && hz > 0)) continue;
+    world.createCollider(
+      worldCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz)).setTranslation(
+        b.min[0] + hx,
+        b.min[1] + hy,
+        b.min[2] + hz,
+      ),
+    );
+  }
+  for (const r of map.ramps) {
+    const d = rampDesc(r);
+    if (d) world.createCollider(worldCollider(d));
+  }
+
+  const capsule = (stance: Stance) =>
+    world.createCollider(
+      RAPIER.ColliderDesc.capsule(capsuleHalfHeight(stance), BODY.capsuleRadius)
+        .setCollisionGroups(groups(GROUP_CHARACTER, 0))
+        .setSensor(true)
+        .setTranslation(0, -1000, 0),
+    );
+  const capsules = { stand: capsule('stand'), crouch: capsule('crouch') };
+
+  const controller = world.createCharacterController(CHARACTER_OFFSET);
+  controller.setUp({ x: 0, y: 1, z: 0 });
+  controller.setSlideEnabled(true);
+  controller.enableAutostep(MOVEMENT.stepUpHeight, 0.1, false);
+  controller.enableSnapToGround(0.3);
+  controller.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
+  controller.setMinSlopeSlideAngle((55 * Math.PI) / 180);
+  controller.setApplyImpulsesToDynamicBodies(false);
+
+  // One step builds the broad phase so scene queries see the colliders.
+  world.step();
+
+  const ladders = map.ladders.map((ladder): LadderVolume => {
+    const facing = facingVector(ladder.facing);
+    return { ladder, facing, side: { x: -facing.z, y: 0, z: facing.x }, top: ladder.base[1] + ladder.height };
+  });
+
+  return { map, rapier: world, controller, capsules, ladders };
+}
+
 /** Loads Rapier (once) and builds the world for `map`. */
 export async function createWorld(map: MapData): Promise<PhysicsWorld> {
   await initPhysics();
   return createPhysicsWorld(map);
+}
+
+/** Frees the WASM memory of a world. Don't use the world afterwards. */
+export function disposePhysicsWorld(w: PhysicsWorld): void {
+  w.rapier.removeCharacterController(w.controller);
+  w.rapier.free();
+}
+
+/**
+ * First map-geometry hit along a ray (unit `dir`) within `maxDist`, or null. A ray starting inside
+ * geometry hits at distance 0. Use for hitscan blocking, spawn line of sight, and mantle probes.
+ */
+export function raycastWorld(w: PhysicsWorld, origin: V3, dir: V3, maxDist: number): WorldHit | null {
+  const ray = new RAPIER.Ray(origin, dir);
+  const hit = w.rapier.castRayAndGetNormal(ray, maxDist, true, WORLD_QUERY_FLAGS, WORLD_QUERY_GROUPS);
+  if (!hit) return null;
+  const t = hit.timeOfImpact;
+  return {
+    dist: t,
+    point: { x: origin.x + dir.x * t, y: origin.y + dir.y * t, z: origin.z + dir.z * t },
+    normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z },
+  };
+}
+
+/** True when nothing in the map blocks the straight line from `a` to `b`. */
+export function lineOfSight(w: PhysicsWorld, a: V3, b: V3): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dz = b.z - a.z;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 1e-6) return true;
+  return raycastWorld(w, a, { x: dx / len, y: dy / len, z: dz / len }, len) === null;
+}
+
+const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
+
+/** True when a player capsule of `stance` with feet at `feet` overlaps map geometry. */
+export function capsuleBlocked(w: PhysicsWorld, feet: V3, stance: Stance): boolean {
+  const shape = w.capsules[stance].shape;
+  return (
+    w.rapier.intersectionWithShape(capsuleCenter(feet, stance), IDENTITY, shape, WORLD_QUERY_FLAGS, WORLD_QUERY_GROUPS) !==
+    null
+  );
+}
+
+/** Index of the ladder volume containing a player with feet at `feet`, or -1. */
+export function ladderAt(w: PhysicsWorld, feet: V3): number {
+  for (let i = 0; i < w.ladders.length; i++) {
+    const l = w.ladders[i]!;
+    const bx = feet.x - l.ladder.base[0];
+    const bz = feet.z - l.ladder.base[2];
+    const along = bx * l.facing.x + bz * l.facing.z; // negative = in front of the wall
+    const lateral = bx * l.side.x + bz * l.side.z;
+    if (along > 0.05 || along < -LADDER.depth) continue;
+    if (Math.abs(lateral) > LADDER.halfWidth) continue;
+    if (feet.y < l.ladder.base[1] - 0.25 || feet.y > l.top - 0.2) continue;
+    return i;
+  }
+  return -1;
 }
 
 export { RAPIER };
