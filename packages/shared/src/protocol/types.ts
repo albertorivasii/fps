@@ -1,0 +1,227 @@
+// Every client <-> server message (doc 04). This file is the contract.
+// Changing anything here is a cross-track change: bump PROTOCOL_VERSION, update doc 04 and the codec tests.
+import type { ClassId, KillWeapon, WeaponId } from '../config/weapons';
+import type { Vec3 } from '../maps/schema';
+import type { V3 } from '../math/vec3';
+
+export const PROTOCOL_VERSION = 1;
+
+/** First byte of every binary frame. JSON frames are text and carry a string `t` instead. */
+export const BinaryMsgType = {
+  Input: 1,
+  Ping: 2,
+  Snapshot: 3,
+  Pong: 4,
+} as const;
+export type BinaryMsgType = (typeof BinaryMsgType)[keyof typeof BinaryMsgType];
+
+export type PlayerId = number; // u8 on the wire
+export type DropId = number; // u16 on the wire
+
+// ---------------------------------------------------------------------------------------------
+// Shared payload types
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * One sampled input. The client produces one per sim tick; the server consumes them in `seq` order.
+ * Angles are radians (yaw 0 = facing -z, positive = turn left; positive pitch = look up).
+ * `moveX` = strafe (+ right), `moveZ` = forward (+ forward), both in -127..127.
+ */
+export interface InputCmd {
+  seq: number; // u32, increases by 1 per input
+  renderTick: number; // u32, server tick the client was showing remote players at (lag comp)
+  buttons: number; // u16, see Button
+  yaw: number; // f32 radians
+  pitch: number; // f32 radians, clamped to +/-89 deg by the server
+  moveX: number; // i8
+  moveZ: number; // i8
+}
+
+export type MatchPhase = 'lobby' | 'countdown' | 'playing' | 'results';
+
+export interface MatchSettings {
+  map: string;
+  scoreLimit: number;
+  timeLimitSec: number;
+}
+
+export interface LobbyPlayer {
+  id: PlayerId;
+  nickname: string;
+  cls: ClassId;
+}
+
+export interface LobbyStateData {
+  phase: MatchPhase;
+  hostId: PlayerId | null;
+  players: LobbyPlayer[];
+  settings: MatchSettings;
+}
+
+export interface PlayerMatchStats {
+  id: PlayerId;
+  nickname: string;
+  kills: number;
+  deaths: number;
+  kd: number;
+  damageDealt: number;
+  headshots: number;
+  shotsFired: number;
+  shotsHit: number;
+  accuracy: number;
+  left: boolean;
+}
+
+export type JoinRejectReason = 'bad_code' | 'full' | 'bad_nickname' | 'version' | 'rate_limited';
+
+export type GameEvent =
+  | { kind: 'kill'; killerId: PlayerId; victimId: PlayerId; weapon: KillWeapon; headshot: boolean }
+  /** Sent to the shooter only. Hit markers appear only on this. */
+  | { kind: 'hitConfirm'; targetId: PlayerId; damage: number; headshot: boolean; killed: boolean }
+  /** Sent to the victim only. `fromDir` = world yaw (radians) pointing from the victim toward the source. */
+  | { kind: 'damaged'; fromDir: number }
+  | { kind: 'spawn'; playerId: PlayerId; pos: Vec3; yaw: number }
+  | { kind: 'playerJoined'; playerId: PlayerId; nickname: string }
+  | { kind: 'playerLeft'; playerId: PlayerId; nickname: string }
+  | { kind: 'hostChanged'; hostId: PlayerId };
+
+export type GameEventKind = GameEvent['kind'];
+
+// ---------------------------------------------------------------------------------------------
+// Snapshot (binary)
+// ---------------------------------------------------------------------------------------------
+
+/** Extra fields only present on the receiving player's own entry. */
+export interface OwnPlayerExtras {
+  health: number; // u8
+  shield: number; // u8
+  mag: number; // u8
+  reserve: number; // u16
+  pistolMag: number; // u8
+  pistolReserve: number; // u16
+}
+
+export interface SnapshotPlayer {
+  id: PlayerId;
+  alive: boolean;
+  crouching: boolean;
+  sprinting: boolean;
+  ads: boolean;
+  reloading: boolean;
+  onLadder: boolean;
+  spawnProtected: boolean;
+  pos: V3; // f32 x3, feet position
+  vel: V3; // f32 x3
+  yaw: number; // f32 radians
+  pitch: number; // f32 radians
+  weapon: WeaponId; // weapon currently held
+  cls: ClassId; // selected class
+  /** Present only on your own entry. */
+  own?: OwnPlayerExtras;
+}
+
+export interface SnapshotDrop {
+  id: DropId;
+  cls: ClassId;
+  pos: V3;
+}
+
+export interface Snapshot {
+  tick: number;
+  lastProcessedSeq: number;
+  players: SnapshotPlayer[];
+  drops: SnapshotDrop[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Client -> Server
+// ---------------------------------------------------------------------------------------------
+
+export interface JoinMsg {
+  t: 'join';
+  protocolVersion: number;
+  nickname: string;
+  inviteCode: string;
+}
+/** Binary. Holds the newest input plus up to 2 previous ones, oldest first. */
+export interface InputMsg {
+  t: 'input';
+  inputs: InputCmd[];
+}
+export interface SelectClassMsg {
+  t: 'selectClass';
+  cls: ClassId;
+}
+export interface UpdateSettingsMsg extends MatchSettings {
+  t: 'updateSettings';
+}
+export interface StartMatchMsg {
+  t: 'startMatch';
+}
+/** Binary. */
+export interface PingMsg {
+  t: 'ping';
+  clientTime: number; // f64 ms (client clock)
+}
+
+export type ClientJsonMessage = JoinMsg | SelectClassMsg | UpdateSettingsMsg | StartMatchMsg;
+export type ClientBinaryMessage = InputMsg | PingMsg;
+export type ClientMessage = ClientJsonMessage | ClientBinaryMessage;
+
+// ---------------------------------------------------------------------------------------------
+// Server -> Client
+// ---------------------------------------------------------------------------------------------
+
+export interface WelcomeMsg {
+  t: 'welcome';
+  playerId: PlayerId;
+  tickRate: number;
+  snapshotRate: number;
+  serverTick: number;
+  lobby: LobbyStateData;
+}
+export interface JoinRejectedMsg {
+  t: 'joinRejected';
+  reason: JoinRejectReason;
+}
+export interface LobbyStateMsg extends LobbyStateData {
+  t: 'lobbyState';
+}
+export interface MatchStartMsg {
+  t: 'matchStart';
+  map: string;
+  settings: MatchSettings;
+  startTick: number;
+  endsAtTick: number;
+}
+/** Binary. */
+export interface SnapshotMsg extends Snapshot {
+  t: 'snapshot';
+}
+export type EventMsg = { t: 'event' } & GameEvent;
+export interface MatchEndMsg {
+  t: 'matchEnd';
+  winnerIds: PlayerId[];
+  stats: PlayerMatchStats[];
+}
+/** Binary. */
+export interface PongMsg {
+  t: 'pong';
+  clientTime: number; // f64, echoed
+  serverTick: number; // u32
+}
+
+export type ServerJsonMessage =
+  WelcomeMsg | JoinRejectedMsg | LobbyStateMsg | MatchStartMsg | EventMsg | MatchEndMsg;
+export type ServerBinaryMessage = SnapshotMsg | PongMsg;
+export type ServerMessage = ServerJsonMessage | ServerBinaryMessage;
+
+export const CLIENT_JSON_TYPES = ['join', 'selectClass', 'updateSettings', 'startMatch'] as const;
+export const SERVER_JSON_TYPES = [
+  'welcome',
+  'joinRejected',
+  'lobbyState',
+  'matchStart',
+  'event',
+  'matchEnd',
+] as const;

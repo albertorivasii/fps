@@ -1,0 +1,203 @@
+// Weapon, melee, ammo, and drop tuning (docs 08 and 09). The runtime source of truth.
+// If you change a number here, update the doc in the same commit.
+
+/** Primary classes a player can pick (D19). Wire index = position in this array. */
+export const CLASS_IDS = ['sniper', 'ar', 'smg'] as const;
+export type ClassId = (typeof CLASS_IDS)[number];
+
+/** Every gun. Wire index (`Snapshot.weapon`) = position in this array. */
+export const WEAPON_IDS = ['sniper', 'ar', 'smg', 'pistol'] as const;
+export type WeaponId = (typeof WEAPON_IDS)[number];
+
+/** What can appear as the cause of a kill. */
+export type KillWeapon = WeaponId | 'melee';
+
+export const DEFAULT_CLASS: ClassId = 'ar'; // doc 06: "Everyone picks a class in the lobby (default: AR)"
+
+export type FireMode = 'bolt' | 'auto' | 'semi';
+
+export interface Falloff {
+  /** Full damage up to this distance (m). */
+  startM: number;
+  /** Damage reaches `minMult` at this distance (m) and stays there beyond it. Linear in between. */
+  endM: number;
+  minMult: number;
+}
+
+export interface WeaponStats {
+  name: string;
+  role: 'long' | 'medium' | 'short' | 'sidearm';
+  fireMode: FireMode;
+  /** Minimum seconds between shots (semi: max rate). */
+  fireIntervalSec: number;
+  bodyDamage: number;
+  headMultiplier: number;
+  falloff: Falloff | null;
+  magSize: number;
+  spareMags: number;
+  reloadSec: number;
+  adsSec: number;
+  /** FOV is divided by this while fully aimed. */
+  adsZoom: number;
+  /** Sniper: full-screen scope overlay and hidden viewmodel while aimed. */
+  scopeOverlay: boolean;
+  /** Cone angle in degrees (full cone diameter is not implied; treat as max deviation from center). */
+  hipSpreadDeg: number;
+  adsSpreadDeg: number;
+  moveSpeedMult: number;
+  /** Recoil (proposed by track S, not in doc 08; track C tunes). Vertical kick per shot in degrees. */
+  recoilKickDeg: number;
+  /** Max seeded horizontal wobble per shot, degrees (proposed). */
+  recoilWobbleDeg: number;
+  /** Recovery toward original aim once firing stops, degrees per second (proposed). */
+  recoilRecoverDegPerSec: number;
+}
+
+export const WEAPONS = {
+  sniper: {
+    name: 'Sniper Rifle',
+    role: 'long',
+    fireMode: 'bolt',
+    fireIntervalSec: 1.1,
+    bodyDamage: 250,
+    headMultiplier: 1.0,
+    falloff: null,
+    magSize: 5,
+    spareMags: 3,
+    reloadSec: 2.8,
+    adsSec: 0.35,
+    adsZoom: 4,
+    scopeOverlay: true,
+    hipSpreadDeg: 8,
+    adsSpreadDeg: 0,
+    moveSpeedMult: 0.92,
+    recoilKickDeg: 4,
+    recoilWobbleDeg: 0.5,
+    recoilRecoverDegPerSec: 8,
+  },
+  ar: {
+    name: 'Assault Rifle',
+    role: 'medium',
+    fireMode: 'auto',
+    fireIntervalSec: 0.1, // 600 RPM
+    bodyDamage: 25,
+    headMultiplier: 1.5,
+    falloff: { startM: 30, endM: 60, minMult: 0.7 },
+    magSize: 30,
+    spareMags: 3,
+    reloadSec: 2.3,
+    adsSec: 0.22,
+    adsZoom: 1.3,
+    scopeOverlay: false,
+    hipSpreadDeg: 3.0,
+    adsSpreadDeg: 0.4,
+    moveSpeedMult: 1.0,
+    recoilKickDeg: 0.6,
+    recoilWobbleDeg: 0.25,
+    recoilRecoverDegPerSec: 10,
+  },
+  smg: {
+    name: 'SMG',
+    role: 'short',
+    fireMode: 'auto',
+    fireIntervalSec: 0.0667, // 900 RPM (66.7 ms)
+    bodyDamage: 22,
+    headMultiplier: 1.4,
+    falloff: { startM: 10, endM: 25, minMult: 0.55 },
+    magSize: 32,
+    spareMags: 3,
+    reloadSec: 1.9,
+    adsSec: 0.15,
+    adsZoom: 1.15,
+    scopeOverlay: false,
+    hipSpreadDeg: 2.5,
+    adsSpreadDeg: 0.9,
+    moveSpeedMult: 1.05,
+    recoilKickDeg: 0.45,
+    recoilWobbleDeg: 0.35,
+    recoilRecoverDegPerSec: 12,
+  },
+  pistol: {
+    name: 'Pistol',
+    role: 'sidearm',
+    fireMode: 'semi',
+    fireIntervalSec: 0.15, // 400 RPM max
+    bodyDamage: 30,
+    headMultiplier: 1.5,
+    falloff: { startM: 15, endM: 35, minMult: 0.6 },
+    magSize: 12,
+    spareMags: 3,
+    reloadSec: 1.5,
+    adsSec: 0.12,
+    adsZoom: 1.1,
+    scopeOverlay: false,
+    hipSpreadDeg: 2.0,
+    adsSpreadDeg: 0.6,
+    moveSpeedMult: 1.05,
+    recoilKickDeg: 1.2,
+    recoilWobbleDeg: 0.3,
+    recoilRecoverDegPerSec: 10,
+  },
+} as const satisfies Record<WeaponId, WeaponStats>;
+
+/** Melee (doc 08, D17). Usable with any weapon held. No headshot multiplier, no lunge. */
+export const MELEE = {
+  damage: 100,
+  rangeM: 2.0,
+  cooldownSec: 0.9,
+  /** Radius of the short sphere sweep from the eye (proposed by track S; doc 08 says "short sphere sweep"). */
+  sweepRadiusM: 0.3,
+} as const;
+
+/** Weapon handling shared by all guns (docs 07, 08). */
+export const HANDLING = {
+  /** Primary <-> pistol swap time. Reloads cancel on swap, keeping ammo. */
+  swapSec: 0.35,
+  /** Sprinting lowers the weapon. Firing needs this sprint-out delay first. */
+  sprintOutSec: 0.2,
+  /** Hold-RMB is the default ADS mode; toggle is a client setting. */
+  adsDefaultMode: 'hold',
+} as const;
+
+/**
+ * Spread modifiers (doc 07/08). Crouch is from doc 07 ("reduces hipfire spread by 25%").
+ * The movement/jump/sustained-fire numbers are proposed by track S (doc 08 only says spread grows);
+ * track C tunes them.
+ */
+export const SPREAD = {
+  crouchMult: 0.75,
+  movingMult: 1.5, // proposed
+  airborneMult: 2.5, // proposed
+  /** Extra spread per consecutive shot, as a fraction of base spread (proposed). */
+  perShotGrowth: 0.08,
+  /** Cap on the sustained-fire growth multiplier (proposed). */
+  maxShotGrowthMult: 1.6,
+} as const;
+
+/** Ammo rules (doc 09, D23). */
+export const AMMO = {
+  /** Reserve can never exceed this many mags. Pickups never overfill. */
+  reserveCapMags: 3,
+  /** Reloading always takes the full reload time (no partial-reload tricks). */
+  partialReload: false,
+} as const;
+
+/** Weapon drops (doc 09, D24). */
+export const DROPS = {
+  despawnSec: 30,
+  maxDrops: 12,
+  /** Walk-over radius for same-class ammo and the pistol mag. */
+  pickupRadiusM: 1.0,
+  /** The drop gets a soft outline within this distance. */
+  outlineRadiusM: 3.0,
+  /** Hold E this long to swap for a different-class drop. */
+  interactHoldSec: 0.3,
+  /** Same as interactHoldSec in server ticks at 60 Hz (doc 09: "held for 18 ticks"). */
+  interactHoldTicks: 18,
+  /** Every drop carries this many pistol mags, takeable by anyone. */
+  pistolMagsPerDrop: 1,
+  /** A primary that died with 0 total ammo still drops with this many mags. */
+  minMagsWhenEmpty: 1,
+} as const;
+
+export const weaponStats = (id: WeaponId): WeaponStats => WEAPONS[id];

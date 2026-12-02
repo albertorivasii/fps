@@ -1,0 +1,41 @@
+{
+  "id": "test-box",
+  "name": "Test Box",
+  "bounds": { "min": [-20, 0, -20], "max": [20, 10, 20] },
+  "environment": {
+    "hdri": "test_sky",
+    "sun": { "dir": [-0.4, -1, -0.3], "intensity": 3.0 },
+    "fog": { "color": "#c8d4e0", "near": 40, "far": 120 }
+  },
+  "brushes": [
+    { "min": [-20, -1, -20], "max": [20, 0, 20], "material": "concrete", "tags": ["floor"] },
+    { "min": [-20, 0, -20], "max": [-19.5, 4, 20], "material": "concrete_wall", "tags": ["wall"] },
+    { "min": [19.5, 0, -20], "max": [20, 4, 20], "material": "concrete_wall", "tags": ["wall"] },
+    {
+      "min": [-19.5, 0, -20],
+      "max": [19.5, 4, -19.5],
+      "material": "concrete_wall",
+      "tags": ["wall"]
+    },
+    {
+      "min": [-19.5, 0, 19.5],
+      "max": [19.5, 4, 20],
+      "material": "concrete_wall",
+      "tags": ["wall"]
+    },
+    { "min": [-6, 0, -1], "max": [-4.8, 1.2, 0.2], "material": "crate_wood", "tags": ["cover"] },
+    { "min": [-2, 0, 6], "max": [0, 1, 7], "material": "crate_wood", "tags": ["cover"] },
+    { "min": [-12, 0, -8], "max": [-11, 2.5, -2], "material": "concrete_wall", "tags": ["cover"] },
+    { "min": [8, 0, -4], "max": [14, 3.5, 4], "material": "concrete", "tags": ["platform"] }
+  ],
+  "ramps": [{ "from": [11, 0, -12], "to": [11, 3.5, -4], "width": 2, "material": "concrete" }],
+  "ladders": [{ "base": [8, 0, 0], "height": 3.5, "facing": "+x" }],
+  "props": [],
+  "spawns": [
+    { "pos": [-15, 0, 15], "yaw": -45, "lane": "long" },
+    { "pos": [15, 0, 15], "yaw": 45, "lane": "short" },
+    { "pos": [-15, 0, -15], "yaw": -135, "lane": "long" },
+    { "pos": [15, 0, -15], "yaw": 135, "lane": "short" }
+  ],
+  "lanes": { "long": "x<-7", "medium": "-7<=x<=7", "short": "x>7" }
+}

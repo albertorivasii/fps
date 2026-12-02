@@ -1,0 +1,393 @@
+// Binary codec for the frequent messages: Input, Ping, Snapshot, Pong (doc 04).
+// All multi-byte values are little-endian. Every frame starts with a u8 BinaryMsgType.
+//
+// Input:    u8 type | u8 count (1..3) | count x InputEntry (oldest first)
+//   InputEntry (20 B): u32 seq | u32 renderTick | u16 buttons | f32 yaw | f32 pitch | i8 moveX | i8 moveZ
+// Ping:     u8 type | f64 clientTime
+// Pong:     u8 type | f64 clientTime | u32 serverTick
+// Snapshot: u8 type | u32 tick | u32 lastProcessedSeq | u8 playerCount | u8 dropCount
+//           | playerCount x PlayerEntry | dropCount x DropEntry
+//   PlayerEntry (36 B, +8 B when flag OWN is set):
+//     u8 id | u8 flags | f32x3 pos | f32x3 vel | f32 yaw | f32 pitch | u8 weapon | u8 cls
+//     [own: u8 health | u8 shield | u8 mag | u16 reserve | u8 pistolMag | u16 pistolReserve]
+//   DropEntry (15 B): u16 id | u8 cls | f32x3 pos
+import { CLASS_IDS, WEAPON_IDS } from '../config/weapons';
+import type { ClassId, WeaponId } from '../config/weapons';
+import { INPUTS_PER_PACKET } from '../config/net';
+import { BinaryMsgType } from './types';
+import type {
+  ClientBinaryMessage,
+  InputCmd,
+  ServerBinaryMessage,
+  Snapshot,
+  SnapshotDrop,
+  SnapshotPlayer,
+} from './types';
+
+export class ProtocolError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProtocolError';
+  }
+}
+
+/** Snapshot player `flags` bits. Bits 0-6 are from doc 04; bit 7 marks the receiver's own entry. */
+export const PlayerFlag = {
+  Alive: 1 << 0,
+  Crouching: 1 << 1,
+  Sprinting: 1 << 2,
+  Ads: 1 << 3,
+  Reloading: 1 << 4,
+  OnLadder: 1 << 5,
+  SpawnProtected: 1 << 6,
+  Own: 1 << 7,
+} as const;
+
+export const INPUT_ENTRY_BYTES = 20;
+export const SNAPSHOT_HEADER_BYTES = 11;
+export const SNAPSHOT_PLAYER_BYTES = 36;
+export const SNAPSHOT_OWN_EXTRA_BYTES = 8;
+export const SNAPSHOT_DROP_BYTES = 15;
+export const PING_BYTES = 9;
+export const PONG_BYTES = 13;
+
+/** Encoder output. Backed by a plain ArrayBuffer so it can be passed to WebSocket.send directly. */
+export type Bytes = Uint8Array<ArrayBuffer>;
+
+type BinaryInput = ArrayBuffer | ArrayBufferView;
+
+function toView(data: BinaryInput): DataView {
+  if (data instanceof ArrayBuffer) return new DataView(data);
+  return new DataView(data.buffer, data.byteOffset, data.byteLength);
+}
+
+const clampInt = (v: number, lo: number, hi: number): number =>
+  Math.min(hi, Math.max(lo, Math.round(Number.isFinite(v) ? v : 0)));
+
+const classIndex = (cls: ClassId): number => CLASS_IDS.indexOf(cls);
+const weaponIndex = (w: WeaponId): number => WEAPON_IDS.indexOf(w);
+
+function classAt(i: number): ClassId {
+  const c = CLASS_IDS[i];
+  if (c === undefined) throw new ProtocolError(`bad class index ${i}`);
+  return c;
+}
+function weaponAt(i: number): WeaponId {
+  const w = WEAPON_IDS[i];
+  if (w === undefined) throw new ProtocolError(`bad weapon index ${i}`);
+  return w;
+}
+
+/** Little-endian cursor over a DataView. Bounds errors become ProtocolError. */
+class Writer {
+  o = 0;
+  readonly v: DataView;
+  readonly bytes: Bytes;
+  constructor(size: number) {
+    this.bytes = new Uint8Array(size);
+    this.v = new DataView(this.bytes.buffer);
+  }
+  u8(x: number) {
+    this.v.setUint8(this.o, x);
+    this.o += 1;
+  }
+  i8(x: number) {
+    this.v.setInt8(this.o, x);
+    this.o += 1;
+  }
+  u16(x: number) {
+    this.v.setUint16(this.o, x, true);
+    this.o += 2;
+  }
+  u32(x: number) {
+    this.v.setUint32(this.o, x, true);
+    this.o += 4;
+  }
+  f32(x: number) {
+    this.v.setFloat32(this.o, x, true);
+    this.o += 4;
+  }
+  f64(x: number) {
+    this.v.setFloat64(this.o, x, true);
+    this.o += 8;
+  }
+}
+
+class Reader {
+  o = 0;
+  constructor(readonly v: DataView) {}
+  need(n: number) {
+    if (this.o + n > this.v.byteLength) throw new ProtocolError('message truncated');
+  }
+  u8() {
+    this.need(1);
+    return this.v.getUint8(this.o++);
+  }
+  i8() {
+    this.need(1);
+    return this.v.getInt8(this.o++);
+  }
+  u16() {
+    this.need(2);
+    const x = this.v.getUint16(this.o, true);
+    this.o += 2;
+    return x;
+  }
+  u32() {
+    this.need(4);
+    const x = this.v.getUint32(this.o, true);
+    this.o += 4;
+    return x;
+  }
+  f32() {
+    this.need(4);
+    const x = this.v.getFloat32(this.o, true);
+    this.o += 4;
+    return x;
+  }
+  f64() {
+    this.need(8);
+    const x = this.v.getFloat64(this.o, true);
+    this.o += 8;
+    return x;
+  }
+  end() {
+    if (this.o !== this.v.byteLength) throw new ProtocolError('trailing bytes');
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------------------------
+
+/** Encodes up to INPUTS_PER_PACKET inputs (oldest first). Pass the last 3 inputs you sampled. */
+export function encodeInput(inputs: readonly InputCmd[]): Bytes {
+  if (inputs.length < 1 || inputs.length > INPUTS_PER_PACKET) {
+    throw new ProtocolError(`Input packet needs 1..${INPUTS_PER_PACKET} inputs`);
+  }
+  const w = new Writer(2 + inputs.length * INPUT_ENTRY_BYTES);
+  w.u8(BinaryMsgType.Input);
+  w.u8(inputs.length);
+  for (const c of inputs) {
+    w.u32(c.seq >>> 0);
+    w.u32(c.renderTick >>> 0);
+    w.u16(c.buttons & 0xffff);
+    w.f32(c.yaw);
+    w.f32(c.pitch);
+    w.i8(clampInt(c.moveX, -127, 127));
+    w.i8(clampInt(c.moveZ, -127, 127));
+  }
+  return w.bytes;
+}
+
+function readInputBody(r: Reader): InputCmd[] {
+  const count = r.u8();
+  if (count < 1 || count > INPUTS_PER_PACKET) throw new ProtocolError(`bad input count ${count}`);
+  const inputs: InputCmd[] = [];
+  for (let i = 0; i < count; i++) {
+    const seq = r.u32();
+    const renderTick = r.u32();
+    const buttons = r.u16();
+    const yaw = r.f32();
+    const pitch = r.f32();
+    const moveX = Math.max(-127, r.i8());
+    const moveZ = Math.max(-127, r.i8());
+    if (!Number.isFinite(yaw) || !Number.isFinite(pitch))
+      throw new ProtocolError('non-finite angle');
+    inputs.push({ seq, renderTick, buttons, yaw, pitch, moveX, moveZ });
+  }
+  return inputs;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ping / Pong
+// ---------------------------------------------------------------------------------------------
+
+export function encodePing(clientTime: number): Bytes {
+  const w = new Writer(PING_BYTES);
+  w.u8(BinaryMsgType.Ping);
+  w.f64(clientTime);
+  return w.bytes;
+}
+
+export function encodePong(clientTime: number, serverTick: number): Bytes {
+  const w = new Writer(PONG_BYTES);
+  w.u8(BinaryMsgType.Pong);
+  w.f64(clientTime);
+  w.u32(serverTick >>> 0);
+  return w.bytes;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Snapshot
+// ---------------------------------------------------------------------------------------------
+
+export function snapshotSize(s: Snapshot): number {
+  let n = SNAPSHOT_HEADER_BYTES + s.drops.length * SNAPSHOT_DROP_BYTES;
+  for (const p of s.players) n += SNAPSHOT_PLAYER_BYTES + (p.own ? SNAPSHOT_OWN_EXTRA_BYTES : 0);
+  return n;
+}
+
+function playerFlags(p: SnapshotPlayer): number {
+  return (
+    (p.alive ? PlayerFlag.Alive : 0) |
+    (p.crouching ? PlayerFlag.Crouching : 0) |
+    (p.sprinting ? PlayerFlag.Sprinting : 0) |
+    (p.ads ? PlayerFlag.Ads : 0) |
+    (p.reloading ? PlayerFlag.Reloading : 0) |
+    (p.onLadder ? PlayerFlag.OnLadder : 0) |
+    (p.spawnProtected ? PlayerFlag.SpawnProtected : 0) |
+    (p.own ? PlayerFlag.Own : 0)
+  );
+}
+
+/**
+ * Encodes a snapshot for one receiver. Set `own` on exactly the receiver's entry.
+ * Health/shield are rounded up, so a living player never shows 0.
+ */
+export function encodeSnapshot(s: Snapshot): Bytes {
+  if (s.players.length > 255 || s.drops.length > 255) throw new ProtocolError('too many entities');
+  const w = new Writer(snapshotSize(s));
+  w.u8(BinaryMsgType.Snapshot);
+  w.u32(s.tick >>> 0);
+  w.u32(s.lastProcessedSeq >>> 0);
+  w.u8(s.players.length);
+  w.u8(s.drops.length);
+  for (const p of s.players) {
+    w.u8(p.id & 0xff);
+    w.u8(playerFlags(p));
+    w.f32(p.pos.x);
+    w.f32(p.pos.y);
+    w.f32(p.pos.z);
+    w.f32(p.vel.x);
+    w.f32(p.vel.y);
+    w.f32(p.vel.z);
+    w.f32(p.yaw);
+    w.f32(p.pitch);
+    w.u8(weaponIndex(p.weapon));
+    w.u8(classIndex(p.cls));
+    if (p.own) {
+      w.u8(clampInt(Math.ceil(p.own.health), 0, 255));
+      w.u8(clampInt(Math.ceil(p.own.shield), 0, 255));
+      w.u8(clampInt(p.own.mag, 0, 255));
+      w.u16(clampInt(p.own.reserve, 0, 0xffff));
+      w.u8(clampInt(p.own.pistolMag, 0, 255));
+      w.u16(clampInt(p.own.pistolReserve, 0, 0xffff));
+    }
+  }
+  for (const d of s.drops) {
+    w.u16(d.id & 0xffff);
+    w.u8(classIndex(d.cls));
+    w.f32(d.pos.x);
+    w.f32(d.pos.y);
+    w.f32(d.pos.z);
+  }
+  return w.bytes;
+}
+
+function readSnapshotBody(r: Reader): Snapshot {
+  const tick = r.u32();
+  const lastProcessedSeq = r.u32();
+  const playerCount = r.u8();
+  const dropCount = r.u8();
+  const players: SnapshotPlayer[] = [];
+  for (let i = 0; i < playerCount; i++) {
+    const id = r.u8();
+    const flags = r.u8();
+    const pos = { x: r.f32(), y: r.f32(), z: r.f32() };
+    const vel = { x: r.f32(), y: r.f32(), z: r.f32() };
+    const yaw = r.f32();
+    const pitch = r.f32();
+    const weapon = weaponAt(r.u8());
+    const cls = classAt(r.u8());
+    const p: SnapshotPlayer = {
+      id,
+      alive: (flags & PlayerFlag.Alive) !== 0,
+      crouching: (flags & PlayerFlag.Crouching) !== 0,
+      sprinting: (flags & PlayerFlag.Sprinting) !== 0,
+      ads: (flags & PlayerFlag.Ads) !== 0,
+      reloading: (flags & PlayerFlag.Reloading) !== 0,
+      onLadder: (flags & PlayerFlag.OnLadder) !== 0,
+      spawnProtected: (flags & PlayerFlag.SpawnProtected) !== 0,
+      pos,
+      vel,
+      yaw,
+      pitch,
+      weapon,
+      cls,
+    };
+    if (flags & PlayerFlag.Own) {
+      p.own = {
+        health: r.u8(),
+        shield: r.u8(),
+        mag: r.u8(),
+        reserve: r.u16(),
+        pistolMag: r.u8(),
+        pistolReserve: r.u16(),
+      };
+    }
+    players.push(p);
+  }
+  const drops: SnapshotDrop[] = [];
+  for (let i = 0; i < dropCount; i++) {
+    const id = r.u16();
+    const cls = classAt(r.u8());
+    drops.push({ id, cls, pos: { x: r.f32(), y: r.f32(), z: r.f32() } });
+  }
+  return { tick, lastProcessedSeq, players, drops };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Decoders (by direction). Throw ProtocolError on malformed input.
+// ---------------------------------------------------------------------------------------------
+
+/** Server side: decode a binary frame from a client. */
+export function decodeClientBinary(data: BinaryInput): ClientBinaryMessage {
+  const r = new Reader(toView(data));
+  const type = r.u8();
+  let msg: ClientBinaryMessage;
+  switch (type) {
+    case BinaryMsgType.Input:
+      msg = { t: 'input', inputs: readInputBody(r) };
+      break;
+    case BinaryMsgType.Ping:
+      msg = { t: 'ping', clientTime: r.f64() };
+      break;
+    default:
+      throw new ProtocolError(`unknown client binary type ${type}`);
+  }
+  r.end();
+  return msg;
+}
+
+/** Client side: decode a binary frame from the server. */
+export function decodeServerBinary(data: BinaryInput): ServerBinaryMessage {
+  const r = new Reader(toView(data));
+  const type = r.u8();
+  let msg: ServerBinaryMessage;
+  switch (type) {
+    case BinaryMsgType.Snapshot:
+      msg = { t: 'snapshot', ...readSnapshotBody(r) };
+      break;
+    case BinaryMsgType.Pong:
+      msg = { t: 'pong', clientTime: r.f64(), serverTick: r.u32() };
+      break;
+    default:
+      throw new ProtocolError(`unknown server binary type ${type}`);
+  }
+  r.end();
+  return msg;
+}
+
+/** Convenience wrappers for tests and tools. */
+export const decodeInput = (data: BinaryInput): InputCmd[] => {
+  const m = decodeClientBinary(data);
+  if (m.t !== 'input') throw new ProtocolError('not an Input');
+  return m.inputs;
+};
+export const decodeSnapshot = (data: BinaryInput): Snapshot => {
+  const m = decodeServerBinary(data);
+  if (m.t !== 'snapshot') throw new ProtocolError('not a Snapshot');
+  const { t: _t, ...snap } = m;
+  return snap;
+};

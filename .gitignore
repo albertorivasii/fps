@@ -1,5 +1,9 @@
-node_modules
-dist
-coverage
-.env
+node_modules/
+dist/
+coverage/
+*.log
 .DS_Store
+.env
+.vite/
+*.tsbuildinfo
+.claude/worktrees/
