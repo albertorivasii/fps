@@ -64,10 +64,16 @@ describe('PlayerRegistry', () => {
 });
 
 describe('Room', () => {
-  it('falls back to test-box while the requested map is missing', () => {
-    const room = new Room(opts());
+  it('falls back to test-box when the requested map is not registered', () => {
+    const room = new Room(
+      opts({ settings: { map: 'no-such-map', scoreLimit: 20, timeLimitSec: 600 } }),
+    );
     expect(room.map.id).toBe('test-box');
-    expect(room.settings.map).toBe('desert-outpost');
+    expect(room.settings.map).toBe('no-such-map');
+  });
+
+  it('loads a registered map', () => {
+    expect(new Room(opts()).map.id).toBe('desert-outpost');
   });
 
   it('welcomes a joiner, makes the first one host, and tells the others', () => {
