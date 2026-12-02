@@ -63,6 +63,7 @@ export function createGameServer(env: Env, { log, hooks }: GameServerOptions): G
       timeLimitSec: env.defaultTimeLimitSec,
     },
     snapshotRate: env.snapshotRate,
+    autoStart: env.devAutoStart,
     log,
     hooks,
   });

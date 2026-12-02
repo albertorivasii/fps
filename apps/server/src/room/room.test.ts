@@ -3,33 +3,17 @@ import {
   Button,
   DISCONNECT_TIMEOUT_MS,
   createPlayerState,
-  decodeServerMessage,
   initPhysics,
   spawnPlayer,
 } from '@game/shared';
-import type { InputCmd, ServerMessage } from '@game/shared';
+import type { InputCmd } from '@game/shared';
 import { PlayerRegistry } from './registry';
-import type { PlayerConn } from './registry';
+import { FakeConn } from './testing';
 import { CLOSE_STALLED, CLOSE_TIMEOUT, Room } from './room';
 import type { RoomOptions } from './room';
 import { buildSnapshot } from './snapshot';
 
 beforeAll(() => initPhysics());
-
-class FakeConn implements PlayerConn {
-  sent: ServerMessage[] = [];
-  closed: { code: number; reason: string } | null = null;
-  bufferedAmount = 0;
-  send(data: string | Uint8Array) {
-    this.sent.push(decodeServerMessage(data));
-  }
-  close(code: number, reason: string) {
-    this.closed = { code, reason };
-  }
-  of<T extends ServerMessage['t']>(t: T) {
-    return this.sent.filter((m): m is Extract<ServerMessage, { t: T }> => m.t === t);
-  }
-}
 
 const opts = (over: Partial<RoomOptions> = {}): RoomOptions => ({
   maxPlayers: 6,

@@ -20,6 +20,7 @@ describe('loadEnv', () => {
       snapshotRate: 30,
       logLevel: 'info',
       trustProxy: 'auto',
+      devAutoStart: false,
     });
   });
 
@@ -82,6 +83,12 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...base, DEFAULT_MAP: 'drydock' }).defaultMap).toBe('drydock');
     expect(loadEnv({ ...base, DEFAULT_MAP: 'test-box' }).defaultMap).toBe('test-box');
     expect(() => loadEnv({ ...base, DEFAULT_MAP: 'moon' })).toThrow(EnvError);
+  });
+
+  it('parses DEV_AUTOSTART', () => {
+    expect(loadEnv({ ...base, DEV_AUTOSTART: '1' }).devAutoStart).toBe(true);
+    expect(loadEnv({ ...base, DEV_AUTOSTART: 'false' }).devAutoStart).toBe(false);
+    expect(() => loadEnv({ ...base, DEV_AUTOSTART: 'yes' })).toThrow(EnvError);
   });
 
   it('pins TICK_RATE to shared config and requires SNAPSHOT_RATE to divide it', () => {

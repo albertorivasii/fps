@@ -136,4 +136,25 @@ describe('game server', () => {
     await new Promise((r) => setTimeout(r, 100));
     expect(game!.room.players.size).toBe(0);
   });
+  it('plays a match over real sockets: start, countdown, spawn, kick', async () => {
+    await boot();
+    const host = raw();
+    const guest = raw();
+    await Promise.all([host.opened, guest.opened]);
+    host.ws.send(join('letmein', 'Host'));
+    await new Promise((r) => setTimeout(r, 50));
+    guest.ws.send(join('letmein', 'Guest'));
+    await new Promise((r) => setTimeout(r, 50));
+    const guestId = (guest.msgs.find((m) => m.t === 'welcome') as { playerId: number }).playerId;
+    host.ws.send(encodeJson({ t: 'startMatch' }));
+    await new Promise((r) => setTimeout(r, 3300));
+    expect(guest.msgs.some((m) => m.t === 'matchStart')).toBe(true);
+    const spawns = guest.msgs.filter((m) => m.t === 'event' && m.kind === 'spawn');
+    expect(spawns).toHaveLength(2);
+    const last = guest.msgs.filter((m) => m.t === 'snapshot').at(-1);
+    expect(last?.t === 'snapshot' && last.players.every((p) => p.alive)).toBe(true);
+    host.ws.send(encodeJson({ t: 'kick', playerId: guestId }));
+    expect(await guest.closed).toBe(4006);
+    expect(guest.msgs.at(-1)).toEqual({ t: 'kicked' });
+  }, 10_000);
 });

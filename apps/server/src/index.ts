@@ -28,6 +28,7 @@ async function main(): Promise<void> {
     maxPlayers: env.maxPlayers,
     map: game.room.map.id,
   });
+  if (env.devAutoStart) log.warn('DEV_AUTOSTART is on: matches start without the host (dev only)');
 
   let stopping = false;
   const shutdown = (signal: string) => {

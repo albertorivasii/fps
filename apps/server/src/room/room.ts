@@ -1,6 +1,7 @@
 // The single game room (doc 02 rule 5): player registry, the 60 Hz tick, and 30 Hz snapshots.
-// Lobby/match rules (phases, settings, Start Match, scoring) belong to track E (match/).
-// Hit resolution, drops, and spawns belong to track D: they plug in through RoomHooks.
+// Lobby/match rules (phases, settings, Start Match, spawning, scoring) live in match/
+// (MatchController + GameMode). Hit resolution and drops belong to track D: they plug in through
+// RoomHooks and report kills/damage/shots to `room.match`.
 import {
   DEFAULT_CLASS,
   DISCONNECT_TIMEOUT_MS,
@@ -29,6 +30,9 @@ import type {
   SnapshotDrop,
   WeaponStepResult,
 } from '@game/shared';
+import { MatchController } from '../match/MatchController';
+import type { GameMode } from '../match/GameMode';
+import type { MatchCombatPort } from '../match/MatchController';
 import type { Logger } from '../net/log';
 import { silentLogger } from '../net/log';
 import { FixedStepLoop } from './loop';
@@ -45,6 +49,7 @@ export const MAX_BUFFERED_BYTES = 1024 * 1024;
 /** Close code for server-initiated kicks (4000-4999 are application codes). */
 export const CLOSE_TIMEOUT = 4000;
 export const CLOSE_STALLED = 4001;
+export const CLOSE_KICKED = 4006;
 export const CLOSE_SHUTDOWN = 1001;
 
 /** Extension points for other server tracks. All optional. */
@@ -57,7 +62,7 @@ export interface RoomHooks {
     input: InputCmd,
     tick: number,
   ): void;
-  /** Once per tick after all inputs (track D/E: respawns, regen, end checks). */
+  /** Once per tick after inputs and match flow (track D: regen, drop despawns). */
   afterTick?(room: Room, tick: number): void;
   /** Drops to include in snapshots (track D). */
   drops?(room: Room): SnapshotDrop[];
@@ -73,13 +78,21 @@ export interface RoomOptions {
   now?: () => number;
   timers?: LoopTimers;
   hooks?: RoomHooks;
+  /** Defaults to FFA. */
+  mode?: GameMode;
+  /** Dev only (DEV_AUTOSTART): start a match as soon as the lobby has enough players. */
+  autoStart?: boolean;
+  /** Track D's Combat: stats for the results, and match-lifecycle resets. */
+  combat?: MatchCombatPort;
+  /** Server randomness for the mode (spawn picks). Defaults to Math.random. */
+  random?: () => number;
 }
 
 export class Room {
   readonly players = new PlayerRegistry();
   readonly loop: FixedStepLoop;
   readonly log: Logger;
-  phase: MatchPhase = 'lobby';
+  readonly match: MatchController;
   hostId: PlayerId | null = null;
   settings: MatchSettings;
   map: MapData;
@@ -96,11 +109,16 @@ export class Room {
     this.snapshotEvery = Math.max(1, Math.round(TICK_RATE / opts.snapshotRate));
     this.map = this.loadMap(this.settings.map);
     this.world = createPhysicsWorld(this.map);
+    this.match = new MatchController(this, opts.mode, opts.random);
     this.loop = new FixedStepLoop((t) => this.runTick(t), {
       tickMs: TICK_MS,
       timers: opts.timers,
       onSlip: (n) => this.log.warn('tick loop fell behind; skipped ticks', { skipped: n }),
     });
+  }
+
+  get phase(): MatchPhase {
+    return this.match.phase;
   }
 
   /** The tick number clients should sync to (Welcome, Pong). */
@@ -148,6 +166,8 @@ export class Room {
       serverTick: this.serverTick,
       lobby: this.lobbyState(),
     });
+    // Join in progress: the joiner gets MatchStart right after Welcome.
+    this.match.onPlayerJoined(player);
     this.broadcastEvent({ kind: 'playerJoined', playerId: id, nickname }, id);
     this.broadcastLobby();
     this.log.info('player joined', { id, nickname, players: this.players.size });
@@ -170,7 +190,16 @@ export class Room {
       this.hostId = this.players.byJoinOrder()[0]?.id ?? null;
       if (this.hostId !== null) this.broadcastEvent({ kind: 'hostChanged', hostId: this.hostId });
     }
+    this.match.onPlayerLeft(p);
     this.broadcastLobby();
+  }
+
+  /** Host kick (Q9): tells the player, then closes with CLOSE_KICKED. */
+  kickPlayer(id: PlayerId): void {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.send(p, { t: 'kicked' });
+    this.removePlayer(id, CLOSE_KICKED, 'kicked by host');
   }
 
   // -------------------------------------------------------------------------------------------
@@ -192,14 +221,16 @@ export class Room {
     if (!p) return;
     switch (msg.t) {
       case 'selectClass':
-        // Applies to the next spawn (doc 06). TODO(track E): restrict to lobby / death screen.
-        p.state.cls = msg.cls;
-        this.broadcastLobby();
+        this.match.selectClass(p, msg.cls);
         break;
       case 'updateSettings':
+        this.match.updateSettings(p, msg);
+        break;
       case 'startMatch':
-        // TODO(track E): host-only settings and the Start Match gate.
-        this.log.debug('match message not handled yet', { id, t: msg.t });
+        this.match.startMatch(p);
+        break;
+      case 'kick':
+        this.match.kick(p, msg.playerId);
         break;
       case 'join':
         // A second Join on a live connection is ignored.
@@ -232,6 +263,7 @@ export class Room {
       }
     }
 
+    this.match.tick(tick);
     hooks?.afterTick?.(this, tick);
 
     if (tick % this.snapshotEvery === 0) this.broadcastSnapshots(tick);
@@ -305,13 +337,20 @@ export class Room {
     return p ? clonePlayerState(p.state) : undefined;
   }
 
+  /** Switches the map (at match start). Rebuilds the physics world. */
+  setMap(id: string): void {
+    if (this.map.id === id) return;
+    this.map = this.loadMap(id);
+    this.world = createPhysicsWorld(this.map);
+  }
+
   private loadMap(id: string): MapData {
     const map = getMap(id);
     if (map) return map;
-    // The real maps land with track G. Until then the lobby can name them but we run test-box.
+    // Settings validation only accepts registered maps, so this is for a bad DEFAULT_MAP.
     const fallback = getMap('test-box');
     if (!fallback) throw new Error(`map "${id}" not found and no test-box fallback`);
-    this.log.warn('map not available yet; using test-box', { requested: id });
+    this.log.warn('map not registered; using test-box', { requested: id });
     return fallback;
   }
 }
