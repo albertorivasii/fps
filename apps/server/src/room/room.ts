@@ -1,0 +1,321 @@
+// The single game room (doc 02 rule 5): player registry, the 60 Hz tick, and 30 Hz snapshots.
+// Lobby/match rules (phases, settings, Start Match, scoring) belong to track E (match/).
+// Hit resolution, drops, and spawns belong to track D: they plug in through RoomHooks.
+import {
+  DEFAULT_CLASS,
+  DISCONNECT_TIMEOUT_MS,
+  MAX_INPUTS_PER_TICK,
+  TICK_DT,
+  TICK_MS,
+  TICK_RATE,
+  clonePlayerState,
+  createPhysicsWorld,
+  createPlayerState,
+  encodeJson,
+  encodeSnapshot,
+  getMap,
+  stepMovement,
+  stepWeapon,
+} from '@game/shared';
+import type {
+  ClientJsonMessage,
+  GameEvent,
+  InputCmd,
+  LobbyStateData,
+  MapData,
+  MatchPhase,
+  MatchSettings,
+  PhysicsWorld,
+  PlayerId,
+  ServerJsonMessage,
+  SnapshotDrop,
+  WeaponStepResult,
+} from '@game/shared';
+import type { Logger } from '../net/log';
+import { silentLogger } from '../net/log';
+import { FixedStepLoop } from './loop';
+import type { LoopTimers } from './loop';
+import { InputQueue } from './inputQueue';
+import { PlayerRegistry } from './registry';
+import type { PlayerConn, RoomPlayer } from './registry';
+import { buildSnapshot } from './snapshot';
+
+/** Above this many unsent bytes a client misses snapshots (the next one supersedes them). */
+export const SNAPSHOT_SKIP_BUFFERED_BYTES = 64 * 1024;
+/** Above this the client is considered stalled and is disconnected. */
+export const MAX_BUFFERED_BYTES = 1024 * 1024;
+/** Close code for server-initiated kicks (4000-4999 are application codes). */
+export const CLOSE_TIMEOUT = 4000;
+export const CLOSE_STALLED = 4001;
+export const CLOSE_SHUTDOWN = 1001;
+
+/** Extension points for other server tracks. All optional. */
+export interface RoomHooks {
+  /** After a player's input was simulated (track D: resolve shots / melee). */
+  onWeaponStep?(
+    room: Room,
+    player: RoomPlayer,
+    result: WeaponStepResult,
+    input: InputCmd,
+    tick: number,
+  ): void;
+  /** Once per tick after all inputs (track D/E: respawns, regen, end checks). */
+  afterTick?(room: Room, tick: number): void;
+  /** Drops to include in snapshots (track D). */
+  drops?(room: Room): SnapshotDrop[];
+}
+
+export interface RoomOptions {
+  maxPlayers: number;
+  minPlayersToStart: number;
+  settings: MatchSettings;
+  snapshotRate: number;
+  log?: Logger;
+  /** Wall clock ms, for the disconnect timeout. */
+  now?: () => number;
+  timers?: LoopTimers;
+  hooks?: RoomHooks;
+}
+
+export class Room {
+  readonly players = new PlayerRegistry();
+  readonly loop: FixedStepLoop;
+  readonly log: Logger;
+  phase: MatchPhase = 'lobby';
+  hostId: PlayerId | null = null;
+  settings: MatchSettings;
+  map: MapData;
+  world: PhysicsWorld;
+  /** Tick currently being simulated (or last simulated). */
+  tick = 0;
+  private readonly now: () => number;
+  private readonly snapshotEvery: number;
+
+  constructor(readonly opts: RoomOptions) {
+    this.log = opts.log ?? silentLogger;
+    this.now = opts.now ?? Date.now;
+    this.settings = { ...opts.settings };
+    this.snapshotEvery = Math.max(1, Math.round(TICK_RATE / opts.snapshotRate));
+    this.map = this.loadMap(this.settings.map);
+    this.world = createPhysicsWorld(this.map);
+    this.loop = new FixedStepLoop((t) => this.runTick(t), {
+      tickMs: TICK_MS,
+      timers: opts.timers,
+      onSlip: (n) => this.log.warn('tick loop fell behind; skipped ticks', { skipped: n }),
+    });
+  }
+
+  /** The tick number clients should sync to (Welcome, Pong). */
+  get serverTick(): number {
+    return this.loop.tick;
+  }
+
+  start(): void {
+    this.loop.start();
+  }
+
+  stop(): void {
+    this.loop.stop();
+    for (const p of [...this.players.values()])
+      this.removePlayer(p.id, CLOSE_SHUTDOWN, 'server shutting down');
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Membership
+  // -------------------------------------------------------------------------------------------
+
+  get isFull(): boolean {
+    return this.players.size >= this.opts.maxPlayers;
+  }
+
+  /** Adds an already-validated player (see net/handshake.ts). Returns null if no id is free. */
+  addPlayer(conn: PlayerConn, nickname: string): RoomPlayer | null {
+    const id = this.players.allocateId();
+    if (id === null) return null;
+    const player = this.players.add({
+      id,
+      nickname,
+      conn,
+      joinedTick: this.serverTick,
+      lastSeenMs: this.now(),
+      inputs: new InputQueue(),
+      state: createPlayerState(id, DEFAULT_CLASS),
+    });
+    if (this.hostId === null) this.hostId = id;
+    this.send(player, {
+      t: 'welcome',
+      playerId: id,
+      tickRate: TICK_RATE,
+      snapshotRate: TICK_RATE / this.snapshotEvery,
+      serverTick: this.serverTick,
+      lobby: this.lobbyState(),
+    });
+    this.broadcastEvent({ kind: 'playerJoined', playerId: id, nickname }, id);
+    this.broadcastLobby();
+    this.log.info('player joined', { id, nickname, players: this.players.size });
+    return player;
+  }
+
+  /** Removes a player and closes their socket if it's still open. Safe to call twice. */
+  removePlayer(id: PlayerId, code = 1000, reason = 'bye'): void {
+    const p = this.players.remove(id);
+    if (!p) return;
+    try {
+      p.conn.close(code, reason);
+    } catch {
+      // Already closed.
+    }
+    this.log.info('player left', { id, nickname: p.nickname, reason, players: this.players.size });
+    this.broadcastEvent({ kind: 'playerLeft', playerId: id, nickname: p.nickname });
+    if (this.hostId === id) {
+      // Doc 06: the player who has been connected longest becomes host.
+      this.hostId = this.players.byJoinOrder()[0]?.id ?? null;
+      if (this.hostId !== null) this.broadcastEvent({ kind: 'hostChanged', hostId: this.hostId });
+    }
+    this.broadcastLobby();
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Incoming messages (already decoded and from a joined player)
+  // -------------------------------------------------------------------------------------------
+
+  /** Any message counts as a sign of life for the 10 s timeout. */
+  touch(id: PlayerId): void {
+    const p = this.players.get(id);
+    if (p) p.lastSeenMs = this.now();
+  }
+
+  onInput(id: PlayerId, inputs: readonly InputCmd[]): void {
+    this.players.get(id)?.inputs.push(inputs);
+  }
+
+  onJson(id: PlayerId, msg: ClientJsonMessage): void {
+    const p = this.players.get(id);
+    if (!p) return;
+    switch (msg.t) {
+      case 'selectClass':
+        // Applies to the next spawn (doc 06). TODO(track E): restrict to lobby / death screen.
+        p.state.cls = msg.cls;
+        this.broadcastLobby();
+        break;
+      case 'updateSettings':
+      case 'startMatch':
+        // TODO(track E): host-only settings and the Start Match gate.
+        this.log.debug('match message not handled yet', { id, t: msg.t });
+        break;
+      case 'join':
+        // A second Join on a live connection is ignored.
+        break;
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Tick
+  // -------------------------------------------------------------------------------------------
+
+  /** One fixed step. Called by the loop; tests call it directly. */
+  runTick(tick: number): void {
+    this.tick = tick;
+    const hooks = this.opts.hooks;
+
+    for (const p of this.players.values()) {
+      for (const cmd of p.inputs.take(MAX_INPUTS_PER_TICK)) {
+        const s = p.state;
+        if (s.alive) {
+          stepMovement(s, cmd, this.world, TICK_DT);
+          const result = stepWeapon(s, cmd, tick);
+          hooks?.onWeaponStep?.(this, p, result, cmd, tick);
+        } else {
+          // Dead or not yet spawned: keep the view angles so the death camera can look around.
+          s.yaw = cmd.yaw;
+          s.pitch = cmd.pitch;
+        }
+        // Edge detection for the next input. Set here, after both steps, so movement and weapons
+        // see the same previous buttons.
+        s.prevButtons = cmd.buttons;
+      }
+    }
+
+    hooks?.afterTick?.(this, tick);
+
+    if (tick % this.snapshotEvery === 0) this.broadcastSnapshots(tick);
+    if (tick % TICK_RATE === 0) this.checkTimeouts();
+  }
+
+  private broadcastSnapshots(tick: number): void {
+    const drops = this.opts.hooks?.drops?.(this) ?? [];
+    const states = [...this.players.values()].map((p) => p.state);
+    for (const p of [...this.players.values()]) {
+      const buffered = p.conn.bufferedAmount;
+      if (buffered > MAX_BUFFERED_BYTES) {
+        this.removePlayer(p.id, CLOSE_STALLED, 'send buffer overflow');
+        continue;
+      }
+      if (buffered > SNAPSHOT_SKIP_BUFFERED_BYTES) continue;
+      const snap = buildSnapshot(tick, p.id, p.inputs.lastProcessedSeq, states, drops);
+      p.conn.send(encodeSnapshot(snap));
+    }
+  }
+
+  private checkTimeouts(): void {
+    const now = this.now();
+    for (const p of [...this.players.values()]) {
+      if (now - p.lastSeenMs > DISCONNECT_TIMEOUT_MS) {
+        this.removePlayer(p.id, CLOSE_TIMEOUT, 'timeout');
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Outgoing
+  // -------------------------------------------------------------------------------------------
+
+  lobbyState(): LobbyStateData {
+    return {
+      phase: this.phase,
+      hostId: this.hostId,
+      players: this.players
+        .byJoinOrder()
+        .map((p) => ({ id: p.id, nickname: p.nickname, cls: p.state.cls })),
+      settings: { ...this.settings },
+    };
+  }
+
+  send(p: RoomPlayer, msg: ServerJsonMessage): void {
+    p.conn.send(encodeJson(msg));
+  }
+
+  broadcast(msg: ServerJsonMessage, exceptId?: PlayerId): void {
+    const text = encodeJson(msg);
+    for (const p of this.players.values()) if (p.id !== exceptId) p.conn.send(text);
+  }
+
+  broadcastEvent(ev: GameEvent, exceptId?: PlayerId): void {
+    this.broadcast({ t: 'event', ...ev }, exceptId);
+  }
+
+  sendEvent(id: PlayerId, ev: GameEvent): void {
+    const p = this.players.get(id);
+    if (p) this.send(p, { t: 'event', ...ev });
+  }
+
+  broadcastLobby(): void {
+    this.broadcast({ t: 'lobbyState', ...this.lobbyState() });
+  }
+
+  /** Snapshot of a player's state (for tests and lag-comp history). */
+  cloneState(id: PlayerId) {
+    const p = this.players.get(id);
+    return p ? clonePlayerState(p.state) : undefined;
+  }
+
+  private loadMap(id: string): MapData {
+    const map = getMap(id);
+    if (map) return map;
+    // The real maps land with track G. Until then the lobby can name them but we run test-box.
+    const fallback = getMap('test-box');
+    if (!fallback) throw new Error(`map "${id}" not found and no test-box fallback`);
+    this.log.warn('map not available yet; using test-box', { requested: id });
+    return fallback;
+  }
+}

@@ -1,20 +1,142 @@
-// Environment config. TODO(track A): require and validate INVITE_CODE (refuse to start without it).
+// Reads and validates the environment (doc 05). The server refuses to start on any problem,
+// most importantly a missing INVITE_CODE (D7).
 import path from 'node:path';
+import {
+  MATCH_MAP_IDS,
+  MAX_PLAYERS,
+  MIN_PLAYERS_TO_START,
+  SETTINGS,
+  SNAPSHOT_RATE,
+  TICK_RATE,
+  maps,
+} from '@game/shared';
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+export const LOG_LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'];
+
+/**
+ * How to find a client's IP for join rate limiting.
+ * - `auto` (default): use the right-most `X-Forwarded-For` hop only when the socket peer is a
+ *   loopback or private address (a reverse proxy on the same host or Docker network).
+ * - `true`: always use the right-most `X-Forwarded-For` hop when present.
+ * - `false`: always use the socket peer address.
+ */
+export type TrustProxy = 'auto' | 'true' | 'false';
 
 export interface Env {
+  inviteCode: string;
+  host: string;
   port: number;
   clientDist: string;
-  inviteCode: string | undefined;
+  maxPlayers: number;
+  minPlayersToStart: number;
+  defaultMap: string;
+  defaultScoreLimit: number;
+  defaultTimeLimitSec: number;
+  /** Fixed by packages/shared: the client predicts with the same rate. */
+  tickRate: number;
+  /** Must divide tickRate. */
+  snapshotRate: number;
+  logLevel: LogLevel;
+  trustProxy: TrustProxy;
 }
 
-export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const port = Number(source.PORT ?? 8080);
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`Invalid PORT: ${source.PORT}`);
+export class EnvError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Invalid environment:\n  - ${problems.join('\n  - ')}`);
+    this.name = 'EnvError';
   }
+}
+
+/** Throws EnvError listing every problem at once. */
+export function loadEnv(source: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): Env {
+  const problems: string[] = [];
+  const str = (key: string): string | undefined => {
+    const v = source[key]?.trim();
+    return v === undefined || v === '' ? undefined : v;
+  };
+  const int = (key: string, def: number, min: number, max: number, step = 1): number => {
+    const raw = str(key);
+    if (raw === undefined) return def;
+    const n = Number(raw);
+    if (!/^-?\d+$/.test(raw) || !Number.isSafeInteger(n) || n < min || n > max) {
+      problems.push(`${key} must be an integer in ${min}..${max} (got "${raw}")`);
+      return def;
+    }
+    if ((n - min) % step !== 0) {
+      problems.push(`${key} must be ${min} plus a multiple of ${step} (got ${n})`);
+      return def;
+    }
+    return n;
+  };
+
+  const inviteCode = str('INVITE_CODE');
+  if (inviteCode === undefined) {
+    problems.push('INVITE_CODE is required (set it in .env). The server will not start without it');
+  } else if (inviteCode.length > 128) {
+    problems.push('INVITE_CODE must be at most 128 characters');
+  }
+
+  const port = int('PORT', 8080, 0, 65535);
+  const host = str('HOST') ?? '0.0.0.0';
+  const clientDist = path.resolve(cwd, str('CLIENT_DIST') ?? 'apps/client/dist');
+
+  const maxPlayers = int('MAX_PLAYERS', MAX_PLAYERS, 1, MAX_PLAYERS);
+  const minPlayersToStart = int('MIN_PLAYERS_TO_START', MIN_PLAYERS_TO_START, 1, MAX_PLAYERS);
+  if (minPlayersToStart > maxPlayers) {
+    problems.push(
+      `MIN_PLAYERS_TO_START (${minPlayersToStart}) is above MAX_PLAYERS (${maxPlayers})`,
+    );
+  }
+
+  const knownMaps = new Set<string>([...MATCH_MAP_IDS, ...Object.keys(maps)]);
+  const defaultMap = str('DEFAULT_MAP') ?? MATCH_MAP_IDS[0];
+  if (!knownMaps.has(defaultMap)) {
+    problems.push(`DEFAULT_MAP must be one of ${[...knownMaps].join(', ')} (got "${defaultMap}")`);
+  }
+
+  const sl = SETTINGS.scoreLimit;
+  const tl = SETTINGS.timeLimitSec;
+  const defaultScoreLimit = int('DEFAULT_SCORE_LIMIT', sl.default, sl.min, sl.max, sl.step);
+  const defaultTimeLimitSec = int('DEFAULT_TIME_LIMIT_SEC', tl.default, tl.min, tl.max, tl.step);
+
+  // The tick rate is compiled into packages/shared (TICK_DT, timers in ticks) and the client
+  // predicts with it, so the server can't change it at runtime.
+  const tickRate = int('TICK_RATE', TICK_RATE, 1, 1000);
+  if (tickRate !== TICK_RATE) {
+    problems.push(
+      `TICK_RATE must be ${TICK_RATE} (it is fixed in packages/shared/src/config/net.ts)`,
+    );
+  }
+  const snapshotRate = int('SNAPSHOT_RATE', SNAPSHOT_RATE, 1, TICK_RATE);
+  if (TICK_RATE % snapshotRate !== 0) {
+    problems.push(`SNAPSHOT_RATE must divide ${TICK_RATE} evenly (got ${snapshotRate})`);
+  }
+
+  const logLevel = (str('LOG_LEVEL')?.toLowerCase() ?? 'info') as LogLevel;
+  if (!LOG_LEVELS.includes(logLevel)) {
+    problems.push(`LOG_LEVEL must be one of ${LOG_LEVELS.join(' | ')} (got "${logLevel}")`);
+  }
+
+  const trustProxy = (str('TRUST_PROXY')?.toLowerCase() ?? 'auto') as TrustProxy;
+  if (!['auto', 'true', 'false'].includes(trustProxy)) {
+    problems.push(`TRUST_PROXY must be auto | true | false (got "${trustProxy}")`);
+  }
+
+  if (problems.length > 0) throw new EnvError(problems);
   return {
+    inviteCode: inviteCode!,
+    host,
     port,
-    clientDist: source.CLIENT_DIST ?? path.resolve(process.cwd(), 'apps/client/dist'),
-    inviteCode: source.INVITE_CODE,
+    clientDist,
+    maxPlayers,
+    minPlayersToStart,
+    defaultMap,
+    defaultScoreLimit,
+    defaultTimeLimitSec,
+    tickRate,
+    snapshotRate,
+    logLevel,
+    trustProxy,
   };
 }
