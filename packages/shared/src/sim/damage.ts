@@ -35,7 +35,13 @@ export const isSpawnProtected = (target: PlayerState, tick: number): boolean =>
  * HP values may be fractional (falloff, SMG head multiplier); the snapshot codec rounds them up.
  */
 export function applyDamage(target: PlayerState, dmg: Damage, headshot: boolean): DamageResult {
-  const none: DamageResult = { dealt: 0, shieldDealt: 0, healthDealt: 0, killed: false, shieldBroken: false };
+  const none: DamageResult = {
+    dealt: 0,
+    shieldDealt: 0,
+    healthDealt: 0,
+    killed: false,
+    shieldBroken: false,
+  };
   if (!target.alive || isSpawnProtected(target, dmg.tick) || !(dmg.base > 0)) return none;
 
   const mult = headshot && dmg.weapon !== 'melee' ? WEAPONS[dmg.weapon].headMultiplier : 1;

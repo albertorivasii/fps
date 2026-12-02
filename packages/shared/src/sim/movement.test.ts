@@ -4,7 +4,14 @@ import { maps } from '../maps';
 import type { MapBrush, MapData } from '../maps/schema';
 import { createRng } from '../math/rng';
 import { Button } from '../protocol/buttons';
-import { capsuleBlocked, createWorld, disposePhysicsWorld, initPhysics, lineOfSight, raycastWorld } from './physics';
+import {
+  capsuleBlocked,
+  createWorld,
+  disposePhysicsWorld,
+  initPhysics,
+  lineOfSight,
+  raycastWorld,
+} from './physics';
 import type { PhysicsWorld } from './physics';
 import { stepPlayer } from './player';
 import { MANTLE_TICKS } from './movement';
@@ -26,7 +33,11 @@ function mapWith(...brushes: MapBrush[]): MapData {
     ladders: [],
   };
 }
-const box = (min: [number, number, number], max: [number, number, number]): MapBrush => ({ min, max, material: 'c' });
+const box = (min: [number, number, number], max: [number, number, number]): MapBrush => ({
+  min,
+  max,
+  material: 'c',
+});
 
 function spawn(x: number, y: number, z: number, yaw = 0, cls: ClassId = 'ar'): PlayerState {
   return spawnPlayer(createPlayerState(1, cls), { x, y, z }, yaw, 0);
@@ -46,7 +57,14 @@ const input = (p: PlayerState, buttons = 0, moveX = 0, moveZ = 0): InputCmd => (
   moveX,
   moveZ,
 });
-function run(sim: Sim, ticks: number, buttons = 0, moveX = 0, moveZ = 0, each?: (p: PlayerState) => void): void {
+function run(
+  sim: Sim,
+  ticks: number,
+  buttons = 0,
+  moveX = 0,
+  moveZ = 0,
+  each?: (p: PlayerState) => void,
+): void {
   for (let i = 0; i < ticks; i++) {
     stepPlayer(sim.p, input(sim.p, buttons, moveX, moveZ), sim.w, sim.tick++);
     each?.(sim.p);
@@ -324,7 +342,16 @@ describe('determinism', () => {
     const rng = createRng(seed);
     const p = spawn(0, 0, 10);
     const states: PlayerState[] = [];
-    const btns = [0, Button.Jump, Button.Sprint, Button.Crouch, Button.Fire, Button.Ads, Button.Reload, Button.Melee];
+    const btns = [
+      0,
+      Button.Jump,
+      Button.Sprint,
+      Button.Crouch,
+      Button.Fire,
+      Button.Ads,
+      Button.Reload,
+      Button.Melee,
+    ];
     let yaw = 0;
     for (let t = 0; t < 600; t++) {
       yaw += rng.range(-0.05, 0.05);
@@ -370,4 +397,3 @@ describe('determinism', () => {
     expect(snap).toEqual(p);
   });
 });
-
