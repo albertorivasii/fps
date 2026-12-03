@@ -15,6 +15,7 @@ import type {
 } from '@game/shared';
 import type { Room } from '../room/room';
 import type { RoomPlayer } from '../room/registry';
+import { worldLineOfSight } from '../spawn';
 import { FfaMode } from './FfaMode';
 import type { CombatCounters, GameMode, GameModeContext, MatchEndResult } from './GameMode';
 import { validateSettings } from './settings';
@@ -80,8 +81,7 @@ export class MatchController {
       minActivePlayers: this.minActivePlayers,
       combatStats: (id) => this.room.opts.combat?.stats(id),
       random: this.random,
-      // TODO(track C/D): raycast against the physics world.
-      hasLineOfSight: () => false,
+      hasLineOfSight: worldLineOfSight(this.room.world),
     };
   }
 
