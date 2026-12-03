@@ -3,7 +3,7 @@
 **Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-02.
 
 ## Where we are
-Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The server is complete for the MVP.** Remaining: client netcode (N) and UI (F). typecheck, 299 tests, lint and build are all green on main. The MVP (M6) still needs phase 3, then integration and playtesting, the art pass, and a Docker deploy.
+Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The server is complete for the MVP.** UI (F) is merged but unwired. Remaining: client netcode (N), which wires everything into main.ts, then the scoreboard message (v4) and the art pass (I). typecheck, 326 tests, lint and build are all green on main. The MVP (M6) still needs phase 3, then integration and playtesting, the art pass, and a Docker deploy.
 
 ## Merged on `main`
 
@@ -16,6 +16,8 @@ Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The se
 | C | Shared sim: Rapier movement, weapons, damage, hitboxes | D52–D61, D67 |
 | B | Client render, input, `/?offline` sandbox, `/?debug=map` | D62–D66 |
 | D | Combat: lag-comp hitscan, melee, kills, drops/pickups, spawn selection, stats, wired into the server | D75–D80 |
+| F | UI/HUD: join, lobby, HUD, scoreboard, death, results, settings, scope (built, **not yet wired** into main.ts) | D83–D86 |
+| C fix | Spawn above the KCC skin, grounded no-push | D82 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
 ## In progress (final roster, session 2)
@@ -24,7 +26,7 @@ Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The se
 |---|---|---|---|---|
 | N Client netcode | `worker-node-1` | `work-game-66` | `../work-game-n` / `track/n-netcode` | Active. Adding f32 state quantization to the sim contract (D81) |
 | I Art pass (Desert Outpost) | `worker-node-2` | `work-game-6b` | `../work-game-i` / `track/i-art` | Started 2026-12-02 |
-| F UI/HUD | `worker-node-3` | `work-game-0e` | `../work-game-f` / `track/f-ui` | Started 2026-12-02 |
+| Scoreboard msg (protocol v4) | `worker-node-3` | `work-game-0e` | its choice of branch | Approved 2026-12-02 (D87) |
 
 Seams the workers agree among themselves: N↔F (UI view-model), D↔E (kill, spawn and stats wiring), N↔D (hitConfirm, damaged and drops events).
 

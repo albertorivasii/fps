@@ -128,12 +128,12 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (F) UI / HUD
 **Owns:** `apps/client/src/ui/`
 **Read:** 06, 11 · Build against mock data first, then wire to N
-- [ ] Join screen (nickname remembered, inline errors)
-- [ ] Lobby screen (host crown, settings editable only by the host, Start Match, class picker)
-- [ ] HUD: crosshair (spread-reactive), hit markers, damage direction, shield/health, ammo, kill feed, match bar, interact prompt
-- [ ] Tab scoreboard, death screen with class picker, results screen, Esc menu
-- [ ] Settings screen + `localStorage`
-- [ ] Sniper scope overlay
+- [x] Join screen (nickname remembered, inline errors)
+- [x] Lobby screen (host crown, settings editable only by the host, Start Match, class picker)
+- [x] HUD: crosshair (spread-reactive), hit markers, damage direction, shield/health, ammo, kill feed, match bar, interact prompt
+- [x] Tab scoreboard, death screen with class picker, results screen, Esc menu
+- [x] Settings screen + `localStorage`
+- [x] Sniper scope overlay
 
 ## (G) Maps: one agent per map is fine
 **Owns:** `packages/shared/src/maps/*.json`, `packages/shared/src/maps/validate.ts`, `docs/maps/`

@@ -4,7 +4,7 @@
 
 > Changing anything in this file is a cross-track change. Bump `PROTOCOL_VERSION`, update this doc and the codec tests in the same commit, and add a row to `decisions.md`.
 
-`PROTOCOL_VERSION = 3` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81)
+`PROTOCOL_VERSION = 4` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81. v4 adds Scoreboard, D87, in progress)
 
 ## Client → Server
 
@@ -31,6 +31,7 @@
 | `Snapshot` | binary | `tick u32`, `lastProcessedSeq u32`, `players[]`, `drops[]` | 30 Hz. Layouts below |
 | `Event` | JSON | `kind` + payload (below) | Reliable, in order |
 | `MatchEnd` | JSON | `winnerIds[]`, `stats[]` | Then the results screen is shown for 20 s, then everyone returns to the lobby |
+| `Scoreboard` | JSON | `scores[{id, kills, deaths, damage, pingMs}]` | v4. About every 1 s during `playing`, plus on every kill |
 | `Kicked` | JSON | — | Sent to the kicked player, then the socket closes with 4006 |
 | `Pong` | binary | `clientTime f64`, `serverTick u32` | |
 
