@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  BODY,
   DEG2RAD,
   createPlayerState,
   createWorld,
@@ -109,7 +110,7 @@ describe('spawnAt', () => {
     p.state.cls = 'sniper';
     spawnAt(room, p, { pos: [3, 0, 4], yaw: 90, lane: 'long' }, 100);
     expect(p.state.alive).toBe(true);
-    expect(p.state.pos).toEqual({ x: 3, y: 0, z: 4 });
+    expect(p.state.pos).toEqual({ x: 3, y: BODY.skinM, z: 4 }); // feet on the controller skin
     expect(p.state.yaw).toBeCloseTo(90 * DEG2RAD);
     expect(p.state.weapon.primary).toBe('sniper');
     expect(p.state.spawnProtectedUntilTick).toBe(100 + SPAWN_PROTECTION_TICKS);
