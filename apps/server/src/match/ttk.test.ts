@@ -171,6 +171,14 @@ describe('Q12 time-to-kill (measured)', () => {
             expect(Math.min(...ctl.times, ...held.times), label).toBeGreaterThanOrEqual(
               floor - 1e-9,
             );
+            // D101c: with recoil recovering while firing, the AR body kill at 15 m works without
+            // any recoil control, while controlled AR body kills stay at the ideal out to 30 m.
+            if (weapon === 'ar' && zone === 'body' && dist === 15) {
+              expect(heldMed, `${label} (no control)`).toBeLessThan(2);
+            }
+            if (weapon === 'ar' && zone === 'body' && dist <= 30) {
+              expect(ctlMed, label).toBeCloseTo(ideal.sec, 9);
+            }
             // At 5 m with recoil controlled, every trial kills, close to the ideal.
             if (dist === 5) {
               expect(ctl.times.every(Number.isFinite), label).toBe(true);

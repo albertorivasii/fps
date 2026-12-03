@@ -45,6 +45,8 @@ export interface WeaponState {
   shotIndex: number;
   /** Consecutive shots without a pause (spread growth). */
   burstCount: number;
+  /** Semi/bolt: a buffered early press fires on any tick up to this one (D101a). -1 = none. */
+  fireBufferUntilTick: number;
   /** Current recoil offset added to the view (radians). Recovers toward 0. */
   recoilPitch: number;
   recoilYaw: number;

@@ -28,6 +28,8 @@ export const FIRE_INTERVAL_TICKS: Record<WeaponId, number> = {
 };
 export const SWAP_TICKS = secToTicks(HANDLING.swapSec);
 export const SPRINT_OUT_TICKS = secToTicks(HANDLING.sprintOutSec);
+/** D101a: early semi/bolt presses within this many ticks of ready are kept (6 at 60 Hz). */
+export const FIRE_BUFFER_TICKS = secToTicks(HANDLING.fireBufferSec);
 export const MELEE_COOLDOWN_TICKS = secToTicks(MELEE.cooldownSec);
 export const reloadTicks = (w: WeaponId): number => secToTicks(WEAPONS[w].reloadSec);
 
@@ -178,7 +180,16 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
   const stats = WEAPONS[id];
   const ammo = activeAmmo(state);
   const fireHeld = hasButton(buttons, Button.Fire);
-  const wantsFire = stats.fireMode === 'auto' ? fireHeld : pressed(buttons, prev, Button.Fire);
+  // Semi/bolt fire on the press edge. A press up to FIRE_BUFFER_TICKS before the gun is ready is kept
+  // and fires on the ready tick (D101a); anything that still blocks the shot then drops it.
+  let wantsFire = fireHeld;
+  if (stats.fireMode !== 'auto') {
+    const press = pressed(buttons, prev, Button.Fire);
+    if (press && tick < w.nextFireTick && w.nextFireTick - tick <= FIRE_BUFFER_TICKS) {
+      w.fireBufferUntilTick = w.nextFireTick;
+    }
+    wantsFire = press || tick <= w.fireBufferUntilTick;
+  }
 
   // Melee: any weapon held, not on a ladder or mid-mantle. Takes this tick's attack.
   if (pressed(buttons, prev, Button.Melee) && tick >= w.meleeReadyTick && !bodyBusy) {
@@ -241,16 +252,19 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     w.shotIndex += 1;
     w.burstCount += 1;
     w.nextFireTick = tick + FIRE_INTERVAL_TICKS[id];
+    w.fireBufferUntilTick = -1;
     state.spawnProtectedUntilTick = Math.min(state.spawnProtectedUntilTick, tick);
   } else {
     if (!fireHeld || ammo.mag === 0 || w.reloadEndTick !== null) w.burstCount = 0;
-    // Recoil recovers toward the original aim once you stop firing (not between auto shots).
-    const firingAuto = stats.fireMode === 'auto' && fireHeld && w.burstCount > 0;
-    if (!firingAuto) {
-      const step = stats.recoilRecoverDegPerSec * DEG2RAD * TICK_DT;
-      w.recoilPitch = moveToward(w.recoilPitch, 0, step);
-      w.recoilYaw = moveToward(w.recoilYaw, 0, step);
-    }
+  }
+  // Recoil recovers toward the original aim: fully once you stop firing, and by
+  // recoilRecoverWhileFiringFrac while holding auto fire (D101c), shot ticks included.
+  const firingAuto = stats.fireMode === 'auto' && fireHeld && w.burstCount > 0;
+  if (!canFire || firingAuto) {
+    const frac = firingAuto ? stats.recoilRecoverWhileFiringFrac : 1;
+    const step = stats.recoilRecoverDegPerSec * frac * DEG2RAD * TICK_DT;
+    w.recoilPitch = moveToward(w.recoilPitch, 0, step);
+    w.recoilYaw = moveToward(w.recoilYaw, 0, step);
   }
 
   return res;
