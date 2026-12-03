@@ -33,7 +33,7 @@
 
 **Browser slot queue:** worker-node-2 (art) → worker-node-3 (playtest run 2).
 
-**Open for the user:** Git LFS for assets? worker-node-2 recommends **no** at 23 MB, provided assets are committed once and not re-committed while iterating.
+**Decided:** no Git LFS. Assets stay in git, committed once (D95).
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
