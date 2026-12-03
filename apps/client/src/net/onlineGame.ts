@@ -64,6 +64,8 @@ export interface OnlineOptions {
   /** Debug overlay (#hud), or null. */
   hud: HTMLElement | null;
   hooks?: OnlineHooks;
+  /** Dev: render at most this many frames per second (`?maxfps=`), e.g. for automated runs. */
+  maxFps?: number;
 }
 
 /** Drop swap prompt range (doc 09, D track): horizontal / vertical meters. */
@@ -344,6 +346,9 @@ export class OnlineGame {
   private readonly frame = (now: number): void => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
+    // Frame cap: skipped frames leave time to accumulate, so the 60 Hz sim catches up next frame.
+    const cap = this.opts.maxFps;
+    if (cap && now - this.last < 1000 / cap - 1) return;
     const net = this.opts.net;
     const dt = Math.min((now - this.last) / 1000, 0.25);
     this.last = now;

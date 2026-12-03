@@ -2,7 +2,8 @@
 //   (none)               the game: track F's UI (join, lobby, HUD) + track N's netcode
 //   /?debug=map          top-down 2D map view (lanes, spawns, ladders, ruler)
 //   /?offline            offline sandbox: shared sim runs locally, no server
-// Online dev flags: nick=&code= auto-join, lag=&jitter= (ms) simulated latency, netdebug = net overlay.
+// Online dev flags: nick=&code= auto-join, lag=&jitter= (ms) simulated latency, netdebug = net overlay,
+// maxfps=N frame cap and preset=low|medium|high override (automated runs: maxfps=15&preset=low).
 // Offline/debug flags: map=<id> (default desert-outpost if registered, else test-box),
 // preset=low|medium|high, class=sniper|ar|smg.
 import { CLASS_IDS, DEFAULT_CLASS, getMap } from '@game/shared';
@@ -38,6 +39,10 @@ async function startOnline(): Promise<void> {
   const { parseLagParams } = await import('./net/lagSim');
   const lag = parseLagParams(params);
   const hudEl = params.has('netdebug') ? hud : null;
+  const maxFpsParam = Number(params.get('maxfps'));
+  const maxFps = Number.isFinite(maxFpsParam) && maxFpsParam > 0 ? maxFpsParam : undefined;
+  const presetParam = params.get('preset');
+  const presetOverride = isPresetId(presetParam) ? presetParam : null;
   if (!hudEl && hud) hud.style.display = 'none';
 
   let net: Net | null = null;
@@ -68,8 +73,9 @@ async function startOnline(): Promise<void> {
         game = new OnlineGame({
           container: app,
           net: n,
-          preset: ui.settings.preset,
+          preset: presetOverride ?? ui.settings.preset,
           hud: hudEl,
+          maxFps,
           hooks: {
             frame: (f) => ui.setFrame(f),
             scoreboardHeld: (h) => ui.setScoreboardHeld(h),
@@ -79,8 +85,13 @@ async function startOnline(): Promise<void> {
         });
         // ?netdebug: expose for console/automation (e.g. __game.input.press('KeyW')).
         if (hudEl) (window as unknown as { __game?: Game }).__game = game;
-        game.applySettings(ui.settings);
-        offSettings = ui.onSettingsChange((s) => game?.applySettings(s));
+        // ?preset= overrides the saved setting (automated runs use preset=low).
+        const withOverride = (s: typeof ui.settings) => ({
+          ...s,
+          preset: presetOverride ?? s.preset,
+        });
+        game.applySettings(withOverride(ui.settings));
+        offSettings = ui.onSettingsChange((s) => game?.applySettings(withOverride(s)));
         n.listen({
           json: (m) => ui.onServerMessage(m),
           closed: (reason) => {
