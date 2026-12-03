@@ -81,6 +81,12 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   );
 
   // Reference dummies on every other spawn, to judge scale and sightlines.
+  // Dev: `?dummy=<pitchDeg>[,<weapon>]` makes them aim up or down and hold that gun.
+  const dummyFlag = new URLSearchParams(location.search).get('dummy')?.split(',') ?? [];
+  const dummyPitch = (Number(dummyFlag[0]) || 0) * DEG2RAD;
+  const dummyWeapon = (WEAPON_IDS as readonly string[]).includes(dummyFlag[1] ?? '')
+    ? (dummyFlag[1] as WeaponId)
+    : undefined;
   const avatars = new PlayerAvatars();
   scene.add(avatars.group);
   void avatars.loadModels(gr.three);
@@ -94,9 +100,10 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         y: sp.pos[1],
         z: sp.pos[2],
         yaw: sp.yaw * DEG2RAD,
-        pitch: 0,
+        pitch: dummyPitch,
         crouching: i % 3 === 2,
         alive: true,
+        weapon: dummyWeapon,
       })),
   );
 
