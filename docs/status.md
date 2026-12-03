@@ -23,15 +23,17 @@
 | C fix | Spawn above the KCC skin, grounded no-push | D82 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
-## In progress (final roster, session 2)
+## In progress (session 3 roster, 2026-12-02)
 
-| Track | Worker session | Was previously | Worktree / branch | State |
+| Track | Worker session | Was previously | Branch | State |
 |---|---|---|---|---|
-| I Art pass (Desert Outpost) | `worker-node-2` | `work-game-6b` | `../work-game-i` / `track/i-art` | Started 2026-12-02 |
+| I Art pass | `worker-node-2` | `work-game-6b` | `track/i-art` (`../work-game-i`) | Code + one 23 MB CC0 asset commit, gate green. **Holds the browser slot** for visual checks, then reports I READY |
+| v5 remote tracers | `worker-node-1` | `work-game-66` | `track/n-tracers` | Approved (D94). Node tests only |
+| Q12 TTK table | `worker-node-3` | `work-game-0e` | `track/e-ttk` | Measuring in Node. Then browser playtest run 2, after I merges |
 
-Seams the workers agree among themselves: N↔F (UI view-model), D↔E (kill, spawn and stats wiring), N↔D (hitConfirm, damaged and drops events).
+**Browser slot queue:** worker-node-2 (art) → worker-node-3 (playtest run 2).
 
-**Lesson from this restart:** sessions that come back renamed may still have their old context. Ask each one what it was before assigning work, and send one roster to everyone at once.
+**Open for the user:** Git LFS for assets? worker-node-2 recommends **no** at 23 MB, provided assets are committed once and not re-committed while iterating.
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
