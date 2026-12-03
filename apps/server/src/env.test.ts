@@ -57,6 +57,15 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...base, CLIENT_DIST: '/x/dist' }).clientDist).toBe('/x/dist');
   });
 
+  it('defaults CLIENT_DIST to <repo root>/apps/client/dist, falling back to cwd', () => {
+    // Started from anywhere (e.g. `pnpm dev` runs in apps/server): the repo root anchors the default.
+    expect(loadEnv(base, '/repo/apps/server', '/repo').clientDist).toBe('/repo/apps/client/dist');
+    // No repo root (Docker image): relative to cwd.
+    expect(loadEnv(base, '/app', null).clientDist).toBe('/app/apps/client/dist');
+    // An explicit relative CLIENT_DIST stays relative to cwd, not the repo root.
+    expect(loadEnv({ ...base, CLIENT_DIST: 'web' }, '/srv', '/repo').clientDist).toBe('/srv/web');
+  });
+
   it('lists every problem at once', () => {
     try {
       loadEnv({ PORT: 'abc', MAX_PLAYERS: '9', DEFAULT_SCORE_LIMIT: '22', LOG_LEVEL: 'loud' });

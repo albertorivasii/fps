@@ -95,7 +95,16 @@ export class EnvError extends Error {
 }
 
 /** Throws EnvError listing every problem at once. */
-export function loadEnv(source: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): Env {
+/**
+ * `repoRoot` (from findRepoRoot) anchors the default CLIENT_DIST, so the built client is found whatever
+ * directory the server starts from; without it the default is relative to `cwd` (the Docker image).
+ * An explicit relative CLIENT_DIST is always relative to `cwd`.
+ */
+export function loadEnv(
+  source: NodeJS.ProcessEnv = process.env,
+  cwd = process.cwd(),
+  repoRoot: string | null = null,
+): Env {
   const problems: string[] = [];
   const str = (key: string): string | undefined => {
     const v = source[key]?.trim();
@@ -125,7 +134,11 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env, cwd = process.c
 
   const port = int('PORT', 8080, 0, 65535);
   const host = str('HOST') ?? '0.0.0.0';
-  const clientDist = path.resolve(cwd, str('CLIENT_DIST') ?? 'apps/client/dist');
+  const clientDistRaw = str('CLIENT_DIST');
+  const clientDist =
+    clientDistRaw !== undefined
+      ? path.resolve(cwd, clientDistRaw)
+      : path.resolve(repoRoot ?? cwd, 'apps/client/dist');
 
   const maxPlayers = int('MAX_PLAYERS', MAX_PLAYERS, 1, MAX_PLAYERS);
   const minPlayersToStart = int('MIN_PLAYERS_TO_START', MIN_PLAYERS_TO_START, 1, MAX_PLAYERS);
