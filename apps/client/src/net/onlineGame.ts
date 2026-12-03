@@ -1,0 +1,522 @@
+// Online game loop (doc 03): local prediction at 60 Hz with reconciliation, remote players and drops
+// interpolated 100 ms behind, local shot effects, and one LocalFrame per render frame for the HUD.
+// The scene is built from the lobby's map and rebuilt if a match starts on another map.
+import * as THREE from 'three';
+import {
+  DEG2RAD,
+  RAD2DEG,
+  WEAPONS,
+  createPlayerState,
+  createWorld,
+  currentSpreadDeg,
+  disposePhysicsWorld,
+  getMap,
+  heldWeapon,
+  spawnPlayer,
+  v3,
+} from '@game/shared';
+import type {
+  ClassId,
+  InputCmd,
+  MapData,
+  PhysicsWorld,
+  PlayerId,
+  PlayerState,
+  ServerJsonMessage,
+  Snapshot,
+  SnapshotPlayer,
+} from '@game/shared';
+import { InputState, attachInput, createPointerLock } from '../input';
+import type { InputSettings, PointerLock } from '../input';
+import { setupEnvironment } from '../render/environment';
+import type { MapLighting } from '../render/environment';
+import { FirstPersonCamera, zoomLookScale } from '../render/fpCamera';
+import { FpsCounter } from '../render/fpsCounter';
+import { buildMap } from '../render/mapBuilder';
+import { PlayerAvatars } from '../render/players';
+import { PRESETS } from '../render/presets';
+import type { PresetId } from '../render/presets';
+import { createRenderer } from '../render/renderer';
+import type { GameRenderer } from '../render/renderer';
+import { Viewmodel } from '../render/viewmodel';
+import type { LocalFrame } from '../ui';
+import { DropsView } from './dropsView';
+import { ShotEffects } from './effects';
+import type { NetClient } from './netClient';
+import { CorrectionSmoother, Predictor } from './prediction';
+import type { InterpFrame } from './snapshotBuffer';
+
+export interface OnlineHooks {
+  /** One per render frame. */
+  frame?(f: LocalFrame): void;
+  /** Tab held or released. */
+  scoreboardHeld?(held: boolean): void;
+  /** Pointer lock was lost while playing (open the Esc menu). */
+  lockLost?(): void;
+  /** Return false while a screen needs the mouse: clicks then don't grab the pointer. */
+  canLock?(): boolean;
+}
+
+export interface OnlineOptions {
+  container: HTMLElement;
+  net: NetClient;
+  preset: PresetId;
+  /** Debug overlay (#hud), or null. */
+  hud: HTMLElement | null;
+  hooks?: OnlineHooks;
+}
+
+/** Drop swap prompt range (doc 09, D track): horizontal / vertical meters. */
+const INTERACT_RADIUS_M = 1.0;
+const INTERACT_HEIGHT_M = 1.2;
+const FALLBACK_MAP = 'test-box';
+
+/** Everything that depends on the map. */
+interface MapView {
+  map: MapData;
+  world: PhysicsWorld;
+  scene: THREE.Scene;
+  lighting: MapLighting;
+  dispose(): void;
+}
+
+export class OnlineGame {
+  readonly input = new InputState();
+  private readonly gr: GameRenderer;
+  private readonly fp = new FirstPersonCamera();
+  private readonly viewmodel = new Viewmodel();
+  private readonly avatars = new PlayerAvatars();
+  private readonly drops = new DropsView();
+  private readonly smoother = new CorrectionSmoother();
+  private readonly fps = new FpsCounter();
+  private readonly lock: PointerLock;
+  private readonly cleanups: (() => void)[] = [];
+
+  private view: MapView | null = null;
+  private loadingMap: string | null = null;
+  private effects: ShotEffects | null = null;
+  private predictor: Predictor | null = null;
+  private myCls: ClassId = 'ar';
+  private ownEntry: SnapshotPlayer | null = null;
+  private lastAck = 0;
+  private interp: InterpFrame | null = null;
+
+  private seq = 0;
+  private lastPredTick = -1;
+  private acc = 0;
+  private last = performance.now();
+  private time = 0;
+  private raf = 0;
+  private prevPos = v3();
+  private deadCam: { x: number; y: number; z: number } | null = null;
+  private corrections = 0;
+  private maxCorrection = 0;
+  private correctionLog: { tick: number; err: number; pending: number }[] = [];
+  private scoreboard = false;
+  private releasing = false;
+  private disposed = false;
+
+  constructor(private readonly opts: OnlineOptions) {
+    this.gr = createRenderer(opts.container, opts.preset);
+    this.cleanups.push(
+      this.gr.onResize((w, h) => {
+        this.fp.setAspect(w / h);
+        this.viewmodel.setAspect(w / h);
+      }),
+    );
+    const raw = createPointerLock(this.gr.canvas);
+    // Gate clicks-to-lock on the UI (track F decides when the mouse is free).
+    this.lock = {
+      get locked() {
+        return raw.locked;
+      },
+      get raw() {
+        return raw.raw;
+      },
+      request: () => ((opts.hooks?.canLock?.() ?? true) ? raw.request() : Promise.resolve()),
+      exit: () => raw.exit(),
+      onChange: (cb) => raw.onChange(cb),
+      dispose: () => raw.dispose(),
+    };
+    this.cleanups.push(attachInput(this.input, this.lock, { clickTarget: this.gr.canvas }));
+    this.cleanups.push(
+      this.lock.onChange((locked) => {
+        if (!locked && !this.releasing && this.predictor?.state.alive) opts.hooks?.lockLost?.();
+        this.releasing = false;
+      }),
+    );
+    this.cleanups.push(
+      opts.net.listen({
+        json: (m) => this.onJson(m),
+        snapshot: (s) => this.onSnapshot(s),
+      }),
+    );
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /** Debug numbers (net overlay, automation). */
+  stats() {
+    const s = this.predictor?.state;
+    return {
+      alive: s?.alive ?? false,
+      pos: s ? { ...s.pos } : null,
+      corrections: this.corrections,
+      maxCorrection: this.maxCorrection,
+      pending: this.predictor?.pendingCount ?? 0,
+      remotes: this.interp?.players.filter((p) => p.id !== this.myId).length ?? 0,
+      drops: this.interp?.drops.length ?? 0,
+      ping: this.opts.net.pingMs,
+      log: [...this.correctionLog],
+    };
+  }
+
+  /** Esc menu "Resume". */
+  requestLock(): void {
+    this.lock.request().catch((err) => console.warn('pointer lock failed', err));
+  }
+
+  applySettings(s: { input: InputSettings; fovDeg: number; preset: PresetId }): void {
+    this.input.updateSettings(s.input);
+    this.fp.setFov(s.fovDeg);
+    if (s.preset !== this.gr.preset.id) {
+      this.gr.setPreset(s.preset);
+      this.view?.lighting.applyPreset(PRESETS[s.preset]);
+    }
+  }
+
+  private get myId(): PlayerId | null {
+    return this.opts.net.playerId;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Server messages
+  // -------------------------------------------------------------------------------------------
+
+  private onJson(m: ServerJsonMessage): void {
+    switch (m.t) {
+      case 'welcome':
+        this.updateMyClass(m.lobby.players);
+        void this.loadMap(m.lobby.settings.map);
+        break;
+      case 'lobbyState':
+        this.updateMyClass(m.players);
+        if (m.phase === 'lobby') void this.loadMap(m.settings.map);
+        break;
+      case 'matchStart':
+        void this.loadMap(m.map);
+        break;
+      case 'event':
+        if (m.kind === 'spawn' && m.playerId === this.myId) {
+          const [x, y, z] = m.pos;
+          this.respawn({ x, y, z }, m.yaw);
+        }
+        break;
+    }
+  }
+
+  private updateMyClass(players: readonly { id: PlayerId; cls: ClassId }[]): void {
+    const me = players.find((p) => p.id === this.myId);
+    if (me) this.myCls = me.cls;
+  }
+
+  private onSnapshot(s: Snapshot): void {
+    const own = s.players.find((p) => p.own);
+    if (!own) return;
+    this.ownEntry = own;
+    this.lastAck = s.lastProcessedSeq;
+    const pred = this.predictor;
+    if (!pred) return;
+    // Alive on the server but dead here: we missed (or haven't got) the spawn event.
+    if (own.alive && !pred.state.alive) this.respawn(own.pos, own.yaw);
+    const wasAlive = pred.state.alive;
+    const r = pred.reconcile(own, s.lastProcessedSeq);
+    // Only a living player's prediction can be wrong; a dead one just follows the server.
+    if (wasAlive && own.alive) {
+      const err = Math.hypot(r.error.x, r.error.y, r.error.z);
+      if (err > 1e-6) {
+        this.corrections++;
+        this.maxCorrection = Math.max(this.maxCorrection, err);
+        this.correctionLog.push({ tick: s.tick, err, pending: r.replayed });
+        if (this.correctionLog.length > 20) this.correctionLog.shift();
+      }
+      this.smoother.add(r);
+    }
+    if (!own.alive && !this.deadCam) {
+      const p = pred.state.pos;
+      this.deadCam = { x: p.x, y: p.y + 1.2, z: p.z };
+    }
+  }
+
+  private respawn(pos: { x: number; y: number; z: number }, yaw: number): void {
+    const pred = this.predictor;
+    const id = this.myId;
+    if (!pred || id === null) return;
+    const s = spawnPlayer(createPlayerState(id, this.ownEntry?.cls ?? this.myCls), pos, yaw, 0);
+    // Inputs sent before the spawn was processed are dropped from prediction; any difference is
+    // corrected by the next snapshot.
+    pred.reset(s, this.lastAck);
+    this.smoother.clear();
+    this.input.setLook(yaw, 0);
+    this.prevPos = { ...s.pos };
+    this.deadCam = null;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Map loading
+  // -------------------------------------------------------------------------------------------
+
+  private async loadMap(id: string): Promise<void> {
+    const want = getMap(id) ? id : FALLBACK_MAP;
+    if (this.view?.map.id === want || this.loadingMap === want) return;
+    this.loadingMap = want;
+    const map = getMap(want)!;
+    const world = await createWorld(map);
+    if (this.disposed || this.loadingMap !== want) {
+      disposePhysicsWorld(world);
+      return;
+    }
+    this.loadingMap = null;
+    this.view?.dispose();
+    this.effects?.dispose();
+
+    const scene = new THREE.Scene();
+    const built = buildMap(map);
+    scene.add(built.root);
+    const lighting = setupEnvironment(
+      scene,
+      this.gr.three,
+      map.environment,
+      built.aabb,
+      this.gr.preset,
+    );
+    this.viewmodel.setEnvironment(scene.environment);
+    scene.add(this.avatars.group, this.drops.group);
+    const effects = new ShotEffects(world);
+    scene.add(effects.group);
+    this.effects = effects;
+
+    this.view = {
+      map,
+      world,
+      scene,
+      lighting,
+      dispose: () => {
+        lighting.dispose();
+        built.dispose();
+        disposePhysicsWorld(world);
+      },
+    };
+    // A fresh predictor on this world; the player is dead until the server spawns us.
+    const dead = createPlayerState(this.myId ?? 0, this.myCls);
+    dead.alive = false;
+    const sp = map.spawns[0];
+    if (sp) dead.pos = v3(sp.pos[0], sp.pos[1], sp.pos[2]);
+    this.predictor = new Predictor(world, dead);
+    this.predictor.reset(dead, this.lastAck);
+    this.deadCam = { x: dead.pos.x, y: dead.pos.y + 1.6, z: dead.pos.z };
+    // Already alive (joined mid-match, or map rebuilt): take the server's position.
+    if (this.ownEntry?.alive) this.respawn(this.ownEntry.pos, this.ownEntry.yaw);
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Frame loop
+  // -------------------------------------------------------------------------------------------
+
+  private simTick(now: number): void {
+    const net = this.opts.net;
+    const pred = this.predictor;
+    // Lag compensation: the tick remote players are actually shown at.
+    const renderTick = Math.max(0, Math.floor(this.interp?.tick ?? net.clock.renderTick(now)));
+    const cmd: InputCmd = this.input.sample(++this.seq, renderTick);
+    // The server sees yaw/pitch as f32; predict with exactly those values.
+    cmd.yaw = Math.fround(cmd.yaw);
+    cmd.pitch = Math.fround(cmd.pitch);
+    net.sendInput(cmd);
+    if (!pred || !pred.state.alive) return;
+
+    const tick = Math.max(this.lastPredTick + 1, Math.round(net.clock.predictedArrivalTick(now)));
+    this.lastPredTick = tick;
+    this.prevPos = { ...pred.state.pos };
+    const res = pred.predict(cmd, tick);
+    for (const shot of res.shots) this.effects?.shot(shot, now);
+  }
+
+  private readonly frame = (now: number): void => {
+    if (this.disposed) return;
+    this.raf = requestAnimationFrame(this.frame);
+    const net = this.opts.net;
+    const dt = Math.min((now - this.last) / 1000, 0.25);
+    this.last = now;
+    this.time += dt;
+    net.clock.update(now);
+
+    if (net.clock.synced) this.interp = net.snapshots.sample(net.clock.renderTick(now));
+
+    this.acc += dt;
+    let steps = 0;
+    while (this.acc >= 1 / 60) {
+      this.acc -= 1 / 60;
+      if (net.phase === 'joined' && net.clock.synced && steps++ < 8) this.simTick(now);
+    }
+    this.smoother.update(dt);
+
+    // A UI screen took over (results, death class picker...): give the mouse back.
+    if (this.lock.locked && this.opts.hooks?.canLock && !this.opts.hooks.canLock()) {
+      this.releasing = true;
+      this.lock.exit();
+    }
+
+    const held = this.input.isHeld('scoreboard');
+    if (held !== this.scoreboard) {
+      this.scoreboard = held;
+      this.opts.hooks?.scoreboardHeld?.(held);
+    }
+
+    const view = this.view;
+    const pred = this.predictor;
+    if (!view || !pred) {
+      this.gr.three.clear();
+      return;
+    }
+
+    // Remote players and drops at the render tick.
+    if (this.interp) {
+      const me = this.myId;
+      this.avatars.sync(
+        this.interp.players
+          .filter((p) => p.id !== me)
+          .map((p) => ({
+            id: p.id,
+            x: p.pos.x,
+            y: p.pos.y,
+            z: p.pos.z,
+            yaw: p.yaw,
+            pitch: p.pitch,
+            crouching: p.crouching,
+            alive: p.alive,
+          })),
+      );
+      this.drops.sync(this.interp.drops, this.time);
+    }
+    this.effects?.update(now);
+
+    const s = pred.state;
+    const alive = s.alive;
+    const weapon = heldWeapon(s);
+    const zoom = WEAPONS[weapon].adsZoom;
+    const adsT = alive ? s.weapon.adsT : 0;
+    const alpha = this.acc * 60;
+    const o = this.smoother.offset;
+    const camPos = alive
+      ? {
+          x: this.prevPos.x + (s.pos.x - this.prevPos.x) * alpha + o.x,
+          y: this.prevPos.y + (s.pos.y - this.prevPos.y) * alpha + o.y,
+          z: this.prevPos.z + (s.pos.z - this.prevPos.z) * alpha + o.z,
+        }
+      : (this.deadCam ?? s.pos);
+    this.fp.update(
+      {
+        ...camPos,
+        yaw: this.input.yaw,
+        pitch: this.input.pitch,
+        crouching: alive && s.stance === 'crouch',
+        adsT,
+        zoom,
+      },
+      dt,
+    );
+    const effZoom = this.fp.effectiveZoom(adsT, zoom);
+    this.input.setLookScale(
+      zoomLookScale(this.fp.fovSetting, effZoom) *
+        (adsT > 0 ? 1 + (this.input.currentSettings.adsSensitivityMult - 1) * adsT : 1),
+    );
+
+    this.gr.three.render(view.scene, this.fp.camera);
+    const calls = this.gr.three.info.render.calls;
+    if (alive) {
+      const invQ = new THREE.Quaternion().copy(this.fp.camera.quaternion).invert();
+      const sun = new THREE.Vector3(...view.map.environment.sun.dir)
+        .normalize()
+        .applyQuaternion(invQ);
+      this.viewmodel.update(
+        {
+          weapon,
+          adsT,
+          speed: Math.hypot(s.vel.x, s.vel.z),
+          grounded: s.grounded,
+          sprinting: s.sprinting,
+          time: this.time,
+        },
+        sun,
+        dt,
+      );
+      this.viewmodel.render(this.gr.three);
+    }
+
+    const fpsUpdated = this.fps.tick(dt);
+    this.opts.hooks?.frame?.(this.localFrame(now, effZoom));
+    if (fpsUpdated && this.opts.hud) {
+      const i = this.interp;
+      this.opts.hud.textContent =
+        `${view.map.name} | ${this.fps.fps.toFixed(0)} fps | ${calls} draws | ` +
+        `ping ${net.pingMs?.toFixed(0) ?? '?'} ms | pending ${pred.pendingCount} | ` +
+        `corrections ${this.corrections} (max ${this.maxCorrection.toFixed(2)} m) | buffer ${net.snapshots.size}${i?.extrapolated ? ' EXTRAP' : ''} | ` +
+        `tick ${net.clock.serverTick(now).toFixed(0)}`;
+    }
+  };
+
+  private localFrame(now: number, effZoom: number): LocalFrame {
+    const s = this.predictor!.state;
+    const own = this.ownEntry;
+    const net = this.opts.net;
+    const primary = s.weapon.primaryAmmo;
+    const pistol = s.weapon.pistolAmmo;
+    const hfov = 2 * Math.atan(Math.tan((this.fp.fovSetting * DEG2RAD) / 2) / effZoom) * RAD2DEG;
+    return {
+      serverTick: net.clock.synced ? net.clock.serverTick(now) : 0,
+      pingMs: net.pingMs,
+      fps: this.fps.fps || null,
+      alive: s.alive,
+      health: s.health,
+      shield: s.shield,
+      weapon: heldWeapon(s),
+      cls: s.weapon.primary,
+      mag: primary.mag,
+      reserve: primary.reserve,
+      pistolMag: pistol.mag,
+      pistolReserve: pistol.reserve,
+      adsT: s.alive ? s.weapon.adsT : 0,
+      spreadDeg: currentSpreadDeg(s),
+      hfovDeg: hfov,
+      yaw: this.input.yaw,
+      spawnProtected: own?.spawnProtected ?? false,
+      reloading: s.weapon.reloadEndTick !== null,
+      interactPrompt: this.interactPrompt(s),
+    };
+  }
+
+  /** "Hold E" prompt for a different-class drop in reach (same rule as the server's swap). */
+  private interactPrompt(s: PlayerState): string | null {
+    if (!s.alive || !this.interp) return null;
+    for (const d of this.interp.drops) {
+      if (d.cls === s.weapon.primary) continue;
+      const h = Math.hypot(d.pos.x - s.pos.x, d.pos.z - s.pos.z);
+      if (h <= INTERACT_RADIUS_M && Math.abs(d.pos.y - s.pos.y) <= INTERACT_HEIGHT_M)
+        return `Hold E — swap for ${WEAPONS[d.cls].name}`;
+    }
+    return null;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    for (const c of this.cleanups) c();
+    this.lock.dispose();
+    this.view?.dispose();
+    this.effects?.dispose();
+    this.viewmodel.dispose();
+    this.avatars.dispose();
+    this.drops.dispose();
+    this.gr.dispose();
+  }
+}

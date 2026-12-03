@@ -188,12 +188,11 @@ describe('Predictor', () => {
         }
       },
     });
-    const big = errors.filter((e) => e > 0.1);
+    // Corrected exactly once (the own entry is f64 since protocol v3, so no follow-up drift).
+    const big = errors.filter((e) => e > 1e-9);
+    expect(big.length).toBe(1);
     expect(big[0]).toBeCloseTo(0.5, 1);
-    // After adopting the f32 server copy, a few small follow-ups can happen near walls until the
-    // f64 own-entry proposal lands; they must stay under the snap distance.
-    expect(Math.max(...errors)).toBeLessThan(1);
-    expect(Math.hypot(smoother.offset.x, smoother.offset.z)).toBeLessThan(0.1);
+    expect(Math.hypot(smoother.offset.x, smoother.offset.z)).toBeLessThan(0.01);
     drain(301, 340);
     expect(predictor.state.pos.x).toBeCloseTo(server.state.pos.x, 2);
   });
