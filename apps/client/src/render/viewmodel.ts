@@ -144,9 +144,9 @@ export class Viewmodel {
   }
 
   /** Share the world's image-based light so metals don't render black. */
-  setEnvironment(tex: THREE.Texture | null): void {
+  setEnvironment(tex: THREE.Texture | null, intensity = 0.8): void {
     this.scene.environment = tex;
-    this.scene.environmentIntensity = 0.8;
+    this.scene.environmentIntensity = intensity;
   }
 
   setAspect(aspect: number): void {

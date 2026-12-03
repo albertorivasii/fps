@@ -309,9 +309,10 @@ export class OnlineGame {
       built.aabb,
       this.gr.preset,
     );
-    this.viewmodel.setEnvironment(scene.environment);
+    this.viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
     void lighting.ready.then(() => {
-      if (this.view?.scene === scene) this.viewmodel.setEnvironment(scene.environment);
+      if (this.view?.scene === scene)
+        this.viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
     });
     scene.add(this.avatars.group, this.drops.group);
     const effects = new ShotEffects(world);

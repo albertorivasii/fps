@@ -20,7 +20,7 @@
   "hdris": {
     "desert_noon": { "source": "polyhaven", "id": "goegap", "author": "Greg Zaal" },
     "overcast_city": { "source": "polyhaven", "id": "overcast_soil_puresky" },
-    "harbor_sunset": { "source": "polyhaven", "id": "industrial_sunset_02_puresky" }
+    "harbor_sunset": { "source": "polyhaven", "id": "small_harbour_sunset" }
   },
   "models": {
     "soldier": {

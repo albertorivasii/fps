@@ -46,6 +46,23 @@ describe('sky warp (HDRI sun elevation -> map sun elevation)', () => {
     expect(warpElevation(mapEl, w)).toBeCloseTo(hdriEl, 9);
   });
 
+  it('brings the harbor HDRI sun onto, or within a few degrees of, the Drydock map sun', () => {
+    expect(ENV_LOOKS.harbor_sunset!.matchSunElevation).toBe(true);
+    const env = maps.drydock.environment;
+    expect(env.hdri).toBe('harbor_sunset');
+    const mapEl = elevationOf(env.sun.dir.map((v) => -v));
+    const hdriEl = elevationOf(manifest.env[env.hdri]!.sunDir);
+    expect(hdriEl / DEG).toBeCloseTo(10.1, 0);
+    // Exact for a map sun up to twice the image's elevation (20.2°); the stretch limit covers the rest of
+    // the way to within 7° for the sun as first authored (26.7°).
+    const w = skyWarp(mapEl, hdriEl);
+    const shownAt = (hdriEl * w.view) / w.image; // view elevation where the image's sun appears
+    expect(shownAt).toBeLessThanOrEqual(mapEl + 1e-9);
+    expect((mapEl - shownAt) / DEG).toBeLessThan(7);
+    const exact = skyWarp(20 * DEG, hdriEl);
+    expect(warpElevation(20 * DEG, exact)).toBeCloseTo(hdriEl, 9);
+  });
+
   it('keeps the horizon, the zenith and everything below the horizon in place, and never folds', () => {
     for (const [m, h] of [
       [67, 47],
