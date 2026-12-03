@@ -36,27 +36,28 @@
 Rail, Train, Station, Bus, Newsstand, Crosswalk, North Shop, Garage, Alley, Laundromat, Fire Escape, Rooftop, Loading Dock.
 
 ## As built (track G)
-`packages/shared/src/maps/downtown-crossroads.json` has 309 brushes, 2 ramps, 5 ladders and 15 spawns (4 long, 6 medium, 5 short). The validator passes with 0 errors and 0 warnings. Preview it with `pnpm map:render`. Bounds are 55 × 70 m and north is −z. Lanes are `x < −17` (long), `−17 ≤ x ≤ 10` (medium) and `x > 10` (short).
+`packages/shared/src/maps/downtown-crossroads.json` has 311 brushes, 2 ramps, 5 ladders and 15 spawns (4 long, 6 medium, 5 short). The validator passes with 0 errors and 0 warnings. Preview it with `pnpm map:render`. Bounds are 55 × 70 m and north is −z. Lanes are `x < −17` (long), `−17 ≤ x ≤ 10` (medium) and `x > 10` (short).
 
-- **Platform share:** 1098 m² of 4031 m² walkable is platform, or **27.2%**. There are two platform groups. The west one is the rail deck, station, garage upper deck and bridge (2 ladders, 2 ramps). The east one is the two roofs and the catwalk (3 ladders, plus a mantle chain from the loading dock: 1.2 → 2.4 → 3.5 m). Every platform stays reachable if any single ladder is removed.
+- **Platform share:** 1100 m² of 3981 m² walkable is platform, or **27.6%**. There are two platform groups. The west one is the rail deck, station, garage upper deck and bridge (2 ladders, 2 ramps). The east one is the two roofs and the catwalk (3 ladders, plus a mantle chain from the loading dock: 1.2 → 2.4 → 3.5 m). Every platform stays reachable if any single ladder is removed.
 - **Pacing:** the farthest pair of spawns is 65.3 m apart in a straight line, about 11.9 s at run speed.
-- **Sightlines:** measured eye-to-eye at 1.65 m between standing points on a 1.5 m grid. "Typical" is the median, over all points, of the farthest point each one can see.
+- **Sightlines:** checked by `downtown-crossroads.sightlines.test.ts`. It measures eye-to-eye at 1.65 m between standing points on a 1 m grid. "Typical" is the median, over all points, of the farthest point each one can see. "Longest" is the longest sightline between any two points of the group.
 
   | Lane | Typical | Longest | Target |
   |---|---|---|---|
-  | Long: rail deck | 45 m | 66 m | 50–70 m |
-  | Long: walkway under the deck | 44 m | 66 m | 50–70 m |
-  | Medium: main street | 22 m | 32 m (41 m counting the plaza and garage) | 20–40 m |
-  | Short: back alley | 12 m | 20 m | ≤ 15 m |
-  | Short: alley, interiors and end roads together | 17 m | 27 m | ≤ 15 m |
-  | Short: rooftops | 15 m | 27 m | none set |
+  | Long: rail deck | 44 m | 67 m | 50–70 m |
+  | Long: walkway under the deck | 48 m | 67 m | 50–70 m |
+  | Medium: main street | 23 m | 34 m (41 m counting the plaza and garage) | 20–40 m |
+  | Short: all ground east of x = 10 | 11 m | 18 m | ≤ 15 m |
+  | Short: back alley alone | 11 m | 18 m | ≤ 15 m |
+  | Short: rooftops | 15 m | 23 m | none set |
 
-  The short lane is tighter than Desert Outpost's, but its longest diagonals (through doors, and from the end roads into the alley) are above the 15 m target.
+  The short lane's typical sightline is inside the target. Its longest ground sightlines are 18 m diagonals (the widest is from the north road through the first alley gap), 3 m over. The rooftops are not held to the short-lane target.
 - **West block:** the North Shop and a two-level **parking garage**. The shop has doors to the street, the rail side and the north road. The garage's ground floor is a drive-through between the street and the rail walkway. Its ramp leads to an upper deck at 3.5 m, which a short **bridge** joins to the rail deck. This is the "south parking-garage ramp" connector.
 - **Station:** a 3.5 m platform east of the rail deck at midfield, over an open concourse that the crosswalk passes through. The "stairs" down to the street are a ramp on the station's north-east corner. A canopy above it, out of reach, is the landmark.
 - **Main street:** two lines of wrecks split the roadway into three cells, with the bus across midfield. The north line (box truck and hoarding near z = −15) is open on the west side. The south line (delivery truck and hoarding near z = +17) is open on the east side. Each line also has a tight chicane a player can squeeze through.
 - **East block:** the Laundromat (north) and the Loading Dock building (south) both connect the street to the back alley. The Loading Dock building has a shop front on the street and a truck bay on the alley, and stands in for the second "corner shop". The two roofs are the rooftop walkway, joined by a catwalk over the cross alley. The street-side facade rises 2 m above the roofs, with one firing notch per roof, so the roofs don't overlook the whole street.
-- **Back alley:** four slalom walls. A 2.5 m crate stack stands in line with each gap.
+- **Back alley:** four slalom walls. A 2.5 m crate stack stands in line with each gap, and two more stand between the walls. A van is parked at the cross-alley junction and another across the south mouth. Every wall keeps its gap, and both buildings stay open as side routes.
+- **Interiors:** every doorway of the Laundromat and the Loading Dock building has a tall screen (dryer bank, lockers, shelves or a crate stack) 1.5–2.5 m behind it, so no sightline runs through two rooms. The Laundromat's cross-alley window is bricked up.
 - **Deck ends:** 2 m noise barriers at both ends of the rail deck stop it from overlooking the north and south roads.
 - **Curbs:** sidewalks, the plaza and building floors are 0.15 m above the asphalt, which is below the 0.4 m step height. Floor brushes never overlap, so the validator doesn't count any area twice.
 - **Windows** are firing ports only (1.1 m sill, 0.9 m opening). They are not routes.
