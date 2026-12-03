@@ -4,7 +4,7 @@ import type { ClassId, KillWeapon, WeaponId } from '../config/weapons';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 2; // v2: Kick + Kicked (Q13)
+export const PROTOCOL_VERSION = 3; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64
 
 /** First byte of every binary frame. JSON frames are text and carry a string `t` instead. */
 export const BinaryMsgType = {

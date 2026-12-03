@@ -35,7 +35,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 2 (Kick added)', () => expect(PROTOCOL_VERSION).toBe(2));
+  it('is 3 (v2 Kick, v3 own-entry f64 pos/vel)', () => expect(PROTOCOL_VERSION).toBe(3));
 });
 
 describe('Input', () => {
@@ -155,6 +155,23 @@ describe('Snapshot', () => {
     expect(decodeSnapshot(bytes)).toEqual(snap);
   });
 
+  it('sends the own entry pos/vel at full precision and remote entries as f32 (v3)', () => {
+    const exact = { x: 0.1, y: 1 / 3, z: -12.345678901234 };
+    const s: Snapshot = {
+      ...snap,
+      players: [
+        { ...snap.players[0]!, pos: exact, vel: { x: Math.PI, y: -0.7, z: 1e-9 } },
+        { ...snap.players[1]!, pos: exact, vel: { x: Math.PI, y: 0, z: 0 } },
+      ],
+    };
+    const [own, remote] = decodeSnapshot(encodeSnapshot(s)).players;
+    expect(own!.pos).toEqual(exact);
+    expect(own!.vel).toEqual({ x: Math.PI, y: -0.7, z: 1e-9 });
+    expect(remote!.pos).toEqual({ x: f(0.1), y: f(1 / 3), z: f(-12.345678901234) });
+    expect(remote!.vel.x).toBe(f(Math.PI));
+    expect(remote!.pos.x).not.toBe(0.1);
+  });
+
   it('decodes through decodeServerMessage with t = snapshot', () => {
     const m = decodeServerMessage(encodeSnapshot(snap));
     expect(m.t).toBe('snapshot');
@@ -195,8 +212,8 @@ describe('Snapshot', () => {
   it('rejects bad class/weapon indexes', () => {
     const bytes = encodeSnapshot(snap);
     const bad = bytes.slice();
-    // weapon byte of the first player: header + id + flags + 8 floats
-    bad[SNAPSHOT_HEADER_BYTES + 2 + 32] = 99;
+    // weapon byte of the first (own) player: header + id + flags + 6 f64 + yaw/pitch f32
+    bad[SNAPSHOT_HEADER_BYTES + 2 + 48 + 8] = 99;
     expect(() => decodeSnapshot(bad)).toThrow(ProtocolError);
   });
 });

@@ -7,8 +7,10 @@
 // Pong:     u8 type | f64 clientTime | u32 serverTick
 // Snapshot: u8 type | u32 tick | u32 lastProcessedSeq | u8 playerCount | u8 dropCount
 //           | playerCount x PlayerEntry | dropCount x DropEntry
-//   PlayerEntry (36 B, +8 B when flag OWN is set):
+//   PlayerEntry (36 B, +32 B when flag OWN is set):
 //     u8 id | u8 flags | f32x3 pos | f32x3 vel | f32 yaw | f32 pitch | u8 weapon | u8 cls
+//     (own entry, v3: f64x3 pos | f64x3 vel instead of the f32s, so prediction re-bases on the exact
+//      server state)
 //     [own: u8 health | u8 shield | u8 mag | u16 reserve | u8 pistolMag | u16 pistolReserve]
 //   DropEntry (15 B): u16 id | u8 cls | f32x3 pos
 import { CLASS_IDS, WEAPON_IDS } from '../config/weapons';
@@ -46,7 +48,8 @@ export const PlayerFlag = {
 export const INPUT_ENTRY_BYTES = 20;
 export const SNAPSHOT_HEADER_BYTES = 11;
 export const SNAPSHOT_PLAYER_BYTES = 36;
-export const SNAPSHOT_OWN_EXTRA_BYTES = 8;
+/** Own entry: +24 B for f64 pos/vel (v3) and +8 B of health/ammo. */
+export const SNAPSHOT_OWN_EXTRA_BYTES = 32;
 export const SNAPSHOT_DROP_BYTES = 15;
 export const PING_BYTES = 9;
 export const PONG_BYTES = 13;
@@ -256,12 +259,15 @@ export function encodeSnapshot(s: Snapshot): Bytes {
   for (const p of s.players) {
     w.u8(p.id & 0xff);
     w.u8(playerFlags(p));
-    w.f32(p.pos.x);
-    w.f32(p.pos.y);
-    w.f32(p.pos.z);
-    w.f32(p.vel.x);
-    w.f32(p.vel.y);
-    w.f32(p.vel.z);
+    // The receiver's own pos/vel go out at full precision (v3): client reconciliation replays from
+    // them, and f32 rounding gets amplified by the character controller near walls.
+    const num = p.own ? (x: number) => w.f64(x) : (x: number) => w.f32(x);
+    num(p.pos.x);
+    num(p.pos.y);
+    num(p.pos.z);
+    num(p.vel.x);
+    num(p.vel.y);
+    num(p.vel.z);
     w.f32(p.yaw);
     w.f32(p.pitch);
     w.u8(weaponIndex(p.weapon));
@@ -294,8 +300,9 @@ function readSnapshotBody(r: Reader): Snapshot {
   for (let i = 0; i < playerCount; i++) {
     const id = r.u8();
     const flags = r.u8();
-    const pos = { x: r.f32(), y: r.f32(), z: r.f32() };
-    const vel = { x: r.f32(), y: r.f32(), z: r.f32() };
+    const num = flags & PlayerFlag.Own ? () => r.f64() : () => r.f32();
+    const pos = { x: num(), y: num(), z: num() };
+    const vel = { x: num(), y: num(), z: num() };
     const yaw = r.f32();
     const pitch = r.f32();
     const weapon = weaponAt(r.u8());
