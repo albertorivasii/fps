@@ -12,12 +12,17 @@
 //   door                      a wall brush drawn as a closed plank door
 //   platform, roof, catwalk   thin slabs get a fascia along their exposed edges
 //   rocks, rubble             chamfered boulders
-//   truck, car, vehicle, bus  a vehicle body with wheels and windows, along the box's long axis
+//   truck, car, vehicle, bus, van, taxi, box-truck, delivery-truck, wreck
+//                             a vehicle body with wheels and windows, along the box's long axis. A vehicle
+//                             made of several touching brushes is drawn part by part instead (boxes and
+//                             containers), with wheels on its lowest part
 //   drums, barrels            a grid of drums filling the box
 //   pump, machine, generator  a machine housing on a concrete plinth with side pipes
-//   pipe                      a flanged round pipe along the box's long axis
+//   pipe, tank, water-tank, silo, bollard, reel
+//                             a flanged round pipe or drum along the box's longest axis
 //   stall, bench, desk, counter, table   a counter with an overhanging top
-//   awning                    striped canvas with a valance, plus thin poles under unsupported corners
+//   awning                    (canvas, cloth or tarp material only) striped canvas with a valance, plus thin
+//                             poles under unsupported corners; other materials are drawn as a plain canopy
 //   well                      a round stone ring with dark water
 //   tower, scaffold           thin posts sharing the tag get bracing between them, above head height
 // Materials containing `crate` (and `container_*`) become framed, stacked boxes.
@@ -303,6 +308,18 @@ const AWNING_DYES: V3[] = [
   [0.93, 0.76, 0.42],
 ];
 
+const VEHICLE_TAGS = [
+  'truck',
+  'car',
+  'vehicle',
+  'bus',
+  'taxi',
+  'van',
+  'box-truck',
+  'delivery-truck',
+  'wreck',
+];
+
 export type BrushStyle =
   | 'floor'
   | 'cliff'
@@ -329,11 +346,13 @@ export function styleFor(b: MapBrush): BrushStyle {
   if (has(b, 'door')) return 'door';
   if (has(b, 'wall', 'perimeter', 'parapet', 'gate')) return 'wall';
   if (has(b, 'rocks', 'rubble', 'rock', 'boulder')) return 'rock';
-  if (has(b, 'truck', 'car', 'vehicle', 'bus', 'taxi', 'van')) return 'vehicle';
+  if (has(b, ...VEHICLE_TAGS)) return 'vehicle';
   if (has(b, 'drums', 'barrels')) return 'drums';
   if (has(b, 'pump', 'machine', 'generator')) return 'machine';
-  if (has(b, 'pipe')) return 'pipe';
-  if (has(b, 'awning')) return 'awning';
+  if (has(b, 'pipe', 'tank', 'water-tank', 'silo', 'bollard', 'reel')) return 'pipe';
+  // A steel canopy or a signal arm is tagged awning too: only cloth gets stripes, a valance and poles.
+  if (has(b, 'awning') && /canvas|cloth|tarp/.test(b.material)) return 'awning';
+  if (has(b, 'awning') && h <= 0.5) return 'slab';
   if (has(b, 'well') && h <= 1.3 && Math.abs(w - d) < 0.5) return 'well';
   if (has(b, 'stall', 'bench', 'desk', 'counter', 'table')) return 'counter';
   if (has(b, 'platform', 'roof', 'catwalk') && h <= 0.5) return 'slab';
@@ -748,8 +767,8 @@ function alongLongAxis(
 
 function vehicle(ctx: DetailCtx, b: MapBrush, i: number): void {
   const { placement, L, W, H } = alongLongAxis(b, hash01(i, 5) > 0.5);
-  const long = has(b, 'bus') || L > 7.5;
-  const truck = !long && (has(b, 'truck') || L >= 4.8);
+  const long = has(b, 'bus', 'van') || L > 7.5;
+  const truck = !long && (has(b, 'truck', 'box-truck', 'delivery-truck', 'wreck') || L >= 4.8);
   ctx.place(placement, () => {
     const body = ctx.get(b.material);
     const dark = ctx.get(DARK_MATERIAL);
@@ -835,6 +854,35 @@ export function drum(
       true,
       true,
     );
+}
+
+/**
+ * One part of a vehicle built from several brushes (chassis + cab + load): each part keeps its own
+ * shape, and the lowest one gets the wheels.
+ */
+function vehiclePart(ctx: DetailCtx, b: MapBrush, i: number, lowest: boolean): void {
+  if (b.material.includes('crate') || b.material.startsWith('container_')) crate(ctx, b, i);
+  else plainBox(ctx, b, i);
+  if (!lowest) return;
+  const { placement, L, W, H } = alongLongAxis(b, false);
+  ctx.place(placement, () => {
+    const dark = ctx.get(DARK_MATERIAL);
+    const r = Math.min(0.46, H * 0.48);
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const x = sx * (L / 2 - Math.max(r + 0.25, L * 0.17));
+        // Just proud of the chassis side, so the wheel shows without leaving the box by more than 3 cm.
+        dark.cylinder(
+          [x, r, sz * (W / 2 - 0.25)],
+          [x, r, sz * (W / 2 + 0.03)],
+          r,
+          r,
+          12,
+          false,
+          true,
+        );
+      }
+  });
 }
 
 function drums(ctx: DetailCtx, b: MapBrush, i: number): void {
@@ -1202,8 +1250,24 @@ function contactShadows(ctx: DetailCtx): void {
  * Emits every brush. `skip` holds brushes that a prop draws instead (they still get contact shadows).
  */
 export function dressBrushes(ctx: DetailCtx, skip: ReadonlySet<number>): void {
+  // Vehicle brushes that touch another vehicle brush are parts of one vehicle.
+  const vehicles = ctx.solids.boxes
+    .map((b, i) => ({ b, i }))
+    .filter(({ b }) => styleFor(b) === 'vehicle');
+  const touches = (a: MapBrush, b: MapBrush) =>
+    [0, 1, 2].every((k) => a.min[k]! <= b.max[k]! + 0.05 && b.min[k]! <= a.max[k]! + 0.05);
+  const parts = new Map<number, boolean>(); // brush index -> is the lowest part of its vehicle
+  for (const v of vehicles) {
+    const group = vehicles.filter((o) => o.i !== v.i && touches(v.b, o.b));
+    if (!group.length) continue;
+    // The chassis: a low part with nothing of the vehicle beneath it.
+    const low = v.b.max[1] - v.b.min[1] <= 1.3;
+    parts.set(v.i, low && group.every((o) => v.b.min[1] <= o.b.min[1] + 0.01));
+  }
   ctx.solids.boxes.forEach((b, i) => {
     if (skip.has(i)) return;
+    const part = parts.get(i);
+    if (part !== undefined) return vehiclePart(ctx, b, i, part);
     switch (styleFor(b)) {
       case 'floor':
         return floor(ctx, b);
