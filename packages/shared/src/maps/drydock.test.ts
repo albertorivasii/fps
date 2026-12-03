@@ -4,7 +4,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createWorld, disposePhysicsWorld, initPhysics } from '../sim/physics';
 import { stepPlayer } from '../sim/player';
 import { createPlayerState, spawnPlayer } from '../sim/state';
+import { BODY } from '../config/player';
 import { getMap, maps } from './index';
+import type { Lane, MapData } from './schema';
 import { facingVector, validateMap } from './validate';
 
 const map = maps.drydock;
@@ -70,6 +72,99 @@ describe('drydock.json', () => {
         expect(b.min[a]!).toBeGreaterThanOrEqual(min[a]!);
         expect(b.max[a]!).toBeLessThanOrEqual(max[a]!);
       }
+  });
+});
+
+/**
+ * Eye-level sightlines between standing points on the ground (y = 0), both ends inside one lane.
+ * Points are a 1.25 m grid where a standing capsule fits; a line counts when no brush cuts the
+ * segment between the two eyes. Returns, per lane, the longest line and the median over points of
+ * each point's longest line.
+ */
+function laneSightlines(m: MapData): Record<Lane, { longest: number; median: number; n: number }> {
+  const STEP = 1.25;
+  const eye = BODY.standEyeHeight;
+  const r = BODY.capsuleRadius;
+  const longMax = Number(/x<(-?[\d.]+)/.exec(m.lanes.long)![1]);
+  const shortMin = Number(/x>(-?[\d.]+)/.exec(m.lanes.short)![1]);
+  const laneOf = (x: number): Lane => (x < longMax ? 'long' : x > shortMin ? 'short' : 'medium');
+  const fits = (x: number, z: number) =>
+    !m.brushes.some(
+      (b) =>
+        b.min[0] < x + r &&
+        b.max[0] > x - r &&
+        b.min[1] < BODY.standHeight &&
+        b.max[1] > 0.05 &&
+        b.min[2] < z + r &&
+        b.max[2] > z - r,
+    );
+  const blocked = (a: readonly number[], c: readonly number[]) =>
+    m.brushes.some((b) => {
+      let t0 = 0;
+      let t1 = 1;
+      for (let k = 0; k < 3; k++) {
+        const d = c[k]! - a[k]!;
+        if (Math.abs(d) < 1e-9) {
+          if (a[k]! <= b.min[k]! || a[k]! >= b.max[k]!) return false;
+          continue;
+        }
+        const u = (b.min[k]! - a[k]!) / d;
+        const v = (b.max[k]! - a[k]!) / d;
+        t0 = Math.max(t0, Math.min(u, v));
+        t1 = Math.min(t1, Math.max(u, v));
+        if (t0 >= t1) return false;
+      }
+      return true;
+    });
+  const pts: Record<Lane, number[][]> = { long: [], medium: [], short: [] };
+  for (let x = m.bounds.min[0] + STEP / 2; x < m.bounds.max[0]; x += STEP)
+    for (let z = m.bounds.min[2] + STEP / 2; z < m.bounds.max[2]; z += STEP)
+      if (fits(x, z)) pts[laneOf(x)].push([x, eye, z]);
+  const out = {} as Record<Lane, { longest: number; median: number; n: number }>;
+  for (const lane of ['long', 'medium', 'short'] as const) {
+    const p = pts[lane];
+    const best = new Array<number>(p.length).fill(0);
+    for (let i = 0; i < p.length; i++)
+      for (let j = i + 1; j < p.length; j++) {
+        const d = Math.hypot(p[i]![0]! - p[j]![0]!, p[i]![2]! - p[j]![2]!);
+        if (d <= best[i]! && d <= best[j]!) continue;
+        if (blocked(p[i]!, p[j]!)) continue;
+        best[i] = Math.max(best[i]!, d);
+        best[j] = Math.max(best[j]!, d);
+      }
+    const sorted = [...best].sort((a, b) => a - b);
+    out[lane] = {
+      longest: sorted[sorted.length - 1]!,
+      median: sorted[Math.floor((sorted.length - 1) / 2)]!,
+      n: p.length,
+    };
+  }
+  return out;
+}
+
+describe('drydock.json lane sightlines (doc 10)', () => {
+  const s = laneSightlines(map);
+
+  it('samples every lane densely enough to mean something', () => {
+    for (const lane of ['long', 'medium', 'short'] as const)
+      expect(s[lane].n, lane).toBeGreaterThan(300);
+  });
+
+  it('long lane (quay) has a 50-70 m sightline', () => {
+    expect(s.long.longest).toBeGreaterThanOrEqual(50);
+    expect(s.long.longest).toBeLessThanOrEqual(70);
+    expect(s.long.median).toBeGreaterThanOrEqual(35);
+  });
+
+  it('medium lane (yard) fights at 20-40 m', () => {
+    expect(s.medium.median).toBeGreaterThanOrEqual(20);
+    expect(s.medium.median).toBeLessThanOrEqual(40);
+    expect(s.medium.longest).toBeLessThanOrEqual(40);
+  });
+
+  it('short lane (warehouse) stays at 15 m or less, with no line past 18 m', () => {
+    expect(s.short.median).toBeLessThanOrEqual(15);
+    expect(s.short.longest).toBeLessThanOrEqual(18);
   });
 });
 
