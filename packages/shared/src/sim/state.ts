@@ -27,6 +27,7 @@ export function createWeaponState(primary: ClassId): WeaponState {
     adsT: 0,
     shotIndex: 0,
     burstCount: 0,
+    fireBufferUntilTick: -1,
     recoilPitch: 0,
     recoilYaw: 0,
   };

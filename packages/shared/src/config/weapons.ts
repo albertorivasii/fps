@@ -51,6 +51,11 @@ export interface WeaponStats {
   recoilWobbleDeg: number;
   /** Recovery toward original aim once firing stops, degrees per second (proposed). */
   recoilRecoverDegPerSec: number;
+  /**
+   * Fraction of `recoilRecoverDegPerSec` that still applies while holding auto fire (D101c), so recoil
+   * climbs slower than the raw kick. 0 = no recovery until you stop firing.
+   */
+  recoilRecoverWhileFiringFrac: number;
 }
 
 export const WEAPONS = {
@@ -65,15 +70,16 @@ export const WEAPONS = {
     magSize: 5,
     spareMags: 3,
     reloadSec: 2.8,
-    adsSec: 0.35,
+    adsSec: 0.5, // D100 (was 0.35)
     adsZoom: 4,
     scopeOverlay: true,
     hipSpreadDeg: 8,
-    adsSpreadDeg: 0,
+    adsSpreadDeg: 0.3, // D100 (was 0)
     moveSpeedMult: 0.92,
     recoilKickDeg: 4,
     recoilWobbleDeg: 0.5,
     recoilRecoverDegPerSec: 8,
+    recoilRecoverWhileFiringFrac: 0,
   },
   ar: {
     name: 'Assault Rifle',
@@ -95,6 +101,7 @@ export const WEAPONS = {
     recoilKickDeg: 0.6,
     recoilWobbleDeg: 0.25,
     recoilRecoverDegPerSec: 10,
+    recoilRecoverWhileFiringFrac: 0.25,
   },
   smg: {
     name: 'SMG',
@@ -111,11 +118,12 @@ export const WEAPONS = {
     adsZoom: 1.15,
     scopeOverlay: false,
     hipSpreadDeg: 2.5,
-    adsSpreadDeg: 0.9,
+    adsSpreadDeg: 0.65, // D101b (was 0.9)
     moveSpeedMult: 1.05,
     recoilKickDeg: 0.45,
     recoilWobbleDeg: 0.35,
     recoilRecoverDegPerSec: 12,
+    recoilRecoverWhileFiringFrac: 0.25,
   },
   pistol: {
     name: 'Pistol',
@@ -137,6 +145,7 @@ export const WEAPONS = {
     recoilKickDeg: 1.2,
     recoilWobbleDeg: 0.3,
     recoilRecoverDegPerSec: 10,
+    recoilRecoverWhileFiringFrac: 0,
   },
 } as const satisfies Record<WeaponId, WeaponStats>;
 
@@ -155,6 +164,11 @@ export const HANDLING = {
   swapSec: 0.35,
   /** Sprinting lowers the weapon. Firing needs this sprint-out delay first. */
   sprintOutSec: 0.2,
+  /**
+   * Semi/bolt: a press this close before the gun is ready is kept and fires on the ready tick (D101a),
+   * so a slightly early click isn't lost.
+   */
+  fireBufferSec: 0.1,
   /** Hold-RMB is the default ADS mode; toggle is a client setting. */
   adsDefaultMode: 'hold',
 } as const;
