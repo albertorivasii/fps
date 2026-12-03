@@ -98,13 +98,13 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (D) Combat (server)
 **Owns:** `apps/server/src/{combat/,spawn/}`
 **Needs:** A, C · **Read:** 03, 08, 09, 10
-- [ ] Hitbox history ring buffer (1 s), rewind/restore, max 200 ms
-- [ ] Hitscan resolution against rewound hitboxes + world. Headshot detection
-- [ ] Melee sweep (2 m, 100 dmg)
-- [ ] Death → kill event, weapon drop (rules from 09), 2 s respawn
-- [ ] Drops: despawn after 30 s, cap of 12, same-class auto ammo, hold-E swap, pistol mag
-- [ ] Spawn selection (distance + line of sight) and spawn protection
-- [ ] Per-player stat counters (kills, deaths, damage, headshots, shots fired/hit)
+- [x] Hitbox history ring buffer (1 s), rewind/restore, max 200 ms
+- [x] Hitscan resolution against rewound hitboxes + world. Headshot detection
+- [x] Melee sweep (2 m, 100 dmg)
+- [x] Death → kill event, weapon drop (rules from 09), 2 s respawn
+- [x] Drops: despawn after 30 s, cap of 12, same-class auto ammo, hold-E swap, pistol mag
+- [x] Spawn selection (distance + line of sight) and spawn protection
+- [x] Per-player stat counters (kills, deaths, damage, headshots, shots fired/hit)
 
 ## (N) Client netcode
 **Owns:** `apps/client/src/net/`

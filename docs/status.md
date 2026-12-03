@@ -3,7 +3,7 @@
 **Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-02.
 
 ## Where we are
-Phases 1 and 2 are merged on `main`. Phase 3 is in progress: combat, match flow, client netcode, and UI. The MVP (M6) still needs phase 3, then integration and playtesting, the art pass, and a Docker deploy.
+Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The server is complete for the MVP.** Remaining: client netcode (N) and UI (F). typecheck, 299 tests, lint and build are all green on main. The MVP (M6) still needs phase 3, then integration and playtesting, the art pass, and a Docker deploy.
 
 ## Merged on `main`
 
@@ -15,13 +15,13 @@ Phases 1 and 2 are merged on `main`. Phase 3 is in progress: combat, match flow,
 | A | Server core: join, invite code, 60 Hz loop, 30 Hz snapshots | D43–D51 |
 | C | Shared sim: Rapier movement, weapons, damage, hitboxes | D52–D61, D67 |
 | B | Client render, input, `/?offline` sandbox, `/?debug=map` | D62–D66 |
+| D | Combat: lag-comp hitscan, melee, kills, drops/pickups, spawn selection, stats, wired into the server | D75–D80 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
 ## In progress (final roster, session 2)
 
 | Track | Worker session | Was previously | Worktree / branch | State |
 |---|---|---|---|---|
-| D Combat | `worker-node-2` | `work-game-6b` | `../work-game-d` / `track/d-combat` | Committed `34c84e3` + prettier fix `400c5ff`. Rebasing and wiring into createGameServer |
 | N Client netcode | `worker-node-1` | `work-game-66` | `../work-game-n` / `track/n-netcode` | About 500 lines of uncommitted WIP in `net/`. Resuming |
 | F UI/HUD | `worker-node-3` | `work-game-0e` | `../work-game-f` / `track/f-ui` | Started 2026-12-02 |
 
