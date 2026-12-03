@@ -63,3 +63,4 @@ Run this at each milestone merge and before deploying. The checklist was drafted
 ## Run log
 | Date | Build (main) | Who | Result | Issues |
 |---|---|---|---|---|
+| 2026-12-02 | N branch a761475 (pre-merge) | worker-node-3, run 1 (no lag, 2 headless tabs) | Partial: **PASS** join (dup nick → `#2`), lobby (crown, host-only controls, sync, kick), countdown and spawn (HUD, ammo, remote visible, 0 corrections), scoreboard ping. **NOT TESTED:** combat, death, results, lag run (the automated bots couldn't get line of sight). Run was stopped early because of the CPU spike (D88) | **BUG F-1:** a wrong invite code shows the raw `bad_code`, because the disconnect reason overwrites the friendly message. Owner: worker-node-3 |
