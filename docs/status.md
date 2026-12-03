@@ -22,7 +22,7 @@ Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The se
 
 | Track | Worker session | Was previously | Worktree / branch | State |
 |---|---|---|---|---|
-| N Client netcode | `worker-node-1` | `work-game-66` | `../work-game-n` / `track/n-netcode` | About 500 lines of uncommitted WIP in `net/`. Resuming |
+| N Client netcode | `worker-node-1` | `work-game-66` | `../work-game-n` / `track/n-netcode` | Active. Adding f32 state quantization to the sim contract (D81) |
 | I Art pass (Desert Outpost) | `worker-node-2` | `work-game-6b` | `../work-game-i` / `track/i-art` | Started 2026-12-02 |
 | F UI/HUD | `worker-node-3` | `work-game-0e` | `../work-game-f` / `track/f-ui` | Started 2026-12-02 |
 
