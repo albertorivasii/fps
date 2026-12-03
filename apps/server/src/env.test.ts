@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { EnvError, loadEnv } from './env';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { EnvError, dotEnvPath, findRepoRoot, loadDotEnvFile, loadEnv } from './env';
 
 const base = { INVITE_CODE: 'secret' };
 
@@ -95,5 +98,64 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...base, TICK_RATE: '128' })).toThrow(/TICK_RATE must be 60/);
     expect(() => loadEnv({ ...base, SNAPSHOT_RATE: '25' })).toThrow(/SNAPSHOT_RATE/);
     expect(loadEnv({ ...base, SNAPSHOT_RATE: '20' }).snapshotRate).toBe(20);
+  });
+});
+
+describe('.env file', () => {
+  const dirs: string[] = [];
+  const keys = ['DOTENV_TEST_FILE_ONLY', 'DOTENV_TEST_BOTH', 'DOTENV_TEST_QUOTED'];
+  const tmp = () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dotenv-test-'));
+    dirs.push(d);
+    return d;
+  };
+  afterEach(() => {
+    for (const k of keys) delete process.env[k];
+    for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+  });
+
+  it('loads values into process.env, and real environment variables win', () => {
+    const file = path.join(tmp(), '.env');
+    fs.writeFileSync(
+      file,
+      '# comment\nDOTENV_TEST_FILE_ONLY=from-file\nDOTENV_TEST_BOTH=from-file\nDOTENV_TEST_QUOTED="a b"\n',
+    );
+    process.env.DOTENV_TEST_BOTH = 'from-env';
+    expect(loadDotEnvFile(file)).toBe(true);
+    expect(process.env.DOTENV_TEST_FILE_ONLY).toBe('from-file');
+    expect(process.env.DOTENV_TEST_BOTH).toBe('from-env');
+    expect(process.env.DOTENV_TEST_QUOTED).toBe('a b');
+  });
+
+  it('a missing file is fine; other read errors are reported', () => {
+    expect(loadDotEnvFile(path.join(tmp(), '.env'))).toBe(false);
+    expect(() => loadDotEnvFile(tmp())).toThrow(); // a directory, not a file
+  });
+
+  it('INVITE_CODE from the file satisfies loadEnv', () => {
+    const saved = process.env.INVITE_CODE;
+    delete process.env.INVITE_CODE;
+    try {
+      const file = path.join(tmp(), '.env');
+      fs.writeFileSync(file, 'INVITE_CODE=from-file\n');
+      loadDotEnvFile(file);
+      expect(loadEnv().inviteCode).toBe('from-file');
+    } finally {
+      if (saved === undefined) delete process.env.INVITE_CODE;
+      else process.env.INVITE_CODE = saved;
+    }
+  });
+
+  it('finds the repo root from the server source and dist folders, else falls back to cwd', () => {
+    const root = tmp();
+    fs.writeFileSync(path.join(root, 'pnpm-workspace.yaml'), 'packages: []\n');
+    for (const sub of ['apps/server/src', 'apps/server/dist']) {
+      fs.mkdirSync(path.join(root, sub), { recursive: true });
+      expect(findRepoRoot(path.join(root, sub))).toBe(root);
+      expect(dotEnvPath(path.join(root, sub), '/elsewhere')).toBe(path.join(root, '.env'));
+    }
+    const loose = tmp();
+    expect(findRepoRoot(loose)).toBeNull();
+    expect(dotEnvPath(loose, '/app')).toBe(path.join('/app', '.env'));
   });
 });

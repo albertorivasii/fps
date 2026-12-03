@@ -1,5 +1,6 @@
 // Reads and validates the environment (doc 05). The server refuses to start on any problem,
 // most importantly a missing INVITE_CODE (D7).
+import fs from 'node:fs';
 import path from 'node:path';
 import {
   MATCH_MAP_IDS,
@@ -44,6 +45,46 @@ export interface Env {
    * (no host click needed). With MIN_PLAYERS_TO_START=1 a lone client spawns 3 s after joining.
    */
   devAutoStart: boolean;
+}
+
+/**
+ * The repo root: the nearest directory at or above `from` that holds pnpm-workspace.yaml, or null.
+ * `pnpm dev` runs the server from apps/server and `pnpm start` from the root, so cwd won't do.
+ */
+export function findRepoRoot(from: string): string | null {
+  let dir = path.resolve(from);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, 'pnpm-workspace.yaml'))) return dir;
+    const up = path.dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+}
+
+/**
+ * Loads `file` (KEY=value lines) into process.env with Node's built-in loader. Variables already set
+ * in the real environment win over the file. A missing file is fine (returns false); any other read
+ * problem throws.
+ */
+export function loadDotEnvFile(
+  file: string,
+  load: (file: string) => void = (f) => process.loadEnvFile(f),
+): boolean {
+  try {
+    load(file);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
+/**
+ * The .env the server reads outside Docker: `<repo root>/.env`, found from the server's own file
+ * (src/ in dev, dist/ when built), else `<cwd>/.env` (e.g. the Docker image, which has no workspace).
+ */
+export function dotEnvPath(entryDir: string, cwd = process.cwd()): string {
+  return path.join(findRepoRoot(entryDir) ?? cwd, '.env');
 }
 
 export class EnvError extends Error {
