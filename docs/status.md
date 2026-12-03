@@ -42,14 +42,16 @@ The session-3 worktrees and `track/*` branches listed here before no longer exis
 
 **Follow-up round (same day):** Drydock sky replaced and sun lowered to 20° (D119); short lanes on both new maps brought inside target with sightline tests (D120); Desert Outpost midfield connector opened and well fixed (D121); wall-facing spawns re-aimed (D122).
 
-**State:** 502 tests pass, typecheck, ESLint, Prettier and build green on Windows (D123). Root scripts call bare `pnpm`; without it on PATH use `corepack pnpm -r <script>`. All three maps were loaded in the offline sandbox in headless Chrome (low preset) with no console errors. The viewmodel was driven with real input there (fire, reload, ADS, swap, sprint) using `?nolock`.
+**Third round (same day):** props, backdrops and brush styles for Downtown and Drydock (D127–D128); texture reload on preset change (D124); avatar crouch pose and gun in hand (D125–D126).
+
+**State:** 613 tests pass; typecheck, ESLint, Prettier and build green on Windows. All three maps were checked in the offline sandbox in headless Chrome (low preset) with no console errors. A real-socket match ran on Downtown and on Drydock with three Node clients and one headless browser client: HUD, timer, 0 prediction corrections, ~30 Hz snapshots.
 
 **Open:**
-- No human has played the new maps or judged the viewmodel motion by feel (headless runs at ~6 fps, so kick, reload dip and swap raise were not seen mid-animation).
-- A six-player match runs on every real map in Node (`maps.playtest.test.ts`: spawn, 10 s of play, melee kill, respawn), but no real-socket browser match has been played on Downtown or Drydock.
-- Neither new map uses props yet (no skyline, clutter or floor finishes); lockers, dryers, dumpsters and similar render as plain boxes.
-- Still unchecked from I2: crouch pose, gun follows wrist/pitch on avatars, preset change reloads textures.
-- Nothing is pushed. Agent worktrees remain under `.claude/worktrees/` and can be removed.
+- No human has played the new maps or judged feel. Viewmodel kick, reload dip and swap raise were never seen mid-animation (headless runs at ~6 fps); avatar crouch-walk and the sniper/SMG/pistol holds are checked numerically only.
+- Texture reload on preset change is unit-tested, not tried in a browser.
+- Prop tints picked blind (planter green, dumpster paint, hull boot-top, skyline windows) may want tuning.
+- Docker build still never run (no Docker on the dev machine).
+- Agent worktrees remain under `.claude/worktrees/` and can be removed.
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
