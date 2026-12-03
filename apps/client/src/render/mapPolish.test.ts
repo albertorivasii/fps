@@ -7,7 +7,7 @@ import { maps } from '@game/shared';
 import type { MapBrush, MapData, MapProp } from '@game/shared';
 import { GeometryBuilder } from './geometryBuilder';
 import { BACKDROP_PREFIX, buildMap } from './mapBuilder';
-import { AO_LIFT, AO_MATERIAL, Solids, styleFor } from './mapDetail';
+import { AO_LIFT, AO_MATERIAL, DARK_MATERIAL, Solids, styleFor } from './mapDetail';
 import { PROP_MODELS, propDef } from './props';
 
 const desert = maps['desert-outpost'];
@@ -96,7 +96,10 @@ describe('GeometryBuilder shapes', () => {
 });
 
 describe('map dressing is render-only', () => {
-  it("leaves desert-outpost's collision, ladders, spawns and lanes exactly as authored", () => {
+  it("pins desert-outpost's collision, ladders, spawns and lanes", () => {
+    // Pinned value history: 94438d2c as track G built it; 81b3d179 after the two deliberate gameplay
+    // fixes (midfield collapsed-wall connector opened as a dog-leg; the well's solid board replaced
+    // by two posts and a beam).
     // FNV-1a of everything the sim and the validator read. Decorative edits (props, materials, the
     // `door` tag, fog) do not change it; if this fails, a "polish" change moved gameplay geometry.
     const s = JSON.stringify({
@@ -117,7 +120,7 @@ describe('map dressing is render-only', () => {
       h ^= s.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    expect((h >>> 0).toString(16)).toBe('94438d2c');
+    expect((h >>> 0).toString(16)).toBe('81b3d179');
     expect(desert.props.every((p) => p.collide === 'none')).toBe(true);
   });
 
@@ -176,6 +179,42 @@ describe('map dressing is render-only', () => {
     built.dispose();
   });
 
+  it('only dresses cloth as an awning, and draws a multi-brush truck part by part', () => {
+    const canopy: MapBrush = {
+      min: [0, 4.9, 0],
+      max: [4.4, 5.2, 0.3],
+      material: 'metal',
+      tags: ['awning'],
+    };
+    expect(styleFor(canopy)).toBe('slab');
+    expect(styleFor({ ...canopy, material: 'canvas' })).toBe('awning');
+    // No stripes, valance or poles reaching down from a steel arm.
+    expect(boundsOf(buildMap(single(canopy)), ['asphalt']).min.y).toBeGreaterThan(4.8);
+
+    const chassis: MapBrush = {
+      min: [0, 0, 0],
+      max: [2.5, 1, 6],
+      material: 'rusted_metal',
+      tags: ['truck'],
+    };
+    const load: MapBrush = {
+      min: [0, 1, 0],
+      max: [2.5, 2.8, 6],
+      material: 'container_blue',
+      tags: ['truck'],
+    };
+    const map = single(chassis);
+    const built = buildMap({ ...map, brushes: [...map.brushes, load] });
+    // The load is a container sitting on the chassis, not a second truck with its own wheels and tarp.
+    expect(built.meshes.has('canvas')).toBe(false);
+    expect(built.meshes.get('container_blue')!.geometry.boundingBox!.min.y).toBeGreaterThan(0.95);
+    // Wheels: only on the chassis, at most 3 cm outside the box.
+    const wheels = built.meshes.get(DARK_MATERIAL)!.geometry.boundingBox!;
+    expect(wheels.max.y).toBeLessThanOrEqual(1);
+    expect(wheels.min.x).toBeGreaterThanOrEqual(-0.031);
+    expect(wheels.max.x).toBeLessThanOrEqual(2.531);
+  });
+
   it('cases a doorway and a window in the wall around them', () => {
     const wall = (min: MapBrush['min'], max: MapBrush['max']): MapBrush => ({
       min,
@@ -216,13 +255,20 @@ describe('map dressing is render-only', () => {
       const pos = ao!.geometry.getAttribute('position');
       const col = ao!.geometry.getAttribute('color');
       expect(col.itemSize).toBe(4);
+      // Collect offenders and assert once: one expect per vertex is too slow for the bigger maps.
+      const floating: string[] = [];
+      let minAlpha = Infinity,
+        maxAlpha = -Infinity;
       for (let i = 0; i < pos.count; i++) {
         const top = solids.topBelow(pos.getX(i), pos.getZ(i), pos.getY(i));
-        expect(top, `${map.id} vertex ${i}`).not.toBeNull();
-        expect(pos.getY(i) - top!).toBeCloseTo(AO_LIFT, 4);
-        expect(col.getW(i)).toBeGreaterThanOrEqual(0);
-        expect(col.getW(i)).toBeLessThanOrEqual(0.5);
+        if (top === null || Math.abs(pos.getY(i) - top - AO_LIFT) > 1e-4)
+          floating.push(`${map.id} at ${pos.getX(i)}, ${pos.getY(i)}, ${pos.getZ(i)}`);
+        minAlpha = Math.min(minAlpha, col.getW(i));
+        maxAlpha = Math.max(maxAlpha, col.getW(i));
       }
+      expect(floating.slice(0, 5)).toEqual([]);
+      expect(minAlpha).toBeGreaterThanOrEqual(0);
+      expect(maxAlpha).toBeLessThanOrEqual(0.5);
       built.dispose();
     }
   });
@@ -380,8 +426,10 @@ describe('desert-outpost decoration', () => {
       );
       const pos = m.geometry.getAttribute('position');
       const v = new THREE.Vector3();
+      let intruding = 0;
       for (let i = 0; i < pos.count; i++)
-        expect(inside.containsPoint(v.fromBufferAttribute(pos, i))).toBe(false);
+        if (inside.containsPoint(v.fromBufferAttribute(pos, i))) intruding++;
+      expect(intruding).toBe(0);
       expect(bb.isEmpty()).toBe(false);
     }
     // Only the cliff crest reaches past the declared bounds, by a couple of meters.
@@ -415,11 +463,15 @@ describe('budgets (doc 12: 250 draw calls, 500k triangles)', () => {
         }
         // Baked shading only ever darkens or lightly tints; it never blows a material out.
         const col = m.geometry.getAttribute('color');
-        for (let i = 0; i < col.count; i++) expect(col.getX(i)).toBeLessThanOrEqual(1.25);
+        let brightest = 0;
+        for (let i = 0; i < col.count; i++) brightest = Math.max(brightest, col.getX(i));
+        expect(brightest).toBeLessThanOrEqual(1.25);
         const nrm = m.geometry.getAttribute('normal');
         const n = new THREE.Vector3();
-        for (let i = 0; i < nrm.count; i += 7)
-          expect(n.fromBufferAttribute(nrm, i).length()).toBeCloseTo(1, 3);
+        let worst = 0;
+        for (let i = 0; i < nrm.count; i++)
+          worst = Math.max(worst, Math.abs(n.fromBufferAttribute(nrm, i).length() - 1));
+        expect(worst).toBeLessThan(1e-3);
       }
     full.dispose();
     low.dispose();

@@ -144,7 +144,7 @@
     },
     {
       "min": [-15, 0, -2],
-      "max": [-14.4, 3, 2],
+      "max": [-14.4, 2.5, -0.8],
       "material": "adobe_wall",
       "tags": ["wall", "lane:medium"]
     },
@@ -155,20 +155,20 @@
       "tags": ["wall", "lane:medium"]
     },
     {
-      "min": [-15, 0, -2],
-      "max": [-14.4, 0.5, -1.2],
+      "min": [-12.2, 0, 1.9],
+      "max": [-11.5, 0.55, 2.6],
       "material": "rock",
       "tags": ["cover", "rubble", "lane:medium"]
     },
     {
-      "min": [-15, 0, 1.2],
-      "max": [-14.4, 0.6, 2],
+      "min": [-14.4, 0, 3.8],
+      "max": [-13.7, 0.6, 4.5],
       "material": "rock",
       "tags": ["cover", "rubble", "lane:medium"]
     },
     {
-      "min": [-14.4, 0, -2.6],
-      "max": [-13.4, 0.8, -1.6],
+      "min": [-12.2, 0, -2.6],
+      "max": [-11.2, 0.8, -1.6],
       "material": "rock",
       "tags": ["cover", "rubble", "lane:medium"]
     },
@@ -491,8 +491,8 @@
       "tags": ["cover", "well", "lane:medium"]
     },
     {
-      "min": [-1.1, 0.9, 13.9],
-      "max": [1.1, 2.4, 14.1],
+      "min": [-0.96, 0.9, 13.9],
+      "max": [-0.76, 2.3, 14.1],
       "material": "wood",
       "tags": ["well", "lane:medium"]
     },
@@ -999,6 +999,30 @@
       "max": [27, 2.5, 20],
       "material": "wood_crate",
       "tags": ["cover", "lane:short"]
+    },
+    {
+      "min": [-15, 0, 0.8],
+      "max": [-14.4, 2.5, 2],
+      "material": "adobe_wall",
+      "tags": ["wall", "lane:medium"]
+    },
+    {
+      "min": [-12.8, 0, -2.4],
+      "max": [-12.2, 2, 2.4],
+      "material": "adobe_wall",
+      "tags": ["wall", "cover", "lane:medium"]
+    },
+    {
+      "min": [0.76, 0.9, 13.9],
+      "max": [0.96, 2.3, 14.1],
+      "material": "wood",
+      "tags": ["well", "lane:medium"]
+    },
+    {
+      "min": [-1.05, 2.3, 13.88],
+      "max": [1.05, 2.45, 14.12],
+      "material": "wood",
+      "tags": ["well", "lane:medium"]
     }
   ],
   "ramps": [

@@ -38,7 +38,7 @@
 Tower, Wadi, Rocks, Market, Well, Mudbrick, Roof, Garage, Catwalk, Pump House, North Road, South Gate.
 
 ## As built (track G, merged)
-`packages/shared/src/maps/desert-outpost.json` has 165 brushes, 3 ramps, 8 ladders and 15 spawns (4 long, 6 medium, 5 short). The validator passes with 0 errors and 0 warnings. Preview it with `pnpm map:render`.
+`packages/shared/src/maps/desert-outpost.json` has 169 brushes, 3 ramps, 8 ladders and 15 spawns (4 long, 6 medium, 5 short). The validator passes with 0 errors and 0 warnings. Preview it with `pnpm map:render`.
 - **Platform share:** 781 m² of 4001 m² walkable is platform, or **19.5%**. That's below the 25% target but inside the allowed 15–35%. More roof area could be added at the art pass.
 - **Pacing:** the farthest pair of spawns is 57.3 m apart in a straight line, about 10.4 s at run speed.
 - **`bounds.min.y = -2`:** the wadi bed is at -1.5 m. The tower stands in the wadi, so its ladders are 5 m (from -1.5 up to 3.5).
@@ -64,12 +64,12 @@ Tower, Wadi, Rocks, Market, Well, Mudbrick, Roof, Garage, Catwalk, Pump House, N
 | `door` | a wall segment drawn as a closed plank gate (the South Gate) |
 | `platform`, `roof`, `catwalk` (thin) | a darker fascia along every open edge |
 | `rocks`, `rubble` | chamfered boulders |
-| `truck`, `car`, `bus`, `vehicle` | a vehicle with wheels and windows along the box's long axis |
+| `truck`, `car`, `bus`, `van`, `taxi`, `vehicle`, `box-truck`, `delivery-truck`, `wreck` | a vehicle with wheels and windows along the box's long axis. A vehicle made of several touching brushes is drawn part by part, with wheels on its lowest part |
 | `drums` | a grid of oil drums |
 | `pump`, `machine`, `generator` | a finned housing on a concrete plinth with side pipes |
-| `pipe` | a flanged round pipe |
+| `pipe`, `tank`, `water-tank`, `silo`, `bollard`, `reel` | a flanged round pipe or drum along the longest axis |
 | `stall`, `bench`, `desk`, `counter`, `table` | a counter with an overhanging top |
-| `awning` | striped canvas with a valance, and a 5 cm pole under each corner that nothing holds up |
+| `awning` (canvas, cloth or tarp material) | striped canvas with a valance, and a 5 cm pole under each corner that nothing holds up. Other materials are drawn as a plain canopy |
 | `well` | a round stone ring with dark water |
 | `tower`, `scaffold` (thin posts) | girts and X-bracing between the legs, all above head height |
 | material contains `crate`, or `container_*` | framed boxes, stacked when the brush is tall |
@@ -88,11 +88,27 @@ A test fails if a prop taller than 0.3 m with a footprint is placed away from a 
 
 **Fog:** near 60 → 45 m, far 140 → 160 m, so the far perimeter wall picks up some haze (about 13% at 60 m) and the mesas fade out behind it.
 
-**Cost:** 32.6k triangles and 20 draw calls for the whole map (was 3.4k and 10). `buildMap(map, materials, { detail: 'low' })` drops the trim, frames and battens: 21.9k triangles, same draw calls.
+**Cost:** 32.8k triangles and 20 draw calls for the whole map (was 3.4k and 10). `buildMap(map, materials, { detail: 'low' })` drops the trim, frames and battens: 22.1k triangles, same draw calls.
 
 **Where the picture and the collision differ** (all small, all deliberate):
 - Rocks are chamfered, and the tank, pipes, drums and well are round inside square boxes. The corners of those boxes still block shots and movement without being drawn: up to about 0.45 m on the diagonal for the 2.2 m tank and the well, 0.25 m for pipes and rocks.
 - The car's bonnet is drawn about 0.3 m below the top of its box.
 - Awning poles, tower bracing, aerials and every prop are not solid.
+- The well is drawn round inside its square box; its posts and beam match their collision.
 
-**Known layout issue (not changed here):** brush 22 is a full-height wall across the "collapsed wall" gap at midfield, so the rock ramp from the wadi at z = 0 ends at a wall and that connector is closed. Opening it is a gameplay change for the map's owner.
+## Gameplay fixes (track I2, second pass)
+**Status: built and walked in the Rapier sim; not yet played.** Two deliberate collision changes, the only ones since track G. The checksum pinned in `mapPolish.test.ts` moved from `94438d2c` to `81b3d179`. The validator still reports 0 errors and 0 warnings.
+
+**The collapsed wall is open.** Brush 22 was a full-height wall across the midfield gap, so the rock ramp from the wadi ended at a wall and the connector the design calls for was closed. Now:
+- The wall has a 1.6 m gap (z = -0.8 to 0.8, open to the sky) between two broken ends 2.5 m tall.
+- A standing wall fragment (4.8 m long, 2 m tall) sits 1.6 m inside the market, so the route is a dog-leg: through the gap, then left or right round the fragment. Nobody in the wadi alongside the wall can see the market spawn behind it.
+- The three rubble blocks moved out of the wall line and now sit on the market side as low cover.
+- Walk time from the wadi floor to the market side is under 5 s; `desert-outpost.sim.test.ts` walks it both ways round and back.
+
+**The well has a frame, not a board.** The 2.2 x 1.5 m solid slab on the well is now two posts and a crossbeam, drawn exactly as they collide. You can see and shoot between the posts, over the 0.9 m well wall.
+
+**Sightlines** (standing eye height, 1 m grid over the whole map, Rapier rays):
+- Spawn-to-spawn lines of sight: the same 17 pairs before and after. No spawn gained a view of another.
+- Lines over 40 m anywhere on the map: 99,122 pairs before, 97,885 after. The fragment blocks more than the two openings add.
+- Through the old wall segment: 1,359 pairs can now see each other (0 before), 318 of them over 40 m. These are shallow diagonals from far up or down the wadi, the longest 65 m.
+- Through the old well board: 7,419 pairs (17 before), 137 of them over 40 m, the longest 51 m; the long ones also thread a window and a door.
