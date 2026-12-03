@@ -28,12 +28,15 @@
 | C fix | Spawn above the KCC skin, grounded no-push | D82 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
-## In progress (session 3)
+## In progress (session 3, M7 + polish, user go-ahead 2026-12-02)
 
-| Task | Worker | State |
-|---|---|---|
+| Task | Worker | Branch | State |
+|---|---|---|---|
+| Map 2: Downtown Crossroads (`downtown-crossroads.json` + registry) | `worker-node-1` | `track/g-downtown` | Assigned |
+| Map 3: Drydock (`drydock.json` + registry) | `worker-node-3` | `track/g-drydock` | Assigned |
+| Polish (I2): materials for maps 2–3, FP arms, crouch pose, gun wrist/pitch, sky/sun match, preset texture reload | `worker-node-2` | `track/i2-polish` | Assigned |
 
-**MVP status:** feature-complete and playtested (browser runs 1 and 2 plus the Node full-match test). The deploy has been verified without Docker. **What's left is the user's step:** `docker compose up -d --build` on the homelab, `deploy/smoke.sh`, then the reverse proxy for game.domain.com (doc 05).
+**Browser slot queue:** whoever asks first. One at a time, 640x360, preset=low, kill Chrome after. **Seams:** `maps/index.ts` is touched by both map branches, so the second to merge rebases. Map docs name the material ids that `worker-node-2` must supply. Map workers can use placeholder materials until those land.
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.

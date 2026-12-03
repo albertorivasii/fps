@@ -161,6 +161,16 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 - [x] `CREDITS.md` with every asset's source and license
 - **No audio in v1 (D33).** Don't build a sound system or add sound files.
 
+## (I2) Polish (session 3, after the MVP)
+**Owns:** `apps/client/public/assets/`, `CREDITS.md`, `apps/client/src/render/`
+**Read:** 12, map docs
+- [ ] Materials for Downtown and Drydock (CC0, KTX2 ETC1S). Commit new binaries once per set (D95)
+- [ ] First-person arms on the viewmodel
+- [ ] Real crouch pose instead of the squash (a CC0 clip, or a procedural bone pose)
+- [ ] Held gun follows the wrist's rotation and aim pitch
+- [ ] Sky and sun: match the HDRI sun elevation to the map sun (47° vs 67°); a sky per map
+- [ ] Preset change reloads textures at the new size
+
 ---
 
 ## Cross-track requests
