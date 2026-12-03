@@ -15,7 +15,7 @@ The manager writes docs, assigns work, and merges branches into `main`. Workers 
 
 Note: the Docker files moved from track S to track H, so the two could run in parallel.
 
-**Who runs what.** Phase 1 runs as manager-spawned subagents. Phases 2–3 run in peer Claude Code sessions: **Worker 4 = `work-game-6b`** takes the column under Worker 1 (C → D), **Worker 5 = `work-game-0e`** the one under Worker 2 (A → E), and **Worker 6 = `work-game-66`** the one under Worker 3 (B → N → F). Each works in its own worktree at `../work-game-<track>` on branch `track/<letter>-<name>`.
+**Who runs what.** See [status.md](status.md) for the current worker-to-track mapping. Sessions get restarted, so it changes.
 
 ## Rules for every agent
 

@@ -2,12 +2,13 @@
 
 Design docs for a browser FPS: a fast-paced, free-for-all multiplayer shooter for 3–6 players, played at `game.domain.com` and hosted from a single Docker container.
 
-**Agents: read this file, then [`decisions.md`](decisions.md), then [`workstreams.md`](workstreams.md). After that, read only the docs your track needs.**
+**After a restart, read [`status.md`](status.md) first.** **Agents: read this file, then [`decisions.md`](decisions.md), then [`workstreams.md`](workstreams.md). After that, read only the docs your track needs.**
 
 ## Index
 
 | # | Doc | What it decides |
 |---|---|---|
+| — | [status.md](status.md) | Live status: what's merged, who's on what, next steps |
 | — | [decisions.md](decisions.md) | One-line log of every locked decision. Check here first. |
 | — | [workstreams.md](workstreams.md) | How the work splits across parallel agents: tracks, owned paths, dependencies, task lists |
 | 00 | [00-overview.md](00-overview.md) | Pitch, pillars, v1 vs v2 scope |
