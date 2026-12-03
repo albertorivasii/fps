@@ -476,6 +476,626 @@ const streetLamp: PropDef = {
   },
 };
 
+// ---------- street furniture and litter ----------
+
+const bin: PropDef = {
+  height: 0.95,
+  solidRadius: 0.24,
+  build(ctx, seed) {
+    const g = ctx.get('metal');
+    tint(g, 0.85 + 0.2 * hash01(seed, 1), [0.5, 0.74, 0.56]);
+    g.cylinder([0, 0, 0], [0, 0.78, 0], 0.22, 0.24, 10, false, false);
+    g.cylinder([0, 0.86, 0], [0, 0.95, 0], 0.25, 0.12, 10, true, true);
+    tint(g, 1);
+    ctx.get(DARK_MATERIAL).cylinder([0, 0.78, 0], [0, 0.86, 0], 0.2, 0.2, 10, false, false);
+    ctx.blob(0, 0, 0, 0.45, 0.4);
+  },
+};
+
+/** Scraps of paper and a can: flat, so it can lie anywhere. */
+const litter: PropDef = {
+  height: 0.08,
+  solidRadius: 0,
+  build(ctx, seed) {
+    const g = ctx.get('plaster');
+    for (let k = 0; k < 7; k++) {
+      const r = (s: number) => hash01(seed, k, s);
+      const cx = 1.5 * (r(1) - 0.5),
+        cz = 1.5 * (r(2) - 0.5);
+      const a = 0.08 + 0.1 * r(3),
+        b = 0.06 + 0.07 * r(4);
+      const c = Math.cos(r(5) * 6.28),
+        s = Math.sin(r(5) * 6.28);
+      const y = 0.021 + 0.001 * k;
+      const p = (u: number, v: number): V3 => [cx + u * c + v * s, y, cz - u * s + v * c];
+      tint(g, 0.55 + 0.4 * r(6), [1, 0.94, 0.82]);
+      g.polygon([p(-a, -b), p(-a, b), p(a, b), p(a, -b)]);
+    }
+    tint(g, 1);
+    const can = ctx.get('metal');
+    const x = 0.5 * (hash01(seed, 8) - 0.5);
+    can.cylinder([x, 0.034, 0.2], [x + 0.11, 0.034, 0.26], 0.033, 0.033, 6);
+  },
+};
+
+const manhole: PropDef = {
+  height: 0.03,
+  solidRadius: 0,
+  build(ctx) {
+    ctx.get(DARK_MATERIAL).cylinder([0, 0.003, 0], [0, 0.02, 0], 0.45, 0.45, 14, false, true);
+    const g = ctx.get('rusted_metal');
+    tint(g, 0.6);
+    g.cylinder([0, 0.02, 0], [0, 0.026, 0], 0.38, 0.38, 14, false, true);
+    tint(g, 1);
+  },
+};
+
+const roadSign: PropDef = {
+  height: 2.75,
+  solidRadius: 0.04,
+  build(ctx) {
+    const g = ctx.get('metal');
+    g.beam([0, 0, 0], [0, 2.3, 0], 0.05);
+    const plate = ctx.get('barrier_orange');
+    const a = 0.42,
+      yc = 2.3;
+    plate.polygon([
+      [0.035, yc - a, 0],
+      [0.035, yc, -a],
+      [0.035, yc + a, 0],
+      [0.035, yc, a],
+    ]);
+    g.polygon([
+      [0.027, yc, a],
+      [0.027, yc + a, 0],
+      [0.027, yc, -a],
+      [0.027, yc - a, 0],
+    ]);
+    const mark = ctx.get(DARK_MATERIAL);
+    mark.polygon([
+      [0.04, yc - 0.2, 0.04],
+      [0.04, yc - 0.2, -0.04],
+      [0.04, yc + 0.2, -0.04],
+      [0.04, yc + 0.2, 0.04],
+    ]);
+    ctx.blob(0, 0, 0, 0.2, 0.3);
+  },
+};
+
+/** Flat quad of road paint, 2 cm over the ground, in the unit square's coordinates. */
+function paintQuad(
+  g: GeometryBuilder,
+  xa: number,
+  za: number,
+  xb: number,
+  zb: number,
+  seed: number,
+  slant = 0,
+): void {
+  const wear = (x: number, z: number) => 0.72 + 0.28 * hash01(seed, x, z);
+  g.polygon(
+    [
+      [xa - slant, 0.02, za],
+      [xa + slant, 0.02, zb],
+      [xb + slant, 0.02, zb],
+      [xb - slant, 0.02, za],
+    ],
+    [wear(xa, za), wear(xa, zb), wear(xb, zb), wear(xb, za)],
+  );
+}
+
+/** A painted line along local x; scale is [length, 1, width] in meters. */
+function roadLine(material: string, shade = 1): PropDef {
+  return {
+    height: 0.02,
+    solidRadius: 0,
+    build(ctx, seed) {
+      const g = ctx.get(material);
+      tint(g, shade);
+      for (let k = 0; k < 8; k++) paintQuad(g, k / 8 - 0.5, -0.5, (k + 1) / 8 - 0.5, 0.5, seed);
+      tint(g, 1);
+    },
+  };
+}
+
+/** Six dashes along local x; scale is [length, 1, width]. */
+const laneDashes: PropDef = {
+  height: 0.02,
+  solidRadius: 0,
+  build(ctx, seed) {
+    const g = ctx.get('plaster');
+    for (let k = 0; k < 6; k++)
+      for (let h = 0; h < 2; h++)
+        paintQuad(
+          g,
+          (k + 0.15 + 0.25 * h) / 6 - 0.5,
+          -0.5,
+          (k + 0.4 + 0.25 * h) / 6 - 0.5,
+          0.5,
+          seed + h,
+        );
+  },
+};
+
+/** Zebra crossing: twelve bars side by side along local x; scale is [width across the road, 1, depth]. */
+const zebra: PropDef = {
+  height: 0.02,
+  solidRadius: 0,
+  build(ctx, seed) {
+    const g = ctx.get('plaster');
+    for (let k = 0; k < 12; k++)
+      for (let h = 0; h < 3; h++)
+        paintQuad(
+          g,
+          (2 * k + 0.5) / 24 - 0.5,
+          h / 3 - 0.5,
+          (2 * k + 1.5) / 24 - 0.5,
+          (h + 1) / 3 - 0.5,
+          seed,
+        );
+  },
+};
+
+/** Yellow and black warning chevrons along local x; scale is [length, 1, width]. */
+const hazardBand: PropDef = {
+  height: 0.02,
+  solidRadius: 0,
+  build(ctx, seed) {
+    const yellow = ctx.get('taxi_yellow');
+    const black = ctx.get(DARK_MATERIAL);
+    const n = 12;
+    for (let k = 0; k < n; k++)
+      paintQuad(k % 2 ? black : yellow, k / n - 0.5, -0.5, (k + 1) / n - 0.5, 0.5, seed, 0.02);
+  },
+};
+
+/** Checkerboard floor tiles, 16 by 20 to the unit square; scale is [x, 1, z] in meters. */
+const checker: PropDef = {
+  height: 0.02,
+  solidRadius: 0,
+  build(ctx, seed) {
+    const g = ctx.get('plaster');
+    const nx = 16,
+      nz = 20;
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < nz; j++) {
+        tint(g, ((i + j) % 2 ? 0.5 : 0.98) * (0.9 + 0.1 * hash01(seed, i, j)));
+        g.polygon([
+          [i / nx - 0.5, 0.02, j / nz - 0.5],
+          [i / nx - 0.5, 0.02, (j + 1) / nz - 0.5],
+          [(i + 1) / nx - 0.5, 0.02, (j + 1) / nz - 0.5],
+          [(i + 1) / nx - 0.5, 0.02, j / nz - 0.5],
+        ]);
+      }
+    tint(g, 1);
+  },
+};
+
+/** Railway track along local x: two rails on sleepers. scale.x is the length in meters. */
+const railTrack: PropDef = {
+  height: 0.15,
+  solidRadius: 0,
+  build(ctx) {
+    const tie = ctx.get('concrete');
+    tint(tie, 0.62);
+    const n = 64;
+    for (let k = 0; k < n; k++) {
+      const x = (k + 0.5) / n - 0.5;
+      shadedBox(tie, [x - 0.002, 0, -1.2], [x + 0.002, 0.05, 1.2], { skipBottom: true });
+    }
+    tint(tie, 1);
+    const g = ctx.get('metal');
+    tint(g, 0.7);
+    for (const z of [-0.72, 0.72])
+      shadedBox(g, [-0.5, 0.05, z - 0.035], [0.5, 0.15, z + 0.035], { skipBottom: true });
+    tint(g, 1);
+  },
+};
+
+const acUnitProp: PropDef = {
+  height: 0.78,
+  solidRadius: 0.55,
+  build(ctx, seed) {
+    const g = ctx.get('metal');
+    const dark = ctx.get(DARK_MATERIAL);
+    for (const x of [-0.42, 0.3])
+      shadedBox(dark, [x, 0, -0.3], [x + 0.12, 0.06, 0.3], { skipBottom: true, skipTop: true });
+    tint(g, 0.9 + 0.15 * hash01(seed, 1));
+    shadedBox(g, [-0.5, 0.06, -0.35], [0.5, 0.74, 0.35], { base: 0.75 });
+    tint(g, 1);
+    dark.cylinder([0, 0.74, 0], [0, 0.752, 0], 0.26, 0.26, 12, false, true);
+    g.cylinder([0, 0.752, 0], [0, 0.76, 0], 0.06, 0.06, 6, false, true);
+    shadedBox(dark, [0.5, 0.16, -0.28], [0.512, 0.62, 0.28]);
+    ctx.blob(0, 0, 0, 0.75, 0.35);
+  },
+};
+
+const roofVent: PropDef = {
+  height: 0.66,
+  solidRadius: 0.1,
+  build(ctx) {
+    const g = ctx.get('metal');
+    g.cylinder([0, 0, 0], [0, 0.5, 0], 0.1, 0.1, 8, false, false);
+    tint(g, 0.8);
+    g.cylinder([0, 0.5, 0], [0, 0.64, 0], 0.2, 0.05, 8, true, true);
+    tint(g, 1);
+    ctx.blob(0, 0, 0, 0.25, 0.3);
+  },
+};
+
+// ---------- port and yard ----------
+
+/** A cable reel standing on its rims, axle along local z. */
+const cableReel: PropDef = {
+  height: 1.4,
+  solidRadius: 0.75,
+  build(ctx, seed) {
+    const g = ctx.get('wood');
+    tint(g, 0.8 + 0.2 * hash01(seed, 1));
+    g.cylinder([0, 0.7, -0.45], [0, 0.7, -0.37], 0.7, 0.7, 16);
+    g.cylinder([0, 0.7, 0.37], [0, 0.7, 0.45], 0.7, 0.7, 16);
+    tint(g, 1);
+    const dark = ctx.get(DARK_MATERIAL);
+    dark.cylinder([0, 0.7, -0.37], [0, 0.7, 0.37], 0.44, 0.44, 14, false, false);
+    dark.cylinder([0, 0.7, -0.46], [0, 0.7, 0.46], 0.08, 0.08, 8);
+    ctx.blob(0, 0, 0, 0.9, 0.4);
+  },
+};
+
+const palletStack: PropDef = {
+  height: 0.75,
+  solidRadius: 0.7,
+  build(ctx, seed) {
+    const g = ctx.get('wood');
+    for (let k = 0; k < 5; k++) {
+      const y = 0.145 * k;
+      const dx = 0.05 * (hash01(seed, k, 1) - 0.5),
+        dz = 0.05 * (hash01(seed, k, 2) - 0.5);
+      tint(g, 0.7);
+      for (const z of [-0.45, 0, 0.45])
+        shadedBox(g, [dx - 0.6, y, dz + z - 0.05], [dx + 0.6, y + 0.1, dz + z + 0.05], {
+          skipBottom: true,
+          skipTop: true,
+        });
+      tint(g, 0.78 + 0.25 * hash01(seed, k));
+      shadedBox(g, [dx - 0.6, y + 0.1, dz - 0.5], [dx + 0.6, y + 0.13, dz + 0.5]);
+    }
+    tint(g, 1);
+    ctx.blob(0, 0, 0, 0.95, 0.4);
+  },
+};
+
+/** Yard light: a pole on a concrete footing with four floodlights. Scale it up for a harbour mast. */
+const floodlightMast: PropDef = {
+  height: 9.8,
+  solidRadius: 0.3,
+  build(ctx) {
+    const foot = ctx.get('concrete');
+    shadedBox(foot, [-0.25, 0, -0.25], [0.25, 0.3, 0.25], { skipBottom: true, base: 0.7 });
+    const g = ctx.get('metal');
+    g.cylinder([0, 0.3, 0], [0, 9.2, 0], 0.15, 0.09, 8, false, false);
+    g.beam([0, 9.3, -1.0], [0, 9.3, 1.0], 0.12);
+    const lens = ctx.get('plaster');
+    tint(lens, 1.2);
+    for (const z of [-0.85, -0.3, 0.3, 0.85]) {
+      shadedBox(g, [-0.05, 9.38, z - 0.2], [0.26, 9.76, z + 0.2]);
+      lens.polygon([
+        [0.265, 9.42, z + 0.16],
+        [0.265, 9.42, z - 0.16],
+        [0.265, 9.72, z - 0.16],
+        [0.265, 9.72, z + 0.16],
+      ]);
+    }
+    tint(lens, 1);
+    ctx.blob(0, 0, 0, 0.55, 0.4);
+  },
+};
+
+/**
+ * Two mooring lines from a bollard top (the prop's position) up to hawse holes in a ship's side 1.25 m
+ * away along local +x.
+ */
+const mooringLine: PropDef = {
+  height: 6.5,
+  solidRadius: 0,
+  build(ctx) {
+    const g = ctx.get('wood');
+    const dark = ctx.get(DARK_MATERIAL);
+    tint(g, 0.95, [1, 0.9, 0.68]);
+    for (const [ex, ey, ez] of [
+      [1.22, 5.4, 3],
+      [1.22, 6.1, -4.5],
+    ] as const) {
+      const at = (t: number): V3 => [ex * t, -0.15 + (ey + 0.15) * t - 2.4 * t * (1 - t), ez * t];
+      const n = 5;
+      for (let k = 0; k < n; k++) g.beam(at(k / n), at((k + 1) / n), 0.07);
+      shadedBox(dark, [1.2, ey - 0.22, ez - 0.32], [1.236, ey + 0.22, ez + 0.32]);
+    }
+    tint(g, 1);
+  },
+};
+
+// ---------- backdrops (meant for outside the bounds) ----------
+
+/** Quad with its front toward `n`, whatever order the corners come in. */
+function quadFacing(g: GeometryBuilder, p: readonly V3[], n: V3): void {
+  const [a, b, c] = p as [V3, V3, V3];
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
+  const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
+  const d =
+    (u[1] * v[2] - u[2] * v[1]) * n[0] +
+    (u[2] * v[0] - u[0] * v[2]) * n[1] +
+    (u[0] * v[1] - u[1] * v[0]) * n[2];
+  g.polygon(d >= 0 ? [...p] : [...p].reverse());
+}
+
+/** A rectangle on one side of a box centered on the origin: `side` 0..3 = +x, -x, +z, -z. */
+function sidePanel(
+  g: GeometryBuilder,
+  side: number,
+  half: number,
+  a: number,
+  b: number,
+  ya: number,
+  yb: number,
+): void {
+  const s = side % 2 ? -1 : 1;
+  const pts: [V3, V3, V3, V3] =
+    side < 2
+      ? [
+          [s * half, ya, a],
+          [s * half, ya, b],
+          [s * half, yb, b],
+          [s * half, yb, a],
+        ]
+      : [
+          [a, ya, s * half],
+          [b, ya, s * half],
+          [b, yb, s * half],
+          [a, yb, s * half],
+        ];
+  quadFacing(g, pts, side < 2 ? [s, 0, 0] : [0, 0, s]);
+}
+
+/** A city block for the skyline: rows of windows, a cornice and something on the roof. */
+function building(material: string): PropDef {
+  return {
+    height: 36,
+    solidRadius: 8,
+    build(ctx, seed) {
+      const g = ctx.get(material);
+      const glass = ctx.get('storefront_glass');
+      const hw = 7,
+        H = 30;
+      const k = 0.8 + 0.25 * hash01(seed, 1);
+      tint(g, k);
+      shadedBox(g, [-hw, -1, -hw], [hw, H - 0.8, hw], {
+        skipTop: true,
+        skipBottom: true,
+        base: 0.7,
+        band: 6,
+      });
+      tint(g, k * 0.8);
+      shadedBox(g, [-hw - 0.25, H - 0.8, -hw - 0.25], [hw + 0.25, H, hw + 0.25]);
+      if (hash01(seed, 2) > 0.4)
+        shadedBox(g, [-3, H, -2.5], [2.5, H + 3.2, 3], { skipBottom: true, base: 0.8 });
+      if (hash01(seed, 3) > 0.5) {
+        tint(g, k * 0.6);
+        g.cylinder([4, H, -4], [4, H + 3.4, -4], 1.6, 1.6, 10, false, false);
+        g.cylinder([4, H + 3.4, -4], [4, H + 4.4, -4], 1.6, 0.2, 10, false, true);
+      }
+      tint(g, 1);
+      const cols = ctx.detail === 'low' ? 1 : 4;
+      const cell = (2 * hw - 1.8) / cols;
+      for (let fl = 0; fl < 9; fl++)
+        for (let side = 0; side < 4; side++)
+          for (let c = 0; c < cols; c++) {
+            tint(glass, 0.5 + 0.5 * hash01(seed, fl * 4 + side, c));
+            const a = -hw + 0.9 + cell * c + 0.45;
+            sidePanel(glass, side, hw + 0.05, a, a + cell - 0.9, 2.2 + fl * 3, 3.9 + fl * 3);
+          }
+      tint(glass, 1);
+    },
+  };
+}
+
+/** Ship-to-shore gantry crane, boom along local +x. */
+const gantryCrane: PropDef = {
+  height: 50,
+  solidRadius: 12,
+  build(ctx, seed) {
+    const g = ctx.get('rusted_metal');
+    const k = 0.85 + 0.2 * hash01(seed, 1);
+    tint(g, k);
+    for (const sx of [-8, 8]) for (const sz of [-9, 9]) g.beam([sx, -1, sz], [sx, 30, sz], 1.1);
+    for (const sz of [-9, 9]) {
+      g.beam([-8, 30, sz], [8, 30, sz], 1);
+      g.beam([-8, 11, sz], [8, 11, sz], 0.8);
+      g.beam([-8, 11, sz], [8, 30, sz], 0.5);
+    }
+    for (const sx of [-8, 8]) {
+      g.beam([sx, 30, -9], [sx, 30, 9], 1);
+      g.beam([sx, 11, -9], [sx, 11, 9], 0.8);
+    }
+    for (const sz of [-3, 3]) {
+      g.beam([-20, 32, sz], [38, 32, sz], 1.4);
+      g.beam([-8, 31, sz], [-2, 48, 0], 0.7);
+      g.beam([4, 31, sz], [-2, 48, 0], 0.7);
+    }
+    for (const x of [36, 18, -19]) g.beam([-2, 48, 0], [x, 32.5, 0], 0.35);
+    tint(g, k * 0.8);
+    shadedBox(g, [-16, 32.7, -3.5], [-6, 37, 3.5], { base: 0.8 });
+    shadedBox(g, [14, 29.3, -1.5], [17, 31.3, 1.5]);
+    for (const z of [-1, 1]) g.beam([15.5, 29.3, z], [15.5, 22, z], 0.16);
+    tint(g, 1);
+    shadedBox(ctx.get(DARK_MATERIAL), [12.5, 21.5, -1.3], [18.5, 22, 1.3]);
+  },
+};
+
+const CONTAINER_PAINT: V3[] = [
+  [1.1, 0.36, 0.3],
+  [0.32, 0.62, 1.1],
+  [0.36, 0.82, 0.5],
+  [1.2, 0.95, 0.25],
+  [0.9, 0.9, 0.9],
+];
+
+/** A row of five container stacks along local x, one to four high. */
+const containerRow: PropDef = {
+  height: 10.6,
+  solidRadius: 16,
+  build(ctx, seed) {
+    const g = ctx.get('container');
+    for (let c = 0; c < 5; c++) {
+      const xa = -15.6 + 6.25 * c;
+      const n = 1 + Math.floor(hash01(seed, c, 1) * 3.99);
+      for (let l = 0; l < n; l++) {
+        const paint = CONTAINER_PAINT[Math.floor(hash01(seed, c, l + 2) * CONTAINER_PAINT.length)]!;
+        tint(g, 0.8 + 0.2 * hash01(seed, c, l + 9), paint);
+        shadedBox(g, [xa, l * 2.6, -1.22], [xa + 6.06, l * 2.6 + 2.59, 1.22], {
+          skipBottom: true,
+          base: 0.82,
+        });
+      }
+    }
+    tint(g, 1);
+  },
+};
+
+/** Accommodation block, bridge, funnel and mast of a cargo ship; local x runs along the ship. */
+const shipSuperstructure: PropDef = {
+  height: 27,
+  solidRadius: 12,
+  build(ctx) {
+    const white = ctx.get('plaster');
+    const dark = ctx.get(DARK_MATERIAL);
+    tint(white, 0.92);
+    shadedBox(white, [-7, 0, -9], [7, 5.5, 9], { skipBottom: true, base: 0.8 });
+    shadedBox(white, [-6, 5.5, -8], [6, 10.5, 8], { skipBottom: true });
+    shadedBox(white, [-4.5, 10.5, -11], [4.5, 13.3, 11]);
+    tint(white, 0.75);
+    shadedBox(white, [-5, 13.3, -11.3], [5, 13.6, 11.3]);
+    white.beam([2, 13.6, 0], [2, 26, 0], 0.35);
+    white.beam([2, 22, -3], [2, 22, 3], 0.2);
+    white.beam([2, 24.5, -1.6], [2, 24.5, 1.6], 0.3);
+    tint(white, 1);
+    // Window ribbons: [half extent in x, half extent in z, bottom, top].
+    for (const [hx, hz, ya, yb] of [
+      [7, 9, 3.1, 4.3],
+      [6, 8, 7.6, 8.9],
+      [4.5, 11, 11.4, 12.6],
+    ] as const) {
+      sidePanel(dark, 0, hx + 0.06, -hz + 0.8, hz - 0.8, ya, yb);
+      sidePanel(dark, 1, hx + 0.06, -hz + 0.8, hz - 0.8, ya, yb);
+      sidePanel(dark, 2, hz + 0.06, -hx + 0.8, hx - 0.8, ya, yb);
+      sidePanel(dark, 3, hz + 0.06, -hx + 0.8, hx - 0.8, ya, yb);
+    }
+    const funnel = ctx.get('ship_hull');
+    funnel.cylinder([-3.5, 10.5, 0], [-3.5, 20, 0], 2.1, 1.8, 12, false, false);
+    dark.cylinder([-3.5, 20, 0], [-3.5, 20.6, 0], 1.85, 1.7, 12, false, true);
+    tint(white, 0.9);
+    white.cylinder([-3.5, 17, 0], [-3.5, 18.4, 0], 1.95, 1.9, 12, false, false);
+    tint(white, 1);
+  },
+};
+
+/** One end of a ship beyond the map: local +x runs away from the map, the quay side is the z = 0 line. */
+function shipEnd(side: 1 | -1): PropDef {
+  return {
+    height: side < 0 ? 12.3 : 10.6,
+    solidRadius: 20,
+    build(ctx) {
+      const g = ctx.get('ship_hull');
+      // Bow (ship on the -z side) or stern (ship on the +z side). Winding as rectLoop.
+      const loop: XZ[] =
+        side < 0
+          ? [
+              [0, 0],
+              [16, 0],
+              [28, -4],
+              [36, -12],
+              [28, -20],
+              [16, -24],
+              [0, -24],
+            ]
+          : [
+              [0, 24],
+              [20, 24],
+              [26, 20],
+              [26, 4],
+              [20, 0],
+              [0, 0],
+            ];
+      tint(g, 0.68);
+      prism(g, loop, -1, 10, { skipBottom: true, base: 0.75 });
+      tint(g, 0.6);
+      prism(g, loop, 10, 10.5, { skipBottom: true });
+      if (side < 0) prism(g, loop.slice(1, 6), 10.5, 12.2, { skipBottom: true });
+      tint(g, 1);
+    },
+  };
+}
+
+/** A gabled transit shed, ridge along local x. */
+const harbourShed: PropDef = {
+  height: 13.2,
+  solidRadius: 15,
+  build(ctx, seed) {
+    const g = ctx.get('corrugated_metal');
+    const k = 0.8 + 0.25 * hash01(seed, 1);
+    tint(g, k);
+    shadedBox(g, [-15, -1, -9], [15, 8, 9], {
+      skipTop: true,
+      skipBottom: true,
+      base: 0.7,
+      band: 3,
+    });
+    quadFacing(
+      g,
+      [
+        [15, 8, 9],
+        [15, 8, -9],
+        [15, 12.5, 0],
+      ],
+      [1, 0, 0],
+    );
+    quadFacing(
+      g,
+      [
+        [-15, 8, 9],
+        [-15, 8, -9],
+        [-15, 12.5, 0],
+      ],
+      [-1, 0, 0],
+    );
+    tint(g, k * 0.7);
+    quadFacing(
+      g,
+      [
+        [-15.3, 7.85, 9.3],
+        [15.3, 7.85, 9.3],
+        [15.3, 12.5, 0],
+        [-15.3, 12.5, 0],
+      ],
+      [0, 1, 0],
+    );
+    quadFacing(
+      g,
+      [
+        [15.3, 7.85, -9.3],
+        [-15.3, 7.85, -9.3],
+        [-15.3, 12.5, 0],
+        [15.3, 12.5, 0],
+      ],
+      [0, 1, 0],
+    );
+    shadedBox(g, [-9, 12.3, -0.6], [9, 13.1, 0.6]);
+    tint(g, 1);
+    const dark = ctx.get(DARK_MATERIAL);
+    for (const side of [2, 3]) for (const x of [-8, 6]) sidePanel(dark, side, 9.08, x, x + 5, 0, 6);
+  },
+};
+
 /** Stand-in for a model name this file doesn't know: a small framed crate, never a bare cube. */
 const fallbackCrate: PropDef = {
   height: 0.7,
@@ -517,6 +1137,33 @@ export const PROP_MODELS: Record<string, PropDef> = {
   traffic_cone: trafficCone,
   jersey_barrier: jerseyBarrier,
   street_lamp: streetLamp,
+  bin,
+  litter,
+  manhole,
+  road_sign: roadSign,
+  road_line: roadLine('plaster', 0.95),
+  road_line_yellow: roadLine('taxi_yellow'),
+  rail_line: roadLine('rusted_metal', 0.55),
+  lane_dashes: laneDashes,
+  zebra,
+  hazard_band: hazardBand,
+  checker,
+  rail_track: railTrack,
+  ac_unit: acUnitProp,
+  roof_vent: roofVent,
+  cable_reel: cableReel,
+  pallet_stack: palletStack,
+  floodlight_mast: floodlightMast,
+  mooring_line: mooringLine,
+  building_brick: building('brick'),
+  building_concrete: building('concrete'),
+  building_plaster: building('plaster'),
+  gantry_crane: gantryCrane,
+  container_row: containerRow,
+  ship_superstructure: shipSuperstructure,
+  ship_bow: shipEnd(-1),
+  ship_stern: shipEnd(1),
+  harbour_shed: harbourShed,
   crate: fallbackCrate,
 };
 
