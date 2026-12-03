@@ -1,0 +1,714 @@
+// DOM for every screen. Built once; render(view) only updates what changed. All decisions are
+// made in model.ts (tested); this file just mirrors UiView into elements.
+import { CLASS_IDS, MATCH_MAP_IDS, SETTINGS, isMapId, maps } from '@game/shared';
+import type { ClassId, MatchSettings } from '@game/shared';
+import type { Action } from '../input/bindings';
+import { MAX_FOV, MIN_FOV } from '../render/fpCamera';
+import { PRESETS } from '../render/presets';
+import type { PresetId } from '../render/presets';
+import { h, replaceIfChanged, setStyle, setText, show, toggleClass } from './dom';
+import { CLASS_LABEL } from './format';
+import type { UiView } from './model';
+import { ADS_MULT_RANGE, SENSITIVITY_RANGE, keyLabel, rebind } from './settings';
+import type { ClientSettings } from './types';
+
+export interface ViewCallbacks {
+  join(nickname: string, code: string): void;
+  selectClass(cls: ClassId): void;
+  updateSettings(s: MatchSettings): void;
+  startMatch(): void;
+  kick(id: number): void;
+  resume(): void;
+  leave(): void;
+  openSettings(): void;
+  closeSettings(): void;
+  changeSettings(s: ClientSettings): void;
+  rememberedNickname: string;
+}
+
+const ACTION_LABEL: Record<Action, string> = {
+  forward: 'Move forward',
+  back: 'Move back',
+  left: 'Strafe left',
+  right: 'Strafe right',
+  fire: 'Fire',
+  ads: 'Aim down sights',
+  jump: 'Jump',
+  crouch: 'Crouch',
+  sprint: 'Sprint',
+  reload: 'Reload',
+  melee: 'Melee',
+  interact: 'Interact / swap',
+  switchWeapon: 'Switch weapon',
+  selectPrimary: 'Primary',
+  selectPistol: 'Pistol',
+  scoreboard: 'Scoreboard',
+};
+
+const mapName = (id: string) => (isMapId(id) ? maps[id].name : id);
+
+export class UiDom {
+  readonly root: HTMLDivElement;
+  private readonly cb: ViewCallbacks;
+
+  // Join
+  private readonly joinEl: HTMLDivElement;
+  private readonly nickInput: HTMLInputElement;
+  private readonly codeInput: HTMLInputElement;
+  private readonly joinBtn: HTMLButtonElement;
+  private readonly joinErr: HTMLDivElement;
+
+  // Lobby
+  private readonly lobbyEl: HTMLDivElement;
+  private readonly lobbyList: HTMLUListElement;
+  private readonly lobbyClasses: HTMLDivElement;
+  private readonly mapSel: HTMLSelectElement;
+  private readonly scoreSel: HTMLSelectElement;
+  private readonly timeSel: HTMLSelectElement;
+  private readonly startBtn: HTMLButtonElement;
+  private readonly hostHint: HTMLDivElement;
+
+  // HUD
+  private readonly hudEl: HTMLDivElement;
+  private readonly shieldFill: HTMLElement;
+  private readonly shieldNum: HTMLElement;
+  private readonly healthBar: HTMLElement;
+  private readonly healthFill: HTMLElement;
+  private readonly healthNum: HTMLElement;
+  private readonly ammoCount: HTMLElement;
+  private readonly ammoWeapon: HTMLElement;
+  private readonly ammoOther: HTMLElement;
+  private readonly ammoReload: HTMLElement;
+  private readonly matchBar: HTMLElement;
+  private readonly killFeed: HTMLElement;
+  private readonly prompt: HTMLElement;
+  private readonly badge: HTMLElement;
+  private readonly net: HTMLElement;
+  private readonly crosshair: HTMLElement;
+  private readonly hitEl: HTMLElement;
+  private readonly arcs: HTMLElement;
+  private readonly scope: HTMLElement;
+  private readonly countdownWrap: HTMLElement;
+  private readonly countdown: HTMLElement;
+
+  // Overlays
+  private readonly deathEl: HTMLDivElement;
+  private readonly deathKilled: HTMLElement;
+  private readonly deathTimer: HTMLElement;
+  private readonly deathClasses: HTMLDivElement;
+  private readonly scoreWrap: HTMLElement;
+  private readonly scoreBody: HTMLTableSectionElement;
+  private readonly resultsWrap: HTMLElement;
+  private readonly resultsTitle: HTMLElement;
+  private readonly resultsBody: HTMLTableSectionElement;
+  private readonly menuWrap: HTMLElement;
+  private readonly settingsWrap: HTMLElement;
+  private readonly settingsBody: HTMLElement;
+
+  private settings: ClientSettings | null = null;
+  private capturing: Action | null = null;
+
+  constructor(cb: ViewCallbacks) {
+    this.cb = cb;
+    this.root = h('div', { class: 'ui' });
+
+    // ---- Join ----
+    this.nickInput = h('input', {
+      type: 'text',
+      maxlength: 16,
+      autocomplete: 'nickname',
+      value: cb.rememberedNickname,
+    });
+    this.codeInput = h('input', { type: 'password', autocomplete: 'off', maxlength: 128 });
+    this.joinBtn = h('button', { class: 'primary', type: 'submit', text: 'Join' });
+    this.joinErr = h('div', { class: 'error', role: 'alert' });
+    const form = h(
+      'form',
+      {
+        class: 'panel join',
+        onsubmit: (e) => {
+          e.preventDefault();
+          cb.join(this.nickInput.value, this.codeInput.value);
+        },
+      },
+      h('h1', { text: 'Browser FPS' }),
+      h('label', { text: 'Nickname' }),
+      this.nickInput,
+      h('label', { text: 'Invite code' }),
+      this.codeInput,
+      this.joinBtn,
+      this.joinErr,
+    );
+    this.joinEl = h('div', { class: 'center' }, form);
+
+    // ---- Lobby ----
+    this.lobbyList = h('ul');
+    this.lobbyClasses = this.classButtons();
+    const sel = (onchange: () => void) => h('select', { onchange });
+    const changed = () =>
+      cb.updateSettings({
+        map: this.mapSel.value,
+        scoreLimit: Number(this.scoreSel.value),
+        timeLimitSec: Number(this.timeSel.value),
+      });
+    this.mapSel = sel(changed);
+    for (const id of MATCH_MAP_IDS) {
+      this.mapSel.append(
+        h('option', {
+          value: id,
+          disabled: !isMapId(id),
+          text: isMapId(id) ? mapName(id) : `${id} (coming soon)`,
+        }),
+      );
+    }
+    this.scoreSel = sel(changed);
+    const sl = SETTINGS.scoreLimit;
+    for (let v = sl.min; v <= sl.max; v += sl.step)
+      this.scoreSel.append(h('option', { value: v, text: `${v} kills` }));
+    this.timeSel = sel(changed);
+    const tl = SETTINGS.timeLimitSec;
+    for (let v = tl.min; v <= tl.max; v += tl.step)
+      this.timeSel.append(h('option', { value: v, text: `${v / 60} min` }));
+    this.startBtn = h('button', {
+      class: 'primary start',
+      text: 'Start Match',
+      onclick: () => cb.startMatch(),
+    });
+    this.hostHint = h('div', { class: 'muted' });
+    this.lobbyEl = h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'panel lobby' },
+        h(
+          'div',
+          {},
+          h('h2', { text: 'Players' }),
+          this.lobbyList,
+          h('label', { text: 'Your class' }),
+          this.lobbyClasses,
+        ),
+        h(
+          'div',
+          {},
+          h('h2', { text: 'Match' }),
+          h('label', { text: 'Map' }),
+          this.mapSel,
+          h('label', { text: 'Score limit' }),
+          this.scoreSel,
+          h('label', { text: 'Time limit' }),
+          this.timeSel,
+          this.startBtn,
+          this.hostHint,
+          h(
+            'div',
+            { class: 'row', style: 'margin-top:12px' },
+            h('button', { class: 'small', text: 'Settings', onclick: () => cb.openSettings() }),
+          ),
+        ),
+      ),
+    );
+
+    // ---- HUD ----
+    this.shieldFill = h('i');
+    this.shieldNum = h('span');
+    this.healthFill = h('i');
+    this.healthNum = h('span');
+    this.healthBar = h('div', { class: 'bar health' }, this.healthFill, this.healthNum);
+    this.ammoCount = h('div', { class: 'count' });
+    this.ammoWeapon = h('div');
+    this.ammoOther = h('div', { class: 'muted' });
+    this.ammoReload = h('div', { class: 'reloading', text: 'Reloading…' });
+    this.matchBar = h('div', { class: 'matchbar' });
+    this.killFeed = h('div', { class: 'killfeed' });
+    this.prompt = h('div', { class: 'prompt' });
+    this.badge = h('div', { class: 'badge', text: 'Protected' });
+    this.net = h('div', { class: 'net' });
+    this.crosshair = h(
+      'div',
+      { class: 'xh' },
+      h('i', { class: 't' }),
+      h('i', { class: 'b' }),
+      h('i', { class: 'l' }),
+      h('i', { class: 'r' }),
+      h('i', { class: 'd' }),
+    );
+    this.hitEl = h('div', { class: 'hit' }, h('i'), h('i'), h('i'), h('i'));
+    this.arcs = h('div', { class: 'arcs' });
+    this.scope = h('div', { class: 'scope' });
+    this.countdown = h('div', { class: 'countdown' });
+    this.countdownWrap = h('div', { class: 'center' }, this.countdown);
+    this.hudEl = h(
+      'div',
+      { class: 'hud' },
+      this.scope,
+      h(
+        'div',
+        { class: 'bars' },
+        h('div', { class: 'bar shield' }, this.shieldFill, this.shieldNum),
+        this.healthBar,
+      ),
+      h('div', { class: 'ammo' }, this.ammoReload, this.ammoCount, this.ammoWeapon, this.ammoOther),
+      this.crosshair,
+      this.hitEl,
+      this.arcs,
+      this.prompt,
+      this.badge,
+    );
+
+    // ---- Death ----
+    this.deathKilled = h('div', { class: 'killed' });
+    this.deathTimer = h('div', { class: 'muted' });
+    this.deathClasses = this.classButtons();
+    this.deathEl = h(
+      'div',
+      { class: 'panel death' },
+      this.deathKilled,
+      this.deathTimer,
+      h('label', { text: 'Next life (1 / 2 / 3)' }),
+      this.deathClasses,
+    );
+
+    // ---- Scoreboard ----
+    this.scoreBody = h('tbody');
+    this.scoreWrap = h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'panel scoreboard' },
+        h(
+          'table',
+          {},
+          h('thead', {}, headRow(['#', 'Player', 'Kills', 'Deaths', 'K/D'])),
+          this.scoreBody,
+        ),
+      ),
+    );
+
+    // ---- Results ----
+    this.resultsTitle = h('h1');
+    this.resultsBody = h('tbody');
+    this.resultsWrap = h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'panel results' },
+        this.resultsTitle,
+        h(
+          'table',
+          {},
+          h(
+            'thead',
+            {},
+            headRow(['#', 'Player', 'Kills', 'Deaths', 'K/D', 'Damage', 'Headshots', 'Accuracy']),
+          ),
+          this.resultsBody,
+        ),
+        h('div', {
+          class: 'muted',
+          style: 'margin-top:10px',
+          text: 'Back to the lobby in a moment…',
+        }),
+      ),
+    );
+
+    // ---- Esc menu ----
+    this.menuWrap = h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'panel menu' },
+        h('h2', { text: 'Paused' }),
+        h('div', { class: 'muted', text: 'The match keeps going.' }),
+        h('button', { class: 'primary', text: 'Resume', onclick: () => cb.resume() }),
+        h('button', { text: 'Settings', onclick: () => cb.openSettings() }),
+        h('button', { text: 'Leave', onclick: () => cb.leave() }),
+      ),
+    );
+
+    // ---- Settings ----
+    this.settingsBody = h('div');
+    this.settingsWrap = h(
+      'div',
+      { class: 'center' },
+      h(
+        'div',
+        { class: 'panel settings' },
+        h('h2', { text: 'Settings' }),
+        this.settingsBody,
+        h(
+          'div',
+          { class: 'row', style: 'margin-top:16px' },
+          h('div', { class: 'grow' }),
+          h('button', { class: 'primary', text: 'Done', onclick: () => cb.closeSettings() }),
+        ),
+      ),
+    );
+
+    this.root.append(
+      this.hudEl,
+      this.countdownWrap,
+      this.killFeed,
+      this.matchBar,
+      this.net,
+      this.deathEl,
+      this.scoreWrap,
+      this.joinEl,
+      this.lobbyEl,
+      this.resultsWrap,
+      this.menuWrap,
+      this.settingsWrap,
+    );
+  }
+
+  private classButtons(): HTMLDivElement {
+    const wrap = h('div', { class: 'classes' });
+    for (const cls of CLASS_IDS) {
+      wrap.append(
+        h('button', {
+          'data-cls': cls,
+          text: CLASS_LABEL[cls],
+          onclick: () => this.cb.selectClass(cls),
+        }),
+      );
+    }
+    return wrap;
+  }
+
+  private markClass(wrap: HTMLElement, cls: ClassId): void {
+    for (const b of Array.from(wrap.children) as HTMLElement[])
+      toggleClass(b, 'selected', b.dataset.cls === cls);
+  }
+
+  /** True while waiting for a key to bind (the game should ignore input then). */
+  get capturingKey(): boolean {
+    return this.capturing !== null;
+  }
+
+  render(v: UiView): void {
+    // Join
+    show(this.joinEl, v.screen === 'join');
+    if (v.screen === 'join') {
+      this.joinBtn.disabled = v.connecting;
+      setText(this.joinBtn, v.connecting ? 'Joining…' : 'Join');
+      setText(this.joinErr, v.joinError ?? '');
+    }
+
+    // Lobby
+    show(this.lobbyEl, v.screen === 'lobby' && !v.settingsOpen);
+    if (v.screen === 'lobby') {
+      const L = v.lobby;
+      replaceIfChanged(this.lobbyList, JSON.stringify([L.players, L.isHost]), () =>
+        L.players.map((p) =>
+          h(
+            'li',
+            { class: p.me ? 'me' : '' },
+            h('span', { class: 'crown', text: p.host ? '♛' : '' }),
+            h('span', { class: 'grow', text: p.nickname + (p.me ? ' (you)' : '') }),
+            h('span', { class: 'muted', text: p.cls }),
+            L.isHost && !p.me
+              ? h('button', { class: 'small', text: 'Kick', onclick: () => this.cb.kick(p.id) })
+              : null,
+          ),
+        ),
+      );
+      this.markClass(this.lobbyClasses, L.myClass);
+      for (const [el, val] of [
+        [this.mapSel, L.settings.map],
+        [this.scoreSel, String(L.settings.scoreLimit)],
+        [this.timeSel, String(L.settings.timeLimitSec)],
+      ] as const) {
+        if (el.value !== val && document.activeElement !== el) el.value = val;
+        el.disabled = !L.isHost;
+      }
+      show(this.startBtn, L.isHost);
+      setText(
+        this.hostHint,
+        L.isHost
+          ? L.players.length < 2
+            ? 'Waiting for more players (the server may require 2).'
+            : 'You are the host.'
+          : 'Waiting for the host to start the match.',
+      );
+    }
+
+    // HUD
+    const game = v.screen === 'game';
+    show(this.hudEl, game);
+    show(this.killFeed, game);
+    show(this.matchBar, game && v.hud.matchBar !== '');
+    show(this.net, v.screen !== 'join' && v.hud.netText !== '');
+    setText(this.net, v.hud.netText);
+    show(this.countdownWrap, v.countdown !== null);
+    if (v.countdown !== null) setText(this.countdown, v.countdown);
+    if (game) this.renderHud(v);
+
+    // Death
+    show(this.deathEl, v.death !== null);
+    if (v.death) {
+      setText(
+        this.deathKilled,
+        v.death.killer ? `Killed by ${v.death.killer} (${v.death.weapon})` : 'Pick your class',
+      );
+      setText(this.deathTimer, v.death.respawnText);
+      this.markClass(this.deathClasses, v.death.myClass);
+    }
+
+    // Scoreboard
+    show(this.scoreWrap, v.scoreboard !== null);
+    if (v.scoreboard) {
+      replaceIfChanged(this.scoreBody, JSON.stringify(v.scoreboard), () =>
+        v.scoreboard!.map((r, i) =>
+          h(
+            'tr',
+            { class: r.me ? 'me' : '' },
+            h('td', { text: String(i + 1) }),
+            h('td', { text: (r.host ? '♛ ' : '') + r.nickname }),
+            h('td', { text: String(r.kills) }),
+            h('td', { text: String(r.deaths) }),
+            h('td', { text: r.kd }),
+          ),
+        ),
+      );
+    }
+
+    // Results
+    show(this.resultsWrap, v.results !== null && !v.settingsOpen);
+    if (v.results) {
+      setText(this.resultsTitle, v.results.title);
+      replaceIfChanged(this.resultsBody, JSON.stringify(v.results.rows), () =>
+        v.results!.rows.map((r) =>
+          h(
+            'tr',
+            { class: [r.me ? 'me' : '', r.winner ? 'winner' : ''].join(' ') },
+            h('td', { text: String(r.rank) }),
+            h('td', { text: r.nickname + (r.left ? ' (left)' : '') }),
+            h('td', { text: String(r.kills) }),
+            h('td', { text: String(r.deaths) }),
+            h('td', { text: r.kd }),
+            h('td', { text: String(r.damage) }),
+            h('td', { text: String(r.headshots) }),
+            h('td', { text: r.accuracy }),
+          ),
+        ),
+      );
+    }
+
+    show(this.menuWrap, v.menuOpen && !v.settingsOpen);
+    show(this.settingsWrap, v.settingsOpen);
+  }
+
+  private renderHud(v: UiView): void {
+    const hud = v.hud;
+    show(this.scope, v.scope);
+    for (const el of [this.healthBar.parentElement!, this.ammoCount.parentElement!])
+      show(el, hud.visible);
+    if (hud.visible) {
+      setStyle(this.shieldFill, 'width', `${hud.shield}%`);
+      setText(this.shieldNum, hud.shieldText);
+      setStyle(this.healthFill, 'width', `${hud.health}%`);
+      setText(this.healthNum, hud.healthText);
+      toggleClass(this.healthBar, 'low', hud.lowHealth);
+      setText(this.ammoCount, hud.ammoText);
+      setText(this.ammoWeapon, hud.weaponText);
+      setText(this.ammoOther, hud.pistolText);
+      show(this.ammoReload, hud.reloading);
+    }
+    setText(this.matchBar, hud.matchBar);
+    show(this.prompt, hud.interactPrompt !== null);
+    if (hud.interactPrompt) setText(this.prompt, hud.interactPrompt);
+    show(this.badge, hud.protected);
+
+    show(this.crosshair, v.crosshair.visible);
+    setStyle(this.crosshair, '--gap', `${v.crosshair.gapPx}px`);
+
+    show(this.hitEl, v.hitMarker !== null);
+    if (v.hitMarker) {
+      this.hitEl.className = `hit ${v.hitMarker.kind}`;
+      setStyle(this.hitEl, 'opacity', v.hitMarker.opacity.toFixed(2));
+    }
+
+    while (this.arcs.children.length < v.damageArcs.length)
+      this.arcs.append(h('div', { class: 'arc' }));
+    while (this.arcs.children.length > v.damageArcs.length) this.arcs.lastElementChild!.remove();
+    v.damageArcs.forEach((a, i) => {
+      const el = this.arcs.children[i] as HTMLElement;
+      setStyle(el, 'transform', `rotate(${a.cssDeg}deg)`);
+      setStyle(el, 'opacity', a.opacity.toFixed(2));
+    });
+
+    replaceIfChanged(this.killFeed, v.killFeed.map((k) => k.key).join(','), () =>
+      v.killFeed.map((k) =>
+        h(
+          'div',
+          { class: k.mine ? 'mine' : '', 'data-key': k.key },
+          k.killer,
+          h('span', { class: 'w', text: `[${k.weapon}]` }),
+          k.victim,
+          k.headshot ? h('span', { class: 'hs', text: '◎' }) : null,
+        ),
+      ),
+    );
+    v.killFeed.forEach((k, i) =>
+      setStyle(this.killFeed.children[i] as HTMLElement, 'opacity', k.opacity.toFixed(2)),
+    );
+  }
+
+  /** Rebuilds the settings form from `s` (on open and after each change). */
+  renderSettings(s: ClientSettings): void {
+    this.settings = s;
+    const change = (next: ClientSettings) => this.cb.changeSettings(next);
+    const range = (
+      label: string,
+      value: number,
+      r: { min: number; max: number; step: number },
+      set: (v: number) => ClientSettings,
+    ) => {
+      const out = h('span', { class: 'muted', text: String(value) });
+      const input = h('input', {
+        type: 'range',
+        min: r.min,
+        max: r.max,
+        step: r.step,
+        value,
+        oninput: (e) => setText(out, (e.target as HTMLInputElement).value),
+        onchange: (e) => change(set(Number((e.target as HTMLInputElement).value))),
+      });
+      return [h('div', { text: label }), input, out];
+    };
+    const select = <T extends string>(
+      label: string,
+      value: T,
+      options: [T, string][],
+      set: (v: T) => ClientSettings,
+    ) => {
+      const el = h('select', {
+        onchange: (e) => change(set((e.target as HTMLSelectElement).value as T)),
+      });
+      for (const [v, text] of options) el.append(h('option', { value: v, text }));
+      el.value = value;
+      return [h('div', { text: label }), el, h('span')];
+    };
+    const check = (label: string, value: boolean, set: (v: boolean) => ClientSettings) => [
+      h('div', { text: label }),
+      h('input', {
+        type: 'checkbox',
+        checked: value,
+        onchange: (e) => change(set((e.target as HTMLInputElement).checked)),
+      }),
+      h('span'),
+    ];
+    const withInput = (patch: Partial<ClientSettings['input']>): ClientSettings => ({
+      ...s,
+      input: { ...s.input, ...patch },
+    });
+
+    const grid = h(
+      'div',
+      { class: 'grid' },
+      ...range('Mouse sensitivity', s.input.sensitivity, SENSITIVITY_RANGE, (v) =>
+        withInput({ sensitivity: v }),
+      ),
+      ...range('ADS sensitivity ×', s.input.adsSensitivityMult, ADS_MULT_RANGE, (v) =>
+        withInput({ adsSensitivityMult: v }),
+      ),
+      ...check('Invert Y', s.input.invertY, (v) => withInput({ invertY: v })),
+      ...range('Field of view', s.fovDeg, { min: MIN_FOV, max: MAX_FOV, step: 1 }, (v) => ({
+        ...s,
+        fovDeg: v,
+      })),
+      ...select(
+        'Aim (ADS)',
+        s.input.adsMode,
+        [
+          ['hold', 'Hold'],
+          ['toggle', 'Toggle'],
+        ],
+        (v) => withInput({ adsMode: v }),
+      ),
+      ...select(
+        'Crouch',
+        s.input.crouchMode,
+        [
+          ['hold', 'Hold'],
+          ['toggle', 'Toggle'],
+        ],
+        (v) => withInput({ crouchMode: v }),
+      ),
+      ...select<PresetId>(
+        'Graphics',
+        s.preset,
+        (Object.keys(PRESETS) as PresetId[]).map((p) => [p, p[0]!.toUpperCase() + p.slice(1)]),
+        (v) => ({ ...s, preset: v }),
+      ),
+      ...check('Show FPS', s.showFps, (v) => ({ ...s, showFps: v })),
+      ...check('Show ping', s.showPing, (v) => ({ ...s, showPing: v })),
+    );
+
+    const keys = h('div', { class: 'keys' });
+    for (const action of Object.keys(ACTION_LABEL) as Action[]) {
+      const codes = s.input.bindings[action];
+      const btn = h('button', {
+        class: 'small',
+        text:
+          this.capturing === action
+            ? 'Press a key… (Esc cancels)'
+            : codes.map(keyLabel).join(', ') || '—',
+        onclick: () => this.captureKey(action),
+      });
+      keys.append(h('div', { text: ACTION_LABEL[action] }), btn);
+    }
+    this.settingsBody.replaceChildren(
+      grid,
+      h('h2', { text: 'Controls', style: 'margin-top:18px' }),
+      keys,
+    );
+  }
+
+  private captureKey(action: Action): void {
+    if (!this.settings) return;
+    this.capturing = action;
+    this.renderSettings(this.settings);
+    const done = (code: string | null) => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mousedown', onMouse, true);
+      const s = this.settings!;
+      this.capturing = null;
+      if (code)
+        this.cb.changeSettings({
+          ...s,
+          input: { ...s.input, bindings: rebind(s.input.bindings, action, code) },
+        });
+      else this.renderSettings(s);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      done(e.code === 'Escape' ? null : e.code);
+    };
+    const onMouse = (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest('button')) return; // the click that started capture
+      e.preventDefault();
+      e.stopPropagation();
+      done(`Mouse${e.button}`);
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('mousedown', onMouse, true);
+  }
+
+  focusJoin(): void {
+    (this.nickInput.value ? this.codeInput : this.nickInput).focus();
+  }
+
+  get nickname(): string {
+    return this.nickInput.value;
+  }
+}
+
+function headRow(cols: string[]): HTMLTableRowElement {
+  return h('tr', {}, ...cols.map((c) => h('th', { text: c })));
+}

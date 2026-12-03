@@ -1,0 +1,514 @@
+// Pure UI state: server JSON messages + the latest LocalFrame in, a display-ready view model out.
+// No DOM here, so all of the screen logic is unit-tested in Node. view.ts only renders `UiView`.
+import { CLASS_IDS, TICK_RATE, WEAPONS } from '@game/shared';
+import type {
+  ClassId,
+  KillWeapon,
+  LobbyPlayer,
+  MatchPhase,
+  MatchSettings,
+  PlayerId,
+  PlayerMatchStats,
+  ServerJsonMessage,
+} from '@game/shared';
+import {
+  CLASS_LABEL,
+  JOIN_ERROR,
+  WEAPON_LABEL,
+  formatClock,
+  formatKd,
+  formatPercent,
+} from './format';
+import type { LocalFrame } from './types';
+
+export const KILL_FEED_MAX = 5;
+export const KILL_FEED_MS = 5000;
+export const HIT_MARKER_MS = 250;
+export const DAMAGE_ARC_MS = 1000;
+/** Doc 06: respawn after 2 s. Only drives the countdown text; the server decides. */
+export const RESPAWN_MS = 2000;
+/** Sniper scope overlay once ADS is this far in. */
+export const SCOPE_AT = 0.9;
+
+export type Connection = 'idle' | 'connecting' | 'joined';
+
+interface KillFeedEntry {
+  key: number;
+  killerId: PlayerId;
+  victimId: PlayerId;
+  weapon: KillWeapon;
+  headshot: boolean;
+  at: number;
+}
+
+interface Death {
+  killerId: PlayerId;
+  weapon: KillWeapon;
+  at: number;
+}
+
+export interface UiState {
+  connection: Connection;
+  joinError: string | null;
+  me: PlayerId | null;
+  phase: MatchPhase;
+  hostId: PlayerId | null;
+  players: LobbyPlayer[];
+  settings: MatchSettings;
+  /** Every nickname seen, including players who left (kill feed after a leave). */
+  names: Map<PlayerId, string>;
+  startTick: number;
+  endsAtTick: number;
+  /** Kills/deaths tallied from kill events since the match started (no live scores on the wire). */
+  tally: Map<PlayerId, { kills: number; deaths: number }>;
+  killFeed: KillFeedEntry[];
+  hitMarker: { kind: 'body' | 'head' | 'kill'; at: number } | null;
+  damageArcs: { fromDir: number; at: number }[];
+  death: Death | null;
+  results: { winnerIds: PlayerId[]; stats: PlayerMatchStats[] } | null;
+  menuOpen: boolean;
+  settingsOpen: boolean;
+  scoreboardHeld: boolean;
+  frame: LocalFrame | null;
+}
+
+let feedKey = 0;
+
+export function initialState(): UiState {
+  return {
+    connection: 'idle',
+    joinError: null,
+    me: null,
+    phase: 'lobby',
+    hostId: null,
+    players: [],
+    settings: { map: '', scoreLimit: 0, timeLimitSec: 0 },
+    names: new Map(),
+    startTick: 0,
+    endsAtTick: 0,
+    tally: new Map(),
+    killFeed: [],
+    hitMarker: null,
+    damageArcs: [],
+    death: null,
+    results: null,
+    menuOpen: false,
+    settingsOpen: false,
+    scoreboardHeld: false,
+    frame: null,
+  };
+}
+
+const tallyOf = (s: UiState, id: PlayerId) => {
+  let t = s.tally.get(id);
+  if (!t) s.tally.set(id, (t = { kills: 0, deaths: 0 }));
+  return t;
+};
+
+/** Applies one server JSON message. Mutates and returns `s`. `now` = client ms (fades, timers). */
+export function applyMessage(s: UiState, msg: ServerJsonMessage, now: number): UiState {
+  switch (msg.t) {
+    case 'welcome':
+      s.connection = 'joined';
+      s.joinError = null;
+      s.me = msg.playerId;
+      s.menuOpen = false;
+      s.results = null;
+      s.death = null;
+      s.tally.clear();
+      s.killFeed = [];
+      applyLobby(s, msg.lobby);
+      break;
+    case 'joinRejected':
+      s.connection = 'idle';
+      s.joinError = JOIN_ERROR[msg.reason] ?? `Join rejected (${msg.reason}).`;
+      break;
+    case 'lobbyState': {
+      const wasResults = s.phase === 'results';
+      applyLobby(s, msg);
+      if (wasResults && msg.phase === 'lobby') s.results = null;
+      break;
+    }
+    case 'matchStart':
+      s.startTick = msg.startTick;
+      s.endsAtTick = msg.endsAtTick;
+      s.settings = { ...msg.settings };
+      s.tally.clear();
+      s.killFeed = [];
+      s.death = null;
+      s.results = null;
+      break;
+    case 'matchEnd':
+      s.results = { winnerIds: [...msg.winnerIds], stats: msg.stats };
+      for (const st of msg.stats) s.names.set(st.id, st.nickname);
+      s.death = null;
+      s.menuOpen = false;
+      break;
+    case 'kicked':
+      s.connection = 'idle';
+      s.joinError = 'You were kicked by the host.';
+      s.me = null;
+      break;
+    case 'event':
+      switch (msg.kind) {
+        case 'kill':
+          s.killFeed.push({
+            key: ++feedKey,
+            killerId: msg.killerId,
+            victimId: msg.victimId,
+            weapon: msg.weapon,
+            headshot: msg.headshot,
+            at: now,
+          });
+          if (s.killFeed.length > KILL_FEED_MAX)
+            s.killFeed.splice(0, s.killFeed.length - KILL_FEED_MAX);
+          tallyOf(s, msg.victimId).deaths++;
+          if (msg.killerId !== msg.victimId) tallyOf(s, msg.killerId).kills++;
+          if (msg.victimId === s.me)
+            s.death = { killerId: msg.killerId, weapon: msg.weapon, at: now };
+          break;
+        case 'hitConfirm':
+          s.hitMarker = { kind: msg.killed ? 'kill' : msg.headshot ? 'head' : 'body', at: now };
+          break;
+        case 'damaged':
+          s.damageArcs.push({ fromDir: msg.fromDir, at: now });
+          if (s.damageArcs.length > 8) s.damageArcs.shift();
+          break;
+        case 'spawn':
+          if (msg.playerId === s.me) s.death = null;
+          break;
+        case 'playerJoined':
+        case 'playerLeft':
+          s.names.set(msg.playerId, msg.nickname);
+          break;
+        case 'hostChanged':
+          s.hostId = msg.hostId;
+          break;
+      }
+      break;
+  }
+  return s;
+}
+
+function applyLobby(
+  s: UiState,
+  l: {
+    phase: MatchPhase;
+    hostId: PlayerId | null;
+    players: LobbyPlayer[];
+    settings: MatchSettings;
+  },
+) {
+  s.phase = l.phase;
+  s.hostId = l.hostId;
+  s.players = l.players.map((p) => ({ ...p }));
+  s.settings = { ...l.settings };
+  for (const p of l.players) s.names.set(p.id, p.nickname);
+  if (l.phase === 'lobby') s.death = null;
+}
+
+export function applyDisconnect(s: UiState, reason: string): UiState {
+  const kicked = s.joinError === 'You were kicked by the host.';
+  s.connection = 'idle';
+  s.me = null;
+  s.menuOpen = false;
+  s.settingsOpen = false;
+  s.results = null;
+  s.death = null;
+  if (!kicked) s.joinError = reason || 'Disconnected.';
+  return s;
+}
+
+// -----------------------------------------------------------------------------------------------
+// View model
+// -----------------------------------------------------------------------------------------------
+
+export type Screen = 'join' | 'lobby' | 'game' | 'results';
+
+export interface ScoreRow {
+  id: PlayerId;
+  nickname: string;
+  kills: number;
+  deaths: number;
+  kd: string;
+  me: boolean;
+  host: boolean;
+}
+
+export interface UiView {
+  screen: Screen;
+  connecting: boolean;
+  joinError: string | null;
+  lobby: {
+    isHost: boolean;
+    me: PlayerId | null;
+    players: { id: PlayerId; nickname: string; cls: string; host: boolean; me: boolean }[];
+    myClass: ClassId;
+    settings: MatchSettings;
+  };
+  /** Large center text: countdown "3", "2", "1". */
+  countdown: string | null;
+  hud: {
+    visible: boolean;
+    shield: number;
+    health: number;
+    shieldText: string;
+    healthText: string;
+    lowHealth: boolean;
+    ammoText: string;
+    weaponText: string;
+    pistolText: string;
+    reloading: boolean;
+    matchBar: string;
+    interactPrompt: string | null;
+    protected: boolean;
+    netText: string;
+  };
+  crosshair: { visible: boolean; gapPx: number };
+  scope: boolean;
+  hitMarker: { kind: 'body' | 'head' | 'kill'; opacity: number } | null;
+  damageArcs: { cssDeg: number; opacity: number }[];
+  killFeed: {
+    key: number;
+    killer: string;
+    victim: string;
+    weapon: string;
+    headshot: boolean;
+    mine: boolean;
+    opacity: number;
+  }[];
+  death: { killer: string; weapon: string; respawnText: string; myClass: ClassId } | null;
+  scoreboard: ScoreRow[] | null;
+  results: {
+    title: string;
+    rows: {
+      rank: number;
+      nickname: string;
+      winner: boolean;
+      me: boolean;
+      kills: number;
+      deaths: number;
+      kd: string;
+      damage: number;
+      headshots: number;
+      accuracy: string;
+      left: boolean;
+    }[];
+  } | null;
+  menuOpen: boolean;
+  settingsOpen: boolean;
+  wantsPointerLock: boolean;
+}
+
+/** Crosshair gap in px for a spread cone, given the horizontal FOV and the viewport width. */
+export function crosshairGapPx(spreadDeg: number, hfovDeg: number, widthPx: number): number {
+  const half = (Math.min(hfovDeg, 179) * Math.PI) / 360;
+  const sp = (Math.max(0, spreadDeg) * Math.PI) / 180;
+  return Math.round(4 + (Math.tan(sp) / Math.tan(half)) * (widthPx / 2));
+}
+
+/**
+ * CSS rotation (degrees, clockwise from the top) for a damage arc. `fromDir` is the world yaw
+ * from me toward the attacker; yaw is counter-clockwise-positive (D35), so a source to my left
+ * (fromDir = yaw + 90 deg) points at -90 deg (left of screen).
+ */
+export function damageArcCssDeg(fromDir: number, myYaw: number): number {
+  let rel = ((fromDir - myYaw) * 180) / Math.PI;
+  rel = ((((rel + 180) % 360) + 360) % 360) - 180;
+  return Math.round(-rel) || 0;
+}
+
+const fade = (at: number, now: number, ms: number) => Math.max(0, 1 - (now - at) / ms);
+
+export function scoreRows(s: UiState): ScoreRow[] {
+  return s.players
+    .map((p) => {
+      const t = s.tally.get(p.id) ?? { kills: 0, deaths: 0 };
+      return {
+        id: p.id,
+        nickname: p.nickname,
+        kills: t.kills,
+        deaths: t.deaths,
+        kd: formatKd(t.kills, t.deaths),
+        me: p.id === s.me,
+        host: p.id === s.hostId,
+      };
+    })
+    .sort(
+      (a, b) => b.kills - a.kills || a.deaths - b.deaths || a.nickname.localeCompare(b.nickname),
+    );
+}
+
+/** Drops expired transient effects so the state doesn't grow. Call before buildView. */
+export function prune(s: UiState, now: number): void {
+  s.killFeed = s.killFeed.filter((k) => now - k.at < KILL_FEED_MS);
+  s.damageArcs = s.damageArcs.filter((d) => now - d.at < DAMAGE_ARC_MS);
+  if (s.hitMarker && now - s.hitMarker.at >= HIT_MARKER_MS) s.hitMarker = null;
+}
+
+export interface ViewOptions {
+  viewportWidth: number;
+  showFps: boolean;
+  showPing: boolean;
+}
+
+export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
+  const f = s.frame;
+  const meRow = s.players.find((p) => p.id === s.me);
+  const myClass: ClassId = meRow?.cls ?? f?.cls ?? CLASS_IDS[1];
+  const inMatch = s.phase === 'countdown' || s.phase === 'playing';
+  const screen: Screen =
+    s.connection !== 'joined'
+      ? 'join'
+      : s.phase === 'results' && s.results
+        ? 'results'
+        : inMatch
+          ? 'game'
+          : s.phase === 'results'
+            ? 'game'
+            : 'lobby';
+  const name = (id: PlayerId) => s.names.get(id) ?? `#${id}`;
+
+  const tick = f?.serverTick ?? 0;
+  const countdown =
+    screen === 'game' && s.phase === 'countdown'
+      ? String(Math.max(1, Math.ceil((s.startTick - tick) / TICK_RATE)))
+      : null;
+
+  const rows = scoreRows(s);
+  const myKills = s.tally.get(s.me ?? -1)?.kills ?? 0;
+  const leader = rows[0]?.kills ?? 0;
+  const timeLeft = (s.endsAtTick - Math.max(tick, s.startTick)) / TICK_RATE;
+  const matchBar =
+    s.phase === 'playing'
+      ? `${formatClock(timeLeft)}   You ${myKills} · Leader ${leader} / ${s.settings.scoreLimit}`
+      : '';
+
+  const alive = !!f?.alive && s.phase === 'playing';
+  const holdingPistol = f?.weapon === 'pistol';
+  const sniperAds = !!f && f.weapon === 'sniper' && f.adsT >= SCOPE_AT && alive;
+  const overlay = s.menuOpen || s.settingsOpen;
+
+  const death =
+    screen === 'game' && s.phase === 'playing' && !alive && s.me !== null
+      ? s.death
+        ? {
+            killer: name(s.death.killerId),
+            weapon: WEAPON_LABEL[s.death.weapon],
+            respawnText: `Respawning in ${Math.max(0, (RESPAWN_MS - (now - s.death.at)) / 1000).toFixed(1)} s`,
+            myClass,
+          }
+        : { killer: '', weapon: '', respawnText: 'Spawning…', myClass }
+      : null;
+
+  const net: string[] = [];
+  if (opts.showFps && f?.fps != null) net.push(`${Math.round(f.fps)} fps`);
+  if (opts.showPing && f?.pingMs != null) net.push(`${Math.round(f.pingMs)} ms`);
+  return {
+    screen,
+    connecting: s.connection === 'connecting',
+    joinError: s.joinError,
+    lobby: {
+      isHost: s.me !== null && s.me === s.hostId,
+      me: s.me,
+      players: s.players.map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        cls: CLASS_LABEL[p.cls],
+        host: p.id === s.hostId,
+        me: p.id === s.me,
+      })),
+      myClass,
+      settings: { ...s.settings },
+    },
+    countdown,
+    hud: {
+      visible: screen === 'game' && alive,
+      shield: f ? Math.max(0, Math.min(100, f.shield)) : 0,
+      health: f ? Math.max(0, Math.min(100, f.health)) : 0,
+      shieldText: f ? String(Math.ceil(f.shield)) : '0',
+      healthText: f ? String(Math.ceil(f.health)) : '0',
+      lowHealth: !!f && f.health <= 30,
+      ammoText: f
+        ? holdingPistol
+          ? `${f.pistolMag} / ${f.pistolReserve}`
+          : `${f.mag} / ${f.reserve}`
+        : '',
+      weaponText: f ? WEAPONS[f.weapon].name : '',
+      // The other gun's ammo, in small text.
+      pistolText: !f
+        ? ''
+        : holdingPistol
+          ? `${WEAPONS[f.cls].name} ${f.mag} / ${f.reserve}`
+          : `Pistol ${f.pistolMag} / ${f.pistolReserve}`,
+      reloading: !!f?.reloading,
+      matchBar,
+      interactPrompt: alive ? (f?.interactPrompt ?? null) : null,
+      protected: alive && !!f?.spawnProtected,
+      netText: net.join('  '),
+    },
+    crosshair: {
+      visible: alive && !sniperAds && !overlay && !s.scoreboardHeld,
+      gapPx: f ? crosshairGapPx(f.spreadDeg, f.hfovDeg, opts.viewportWidth) : 4,
+    },
+    scope: sniperAds && !overlay,
+    hitMarker: s.hitMarker
+      ? { kind: s.hitMarker.kind, opacity: fade(s.hitMarker.at, now, HIT_MARKER_MS) }
+      : null,
+    damageArcs: alive
+      ? s.damageArcs.map((d) => ({
+          cssDeg: damageArcCssDeg(d.fromDir, f!.yaw),
+          opacity: fade(d.at, now, DAMAGE_ARC_MS),
+        }))
+      : [],
+    killFeed:
+      screen === 'game'
+        ? s.killFeed.map((k) => ({
+            key: k.key,
+            killer: name(k.killerId),
+            victim: name(k.victimId),
+            weapon: WEAPON_LABEL[k.weapon],
+            headshot: k.headshot,
+            mine: k.killerId === s.me || k.victimId === s.me,
+            opacity: Math.min(1, fade(k.at, now, KILL_FEED_MS) * 4),
+          }))
+        : [],
+    death: overlay ? null : death,
+    scoreboard: screen === 'game' && s.scoreboardHeld && !overlay ? rows : null,
+    results: screen === 'results' && s.results ? buildResults(s) : null,
+    menuOpen: s.menuOpen && s.connection === 'joined',
+    settingsOpen: s.settingsOpen,
+    wantsPointerLock: screen === 'game' && !overlay,
+  };
+}
+
+function buildResults(s: UiState): NonNullable<UiView['results']> {
+  const r = s.results!;
+  const winners = new Set(r.winnerIds);
+  const iWon = s.me !== null && winners.has(s.me);
+  const winnerNames = r.stats.filter((st) => winners.has(st.id)).map((st) => st.nickname);
+  const title =
+    winnerNames.length === 0
+      ? 'Match over'
+      : iWon
+        ? winnerNames.length > 1
+          ? 'Shared win!'
+          : 'You win!'
+        : `${winnerNames.join(' & ')} ${winnerNames.length > 1 ? 'win' : 'wins'}`;
+  return {
+    title,
+    rows: r.stats.map((st, i) => ({
+      rank: i + 1,
+      nickname: st.nickname,
+      winner: winners.has(st.id),
+      me: st.id === s.me,
+      kills: st.kills,
+      deaths: st.deaths,
+      kd: st.kd.toFixed(2),
+      damage: Math.round(st.damageDealt),
+      headshots: st.headshots,
+      accuracy: formatPercent(st.accuracy),
+      left: st.left,
+    })),
+  };
+}
