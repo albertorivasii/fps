@@ -6,6 +6,7 @@ import { DEG2RAD, viewDir } from '../math/vec3';
 import { createPlayerState, spawnPlayer } from './state';
 import type { InputCmd, PlayerState, WeaponStepResult } from './types';
 import {
+  FIRE_BUFFER_TICKS,
   FIRE_INTERVAL_TICKS,
   MELEE_COOLDOWN_TICKS,
   SPRINT_OUT_TICKS,
@@ -67,9 +68,35 @@ describe('fire timing', () => {
     expect(shotCount(run(p, 0, 60, Button.Fire))).toBe(1);
     const q = spawn('ar');
     q.weapon.active = 'pistol';
-    // Press on every even tick: wants 30 shots/s. The 9-tick cooldown drops early presses, so the
-    // next accepted press is tick 10: shots at 0, 10, ..., 50.
-    expect(shotCount(run(q, 0, 60, (t) => (t % 2 === 0 ? Button.Fire : 0)))).toBe(6);
+    // Press on every even tick: wants 30 shots/s. Presses within 6 ticks of ready are buffered
+    // (D101a), so each shot lands exactly when the 9-tick cooldown ends: 0, 9, ..., 54 = 400 RPM.
+    expect(shotCount(run(q, 0, 60, (t) => (t % 2 === 0 ? Button.Fire : 0)))).toBe(7);
+  });
+
+  it('buffers a semi/bolt press made within 100 ms (6 ticks) of ready, even if released', () => {
+    expect(FIRE_BUFFER_TICKS).toBe(6);
+    const p = spawn('ar');
+    p.weapon.active = 'pistol';
+    // Shot at 0, ready at 9. A one-tick tap at tick 3 (6 ticks early) fires on tick 9.
+    const rs = run(p, 0, 20, (t) => (t === 0 || t === 3 ? Button.Fire : 0));
+    expect(rs.map((r, t) => (r.shots.length ? t : -1)).filter((t) => t >= 0)).toEqual([0, 9]);
+    // A tap 7 ticks early (tick 2) is too early and is dropped.
+    const q = spawn('ar');
+    q.weapon.active = 'pistol';
+    const rq = run(q, 0, 20, (t) => (t === 0 || t === 2 ? Button.Fire : 0));
+    expect(shotCount(rq)).toBe(1);
+  });
+
+  it('a buffered press is dropped if something else blocks the ready tick', () => {
+    const p = spawn('sniper');
+    run(p, 0, 1, Button.Fire);
+    // Tap 3 ticks before ready, then swap: the swap is still running at the ready tick.
+    const ready = FIRE_INTERVAL_TICKS.sniper;
+    run(p, 1, ready - 3, 0);
+    run(p, ready - 3, ready - 2, Button.Fire);
+    run(p, ready - 2, ready - 1, Button.SwitchWeapon);
+    const after = run(p, ready - 1, ready + SWAP_TICKS + 30, 0);
+    expect(shotCount(after)).toBe(0);
   });
 
   it('sniper is bolt action: one shot per 1.1 s even when tapping', () => {
@@ -256,10 +283,15 @@ describe('spread and recoil', () => {
     expect(a).toEqual(b);
   });
 
-  it('recoil kicks up per shot, then recovers after firing stops', () => {
+  it('recoil kicks up per shot, partly recovers while firing, then fully after firing stops', () => {
     const p = spawn('ar');
     run(p, 0, 30, Button.Fire);
-    expect(p.weapon.recoilPitch).toBeCloseTo(5 * WEAPONS.ar.recoilKickDeg * DEG2RAD);
+    // 5 shots in 30 ticks; recovery at recoilRecoverWhileFiringFrac runs on all 30 ticks (D101c).
+    const ar = WEAPONS.ar;
+    const kick = 5 * ar.recoilKickDeg;
+    const recovered = 30 * ((ar.recoilRecoverDegPerSec * ar.recoilRecoverWhileFiringFrac) / 60);
+    expect(p.weapon.recoilPitch).toBeCloseTo((kick - recovered) * DEG2RAD, 9);
+    expect(p.weapon.recoilPitch).toBeGreaterThan(0);
     // Later shots aim higher than the first.
     const q = spawn('ar');
     const shots = run(q, 0, 60, Button.Fire).flatMap((r) => r.shots);
