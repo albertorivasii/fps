@@ -16,14 +16,18 @@ Phases 1 and 2 are merged on `main`. Phase 3 is in progress: combat, match flow,
 | C | Shared sim: Rapier movement, weapons, damage, hitboxes | D52–D61, D67 |
 | B | Client render, input, `/?offline` sandbox, `/?debug=map` | D62–D66 |
 
-## In progress
+## In progress (final roster, session 2)
 
-| Track | Worker session | Worktree / branch | State |
-|---|---|---|---|
-| E Match flow | `worker-node-2` | `../work-game-e` / `track/e-match` | 3 commits written (protocol v2 Kick, MatchController, DEV_AUTOSTART). Being verified before merge |
-| D Combat | `worker-node-1` | `../work-game-d` / `track/d-combat` | About 1.3k lines of WIP (hitscan, lag comp, drops, spawn selection, stats). Resuming |
-| N Client netcode | `worker-node-3` | `../work-game-n` / `track/n-netcode` | About 500 lines of WIP (prediction, snapshot buffer, clock, lag sim). Resuming |
-| F UI/HUD | `worker-node-2` (after E) | `../work-game-f` / `track/f-ui` | Not started |
+| Track | Worker session | Was previously | Worktree / branch | State |
+|---|---|---|---|---|
+| E Match flow | `worker-node-3` | `work-game-0e` | `../work-game-e` / `track/e-match` | Core merged on main (`51c06e9`). The seam with D, DEV_AUTOSTART and test updates are still uncommitted, so a follow-up commit is coming |
+| D Combat | `worker-node-2` | `work-game-6b` | `../work-game-d` / `track/d-combat` | Committed `34c84e3` + prettier fix `400c5ff`. Rebasing and wiring into createGameServer |
+| N Client netcode | `worker-node-1` | `work-game-66` | `../work-game-n` / `track/n-netcode` | About 500 lines of uncommitted WIP in `net/`. Resuming |
+| F UI/HUD | `worker-node-3` (after E) | — | `../work-game-f` / `track/f-ui` | Not started |
+
+Seams the workers agree among themselves: N↔F (UI view-model), D↔E (kill, spawn and stats wiring), N↔D (hitConfirm, damaged and drops events).
+
+**Lesson from this restart:** sessions that come back renamed may still have their old context. Ask each one what it was before assigning work, and send one roster to everyone at once.
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
@@ -33,8 +37,8 @@ Phases 1 and 2 are merged on `main`. Phase 3 is in progress: combat, match flow,
 
 ## Session history
 - **Session 1 (2026-12-01):** design docs; phase 1 run by subagents (S, H, G); phase 2 run by peer sessions `work-game-6b` (C), `work-game-0e` (A, E) and `work-game-66` (B, N).
-- **Session 2 (2026-12-02):** peer sessions restarted as `worker-node-1/2/3` and resumed from the worktrees above.
+- **Session 2 (2026-12-02):** the peer sessions came back renamed `worker-node-1/2/3` (ex-66, ex-6b, ex-0e) with their context intact. The first assignments were wrong and were corrected with a single final roster.
 
 ## How to resume after a restart
-- **Manager:** read this page and run `git worktree list` and `git log main..track/<x>` for each in-progress branch. Look for uncommitted work in each worktree, then re-brief the workers using `workstreams.md`.
+- **Manager:** ask each worker session what it was previously before assigning. Then read this page and run `git worktree list` and `git log main..track/<x>` for each in-progress branch. Look for uncommitted work in each worktree, then re-brief the workers using `workstreams.md`.
 - **Workers:** read `CLAUDE.md`, this page, then your track in `workstreams.md`. Your worktree may contain uncommitted work from a previous session: review it before starting over.
