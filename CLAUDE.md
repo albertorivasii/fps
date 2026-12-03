@@ -7,6 +7,7 @@ Before doing anything, read `docs/README.md`, then `docs/decisions.md`, then `do
 - Only edit the paths your track owns (see `docs/workstreams.md`). Put requests for changes elsewhere under "Cross-track requests" in that file.
 - `packages/shared` is the contract. It has no I/O, and all tuning numbers live in `packages/shared/src/config`.
 - The server is authoritative. Clients send inputs only.
+- **CPU budget (shared machine):** headless Chrome renders WebGL in software (SwiftShader) and costs about 4–5 cores per tab. Only ONE headless-browser session may run across all agents at a time; ask the manager (`game-manager`) for the slot. Use `preset=low` and a 640x360 window, take your screenshots, then kill Chrome immediately. Prefer Node tests (fake clients, sim, codec) over browsers. Kill any dev or game server you started when you're done. Run heavy builds (textures) with `nice -n 10` and 1–2 workers.
 - No audio in v1. Don't add sound code or sound assets.
 - If something is undecided, use the recommended default in `docs/15-open-questions.md`.
 - When you make a new decision, add a row to `docs/decisions.md`. Update docs in the same commit as code that changes them.

@@ -25,7 +25,8 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 4. **Undecided item?** Use the recommended default in `15-open-questions.md`. Don't invent new behavior silently. If it isn't listed, add it there.
 5. **Tests:** each track ships Vitest tests for its logic. `pnpm test` and `pnpm typecheck` must pass before merging.
 6. **Don't tick tasks yourself.** List the checklist items you finished in your report, and the manager ticks them in this file.
-7. **One branch per track:** `track/<letter>-<name>` (e.g. `track/c-movement`). Rebase on `main` often.
+7. **Shared CPU:** at most ONE headless browser at a time across all agents (ask the manager), at low preset in a small window, killed right after use. Clean up your own servers. Run heavy builds with `nice`.
+8. **One branch per track:** `track/<letter>-<name>` (e.g. `track/c-movement`). Rebase on `main` often.
 
 ## Dependency graph
 
