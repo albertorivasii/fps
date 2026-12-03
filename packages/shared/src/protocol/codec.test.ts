@@ -35,7 +35,8 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 3 (v2 Kick, v3 own-entry f64 pos/vel)', () => expect(PROTOCOL_VERSION).toBe(3));
+  it('is 4 (v2 Kick, v3 own-entry f64 pos/vel, v4 Scoreboard)', () =>
+    expect(PROTOCOL_VERSION).toBe(4));
 });
 
 describe('Input', () => {
@@ -267,6 +268,13 @@ describe('JSON messages', () => {
       { t: 'welcome', playerId: 1, tickRate: 60, snapshotRate: 30, serverTick: 5, lobby },
       { t: 'joinRejected', reason: 'full' },
       { t: 'kicked' },
+      {
+        t: 'scoreboard',
+        scores: [
+          { id: 1, kills: 7, deaths: 2, damage: 1450, pingMs: 38 },
+          { id: 4, kills: 0, deaths: 0, damage: 0, pingMs: null },
+        ],
+      },
       { t: 'lobbyState', ...lobby },
       {
         t: 'matchStart',
