@@ -27,6 +27,8 @@ export interface EnvLook {
   /** `scene.environmentIntensity` with the gradient sky, then with the HDRI. */
   iblGradient: number;
   iblHdri: number;
+  /** Environment intensity for the first-person gun and arms (`Viewmodel.setEnvironment`). */
+  viewmodelIbl: number;
   /** Shadow edge blur in texels (PCF). Overcast light gets wide, soft edges. */
   shadowRadius: number;
   /** Move the HDRI's sun to the map sun's elevation (see `skyWarp`). Off when the sky has no clear sun. */
@@ -45,6 +47,7 @@ export const ENV_LOOKS: Record<string, EnvLook> = {
     hemi: 0.35,
     iblGradient: 0.8,
     iblHdri: 1,
+    viewmodelIbl: 0.8,
     shadowRadius: 1,
     matchSunElevation: true,
   },
@@ -60,24 +63,27 @@ export const ENV_LOOKS: Record<string, EnvLook> = {
     hemi: 0.55,
     iblGradient: 1,
     iblHdri: 1,
+    viewmodelIbl: 0.8,
     shadowRadius: 2.5,
     matchSunElevation: false,
   },
-  // Poly Haven "industrial_sunset_02_puresky": low orange sun under a cooling blue sky. Its sun sits
-  // 2.3° above the horizon, far below any playable map sun (Drydock: 27°), which is more than a clean
-  // stretch can cover, so the sky keeps its shape and only the bearing is matched.
+  // Poly Haven "small_harbour_sunset": hazy golden hour over water. Its sky is close to neutral (measured
+  // sky light R:G:B about 0.72:0.78:0.95, with the sun 1.03:0.94:1.01), so shade reads grey-warm, not blue;
+  // the warm hemisphere fill pushes it a little further. The sun sits 10.1° up, which the sky warp can
+  // put exactly on a map sun up to 20.2° (twice as high).
   harbor_sunset: {
-    sunColor: '#ffb070',
-    zenith: '#2f4f86',
-    zenithMix: 0.85,
+    sunColor: '#ffb478',
+    zenith: '#9aa3b5',
+    zenithMix: 0.6,
     sunDisc: 5,
     sunGlow: 0.6,
     horizonGlow: 0.5,
-    hemi: 0.3,
-    iblGradient: 0.7,
-    iblHdri: 0.55,
+    hemi: 0.9,
+    iblGradient: 0.8,
+    iblHdri: 1,
+    viewmodelIbl: 0.8,
     shadowRadius: 1.5,
-    matchSunElevation: false,
+    matchSunElevation: true,
   },
 };
 
@@ -284,6 +290,8 @@ export interface MapLighting {
   sun: THREE.DirectionalLight;
   sky: THREE.Mesh;
   fit: ShadowFit;
+  /** The look in use (from the map's `env.hdri`). */
+  look: EnvLook;
   applyPreset(p: GraphicsPreset): void;
   /** Resolves once the HDRI (if any) is in use; `scene.environment` may have changed by then. */
   ready: Promise<void>;
@@ -457,6 +465,7 @@ export function setupEnvironment(
     sun,
     sky,
     fit,
+    look,
     applyPreset,
     ready,
     dispose() {

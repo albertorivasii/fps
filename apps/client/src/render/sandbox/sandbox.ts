@@ -102,9 +102,11 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
 
   const fp = new FirstPersonCamera();
   const viewmodel = new Viewmodel();
-  viewmodel.setEnvironment(scene.environment);
+  viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
   void viewmodel.loadModels(gr.three);
-  void lighting.ready.then(() => viewmodel.setEnvironment(scene.environment));
+  void lighting.ready.then(() =>
+    viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl),
+  );
   const offResize = gr.onResize((w, h) => {
     fp.setAspect(w / h);
     viewmodel.setAspect(w / h);

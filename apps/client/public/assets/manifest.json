@@ -552,16 +552,16 @@
       "sunDir": [0.3695, 0.9253, 0.085]
     },
     "harbor_sunset": {
-      "source": "industrial_sunset_02_puresky",
+      "source": "small_harbour_sunset",
       "ibl": {
         "path": "env/harbor_sunset_1k.hdr",
-        "bytes": 1075650
+        "bytes": 1499733
       },
       "sky": {
         "path": "env/harbor_sunset_sky_2k.ktx2",
-        "bytes": 157401
+        "bytes": 268223
       },
-      "sunDir": [0.808, 0.0399, 0.5878]
+      "sunDir": [0.7925, 0.176, 0.584]
     }
   },
   "models": {
