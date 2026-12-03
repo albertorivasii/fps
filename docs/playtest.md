@@ -1,0 +1,65 @@
+# Playtest checklist (v1 MVP)
+
+Run this at each milestone merge and before deploying. The checklist was drafted by `worker-node-3` and is kept by the manager.
+
+**Setup:** run `pnpm dev`, then open two tabs (A and B) at http://localhost:5173. Repeat the whole run with `?lag=100&jitter=20` on both tabs. To fill the room, use `corepack pnpm --filter @game/server exec tsx scripts/loadtest.ts --url ws://localhost:8080/ws --code <INVITE_CODE>`. For solo checks, set `MIN_PLAYERS_TO_START=1` and `DEV_AUTOSTART=1` (D74).
+
+## Join (doc 06)
+- [ ] A wrong invite code shows an inline error, and the form stays usable.
+- [ ] An empty or invalid nickname is rejected with a clear message.
+- [ ] A duplicate nickname gets a `#2` suffix (D46). It is not rejected.
+- [ ] A 7th player (MAX_PLAYERS=6) sees "full".
+- [ ] After a reload, the nickname is remembered and the invite code is not.
+
+## Lobby
+- [ ] The first player gets the crown. Only the host sees enabled map/score/time selects, Start Match, and Kick.
+- [ ] Settings changes and class picks reach the other tab within about 1 s.
+- [ ] Kick: the kicked tab lands on Join with "You were kicked by the host."
+- [ ] When the host leaves, the crown moves to the longest-connected player.
+
+## Countdown → playing
+- [ ] Both tabs show 3-2-1, and nobody can move during it.
+- [ ] Everyone spawns with the "Protected" badge. It goes away after its duration or on the first shot.
+- [ ] Clicking the canvas locks the pointer. Esc opens the menu while the match keeps running. Resume locks the pointer again.
+
+## Combat and HUD
+- [ ] The crosshair widens when you move or fire. The sniper scope overlay appears at full ADS.
+- [ ] Hit markers show only for confirmed hits: white for body, red for head, a large X for a kill.
+- [ ] The victim sees a damage arc pointing at the shooter. Turn around and check the arc rotates correctly.
+- [ ] Shields drain before health. Low health shows red.
+- [ ] Ammo counts down, "Reloading…" appears during a reload, and the pistol ammo shows under the primary.
+- [ ] The kill feed shows killer, weapon, victim and a headshot mark. Your own kills are highlighted. Entries fade after about 5 s.
+- [ ] Next to a dropped weapon of a different class, "Hold E — swap for …" appears and the swap works.
+
+## Death and respawn
+- [ ] The death screen shows "Killed by X (weapon)" and a countdown of about 2 s.
+- [ ] Keys 1/2/3 or a click change the class for the next life, and you respawn with that class.
+
+## Scoreboard (D87)
+- [ ] Holding Tab shows the scoreboard and hides the crosshair.
+- [ ] Kills and deaths update right after each kill. Damage updates about once a second.
+- [ ] Ping shows "—" briefly, then a value. With ?lag=100 the ping is NOT inflated, because the browser answers control pings itself.
+- [ ] A 3rd tab joining mid-match sees the current scores right away and spawns within about 2 s of picking a class.
+- [ ] The match bar shows time left, your kills, the leader's kills, and the limit.
+
+## Match end and results
+- [ ] With a low score limit, the match ends for everyone at the same moment.
+- [ ] The time limit ends the match. So does dropping below 2 players.
+- [ ] Results show the title ("You win!" / the winner / a shared win), the ranked table, and "(left)" for players who left.
+- [ ] After about 20 s both tabs return to the lobby, and a new match can start.
+
+## Settings (Esc → Settings, or the lobby Settings button)
+- [ ] Sensitivity, ADS multiplier, invert Y, FOV, ADS/crouch hold or toggle, graphics preset, and show FPS/ping all apply immediately and survive a reload.
+- [ ] Rebinding works, and the old action loses the key. Esc cancels a capture.
+
+## Network robustness
+- [ ] With ?lag=100&jitter=20, movement feels responsive (prediction), remote players move smoothly, and nothing rubber-bands while standing still.
+- [ ] Closing a tab mid-match: the others see the leave, and the match continues or ends correctly.
+- [ ] Restarting the server: the client shows the disconnect reason on Join.
+
+## Out of scope for v1
+- Audio (D33).
+
+## Run log
+| Date | Build (main) | Who | Result | Issues |
+|---|---|---|---|---|

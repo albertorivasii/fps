@@ -9,6 +9,7 @@ Design docs for a browser FPS: a fast-paced, free-for-all multiplayer shooter fo
 | # | Doc | What it decides |
 |---|---|---|
 | — | [status.md](status.md) | Live status: what's merged, who's on what, next steps |
+| — | [playtest.md](playtest.md) | Manual end-to-end checklist + run log |
 | — | [decisions.md](decisions.md) | One-line log of every locked decision. Check here first. |
 | — | [workstreams.md](workstreams.md) | How the work splits across parallel agents: tracks, owned paths, dependencies, task lists |
 | 00 | [00-overview.md](00-overview.md) | Pitch, pillars, v1 vs v2 scope |
