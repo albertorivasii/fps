@@ -32,11 +32,17 @@
 
 | Task | Worker | Branch | State |
 |---|---|---|---|
-| Map 2: Downtown Crossroads (`downtown-crossroads.json` + registry) | `worker-node-1` | `track/g-downtown` | Assigned |
-| Map 3: Drydock (`drydock.json` + registry) | `worker-node-3` | `track/g-drydock` | Assigned |
-| Polish (I2): materials for maps 2–3, FP arms, crouch pose, gun wrist/pitch, sky/sun match, preset texture reload | `worker-node-2` | `track/i2-polish` | Assigned |
+| Map 2: Downtown Crossroads (`downtown-crossroads.json` + registry) | `worker-node-1` | `track/g-downtown` | Building |
+| Map 3: Drydock (`drydock.json` + registry) | `worker-node-3` | `track/g-drydock` | Building |
+| Polish (I2): materials for maps 2–3, FP arms, crouch pose, gun wrist/pitch, sky/sun match, preset texture reload | `worker-node-2` | `track/i2-polish` | Building |
 
 **Browser slot queue:** whoever asks first. One at a time, 640x360, preset=low, kill Chrome after. **Seams:** `maps/index.ts` is touched by both map branches, so the second to merge rebases. Map docs name the material ids that `worker-node-2` must supply. Map workers can use placeholder materials until those land.
+
+**Agreed material ids (2026-12-02, all three workers confirmed):**
+- **Downtown:** asphalt, asphalt_wet, sidewalk, brick, storefront_glass, metal, plaster, taxi_yellow, barrier_orange. Reused: concrete, rusted_metal, wood, wood_crate. HDRI `overcast_city`.
+- **Drydock:** concrete_wet, container_red/blue/green/yellow, ship_hull, steel_grating. Reused: concrete, rusted_metal, wood, wood_crate. HDRI `harbor_sunset`.
+
+**Worktrees:** `work-game-n` (g-downtown), `work-game-e` (g-drydock), `../work-game-i2` (i2-polish). All three are working; each re-confirmed its task after compaction.
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
