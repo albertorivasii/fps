@@ -8,10 +8,19 @@
     "rusted_metal": { "source": "ambientcg", "id": "Metal021" },
     "wood_crate": { "source": "ambientcg", "id": "Planks040" },
     "wood": { "source": "ambientcg", "id": "Planks037A" },
-    "canvas": { "source": "ambientcg", "id": "Fabric061", "tint": "#cdb38a" }
+    "canvas": { "source": "ambientcg", "id": "Fabric061", "tint": "#cdb38a" },
+    "asphalt": { "source": "ambientcg", "id": "Asphalt015" },
+    "sidewalk": { "source": "ambientcg", "id": "PavingStones128" },
+    "brick": { "source": "ambientcg", "id": "Bricks059" },
+    "plaster": { "source": "ambientcg", "id": "PaintedPlaster017" },
+    "metal": { "source": "ambientcg", "id": "MetalPlates013" },
+    "container": { "source": "ambientcg", "id": "CorrugatedSteel005", "neutral": 0.8 },
+    "steel_grating": { "source": "ambientcg", "id": "MetalWalkway006", "opaque": true }
   },
   "hdris": {
-    "desert_noon": { "source": "polyhaven", "id": "goegap", "author": "Greg Zaal" }
+    "desert_noon": { "source": "polyhaven", "id": "goegap", "author": "Greg Zaal" },
+    "overcast_city": { "source": "polyhaven", "id": "overcast_soil_puresky" },
+    "harbor_sunset": { "source": "polyhaven", "id": "industrial_sunset_02_puresky" }
   },
   "models": {
     "soldier": {
