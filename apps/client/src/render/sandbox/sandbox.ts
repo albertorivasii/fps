@@ -186,6 +186,10 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   let seq = 0;
   let acc = 0;
   let prev = clonePlayerState(player);
+  // Dev: `?slow=0.1` runs the sandbox (sim and viewmodel) at a fraction of real time, so short
+  // animations can be looked at frame by frame in a slow headless browser.
+  const slow = Number(new URLSearchParams(location.search).get('slow'));
+  const timeScale = slow > 0 && slow <= 1 ? slow : 1;
   let last = performance.now();
   let time = 0;
   const fps = new FpsCounter();
@@ -225,7 +229,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min((now - last) / 1000, 0.25);
+    const dt = Math.min((now - last) / 1000, 0.25) * timeScale;
     last = now;
     time += dt;
     acc += dt;
