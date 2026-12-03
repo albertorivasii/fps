@@ -1,0 +1,396 @@
+{
+  "materials": {
+    "sand": {
+      "source": "Ground080",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/sand/sand_2k_albedo.ktx2",
+            "bytes": 670668
+          },
+          "normal": {
+            "path": "textures/sand/sand_2k_normal.ktx2",
+            "bytes": 914988
+          },
+          "orm": {
+            "path": "textures/sand/sand_2k_orm.ktx2",
+            "bytes": 653538
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/sand/sand_1k_albedo.ktx2",
+            "bytes": 173450
+          },
+          "normal": {
+            "path": "textures/sand/sand_1k_normal.ktx2",
+            "bytes": 257214
+          },
+          "orm": {
+            "path": "textures/sand/sand_1k_orm.ktx2",
+            "bytes": 171348
+          }
+        }
+      },
+      "hasAo": true,
+      "hasMetalness": false
+    },
+    "rock": {
+      "source": "Rock061",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/rock/rock_2k_albedo.ktx2",
+            "bytes": 684485
+          },
+          "normal": {
+            "path": "textures/rock/rock_2k_normal.ktx2",
+            "bytes": 977316
+          },
+          "orm": {
+            "path": "textures/rock/rock_2k_orm.ktx2",
+            "bytes": 762852
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/rock/rock_1k_albedo.ktx2",
+            "bytes": 183121
+          },
+          "normal": {
+            "path": "textures/rock/rock_1k_normal.ktx2",
+            "bytes": 282109
+          },
+          "orm": {
+            "path": "textures/rock/rock_1k_orm.ktx2",
+            "bytes": 204858
+          }
+        }
+      },
+      "hasAo": true,
+      "hasMetalness": false
+    },
+    "adobe_wall": {
+      "source": "Clay009",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/adobe_wall/adobe_wall_2k_albedo.ktx2",
+            "bytes": 606276
+          },
+          "normal": {
+            "path": "textures/adobe_wall/adobe_wall_2k_normal.ktx2",
+            "bytes": 796319
+          },
+          "orm": {
+            "path": "textures/adobe_wall/adobe_wall_2k_orm.ktx2",
+            "bytes": 543173
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/adobe_wall/adobe_wall_1k_albedo.ktx2",
+            "bytes": 151643
+          },
+          "normal": {
+            "path": "textures/adobe_wall/adobe_wall_1k_normal.ktx2",
+            "bytes": 201789
+          },
+          "orm": {
+            "path": "textures/adobe_wall/adobe_wall_1k_orm.ktx2",
+            "bytes": 115674
+          }
+        }
+      },
+      "hasAo": false,
+      "hasMetalness": false
+    },
+    "concrete": {
+      "source": "Concrete047A",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/concrete/concrete_2k_albedo.ktx2",
+            "bytes": 788523
+          },
+          "normal": {
+            "path": "textures/concrete/concrete_2k_normal.ktx2",
+            "bytes": 881445
+          },
+          "orm": {
+            "path": "textures/concrete/concrete_2k_orm.ktx2",
+            "bytes": 654106
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/concrete/concrete_1k_albedo.ktx2",
+            "bytes": 198099
+          },
+          "normal": {
+            "path": "textures/concrete/concrete_1k_normal.ktx2",
+            "bytes": 229150
+          },
+          "orm": {
+            "path": "textures/concrete/concrete_1k_orm.ktx2",
+            "bytes": 162934
+          }
+        }
+      },
+      "hasAo": true,
+      "hasMetalness": false
+    },
+    "rusted_metal": {
+      "source": "Metal021",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/rusted_metal/rusted_metal_2k_albedo.ktx2",
+            "bytes": 714132
+          },
+          "normal": {
+            "path": "textures/rusted_metal/rusted_metal_2k_normal.ktx2",
+            "bytes": 358372
+          },
+          "orm": {
+            "path": "textures/rusted_metal/rusted_metal_2k_orm.ktx2",
+            "bytes": 770070
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/rusted_metal/rusted_metal_1k_albedo.ktx2",
+            "bytes": 190060
+          },
+          "normal": {
+            "path": "textures/rusted_metal/rusted_metal_1k_normal.ktx2",
+            "bytes": 120039
+          },
+          "orm": {
+            "path": "textures/rusted_metal/rusted_metal_1k_orm.ktx2",
+            "bytes": 209241
+          }
+        }
+      },
+      "hasAo": false,
+      "hasMetalness": true
+    },
+    "wood_crate": {
+      "source": "Planks040",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/wood_crate/wood_crate_2k_albedo.ktx2",
+            "bytes": 731152
+          },
+          "normal": {
+            "path": "textures/wood_crate/wood_crate_2k_normal.ktx2",
+            "bytes": 677092
+          },
+          "orm": {
+            "path": "textures/wood_crate/wood_crate_2k_orm.ktx2",
+            "bytes": 506360
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/wood_crate/wood_crate_1k_albedo.ktx2",
+            "bytes": 190546
+          },
+          "normal": {
+            "path": "textures/wood_crate/wood_crate_1k_normal.ktx2",
+            "bytes": 173776
+          },
+          "orm": {
+            "path": "textures/wood_crate/wood_crate_1k_orm.ktx2",
+            "bytes": 123978
+          }
+        }
+      },
+      "hasAo": true,
+      "hasMetalness": true
+    },
+    "wood": {
+      "source": "Planks037A",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/wood/wood_2k_albedo.ktx2",
+            "bytes": 711588
+          },
+          "normal": {
+            "path": "textures/wood/wood_2k_normal.ktx2",
+            "bytes": 501704
+          },
+          "orm": {
+            "path": "textures/wood/wood_2k_orm.ktx2",
+            "bytes": 601168
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/wood/wood_1k_albedo.ktx2",
+            "bytes": 186943
+          },
+          "normal": {
+            "path": "textures/wood/wood_1k_normal.ktx2",
+            "bytes": 104988
+          },
+          "orm": {
+            "path": "textures/wood/wood_1k_orm.ktx2",
+            "bytes": 160729
+          }
+        }
+      },
+      "hasAo": true,
+      "hasMetalness": true
+    },
+    "canvas": {
+      "source": "Fabric061",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/canvas/canvas_2k_albedo.ktx2",
+            "bytes": 764191
+          },
+          "normal": {
+            "path": "textures/canvas/canvas_2k_normal.ktx2",
+            "bytes": 1022440
+          },
+          "orm": {
+            "path": "textures/canvas/canvas_2k_orm.ktx2",
+            "bytes": 712893
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/canvas/canvas_1k_albedo.ktx2",
+            "bytes": 183168
+          },
+          "normal": {
+            "path": "textures/canvas/canvas_1k_normal.ktx2",
+            "bytes": 244584
+          },
+          "orm": {
+            "path": "textures/canvas/canvas_1k_orm.ktx2",
+            "bytes": 174612
+          }
+        }
+      },
+      "hasAo": true,
+      "hasMetalness": false
+    }
+  },
+  "env": {
+    "desert_noon": {
+      "source": "goegap",
+      "ibl": {
+        "path": "env/desert_noon_1k.hdr",
+        "bytes": 1361485
+      },
+      "sky": {
+        "path": "env/desert_noon_sky_2k.ktx2",
+        "bytes": 288891
+      },
+      "sunDir": [0.5342, 0.7264, 0.4325]
+    }
+  },
+  "models": {
+    "soldier": {
+      "kind": "character",
+      "heightM": 1.8,
+      "animations": [
+        "Death",
+        "Gun_Shoot",
+        "HitRecieve",
+        "HitRecieve_2",
+        "Idle",
+        "Idle_Gun",
+        "Idle_Gun_Pointing",
+        "Idle_Gun_Shoot",
+        "Idle_Neutral",
+        "Idle_Sword",
+        "Interact",
+        "Kick_Left",
+        "Kick_Right",
+        "Punch_Left",
+        "Punch_Right",
+        "Roll",
+        "Run",
+        "Run_Back",
+        "Run_Left",
+        "Run_Right",
+        "Run_Shoot",
+        "Sword_Slash",
+        "Walk",
+        "Wave"
+      ],
+      "bounds": {
+        "min": [-0.813, 0, -0.27],
+        "max": [0.813, 1.8, 0.081]
+      },
+      "triangles": 7752,
+      "materials": 4,
+      "file": {
+        "path": "models/characters/soldier.glb",
+        "bytes": 574500
+      }
+    },
+    "sniper": {
+      "kind": "weapon",
+      "lengthM": 1.15,
+      "bounds": {
+        "min": [-0.024, -0.124, -0.828],
+        "max": [0.048, 0.11, 0.322]
+      },
+      "triangles": 1382,
+      "materials": 5,
+      "file": {
+        "path": "models/weapons/sniper.glb",
+        "bytes": 25988
+      }
+    },
+    "ar": {
+      "kind": "weapon",
+      "lengthM": 0.9,
+      "bounds": {
+        "min": [-0.016, -0.123, -0.634],
+        "max": [0.016, 0.143, 0.266]
+      },
+      "triangles": 1304,
+      "materials": 5,
+      "file": {
+        "path": "models/weapons/ar.glb",
+        "bytes": 26020
+      }
+    },
+    "smg": {
+      "kind": "weapon",
+      "lengthM": 0.6,
+      "bounds": {
+        "min": [-0.024, -0.113, -0.319],
+        "max": [0.024, 0.116, 0.281]
+      },
+      "triangles": 1566,
+      "materials": 4,
+      "file": {
+        "path": "models/weapons/smg.glb",
+        "bytes": 26824
+      }
+    },
+    "pistol": {
+      "kind": "weapon",
+      "lengthM": 0.2,
+      "bounds": {
+        "min": [-0.015, -0.052, -0.16],
+        "max": [0.015, 0.079, 0.04]
+      },
+      "triangles": 968,
+      "materials": 3,
+      "file": {
+        "path": "models/weapons/pistol.glb",
+        "bytes": 20436
+      }
+    }
+  }
+}

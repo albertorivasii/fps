@@ -1,7 +1,12 @@
-// Placeholder third-person players: a capsule body, a head sphere, a colored armband, and a visor
-// showing facing. Track N feeds interpolated snapshot data in via `PlayerAvatars.sync`.
+// Third-person players. Track N feeds interpolated snapshot data in via `PlayerAvatars.sync` and calls
+// `update(dt)` each frame. Each avatar starts as a placeholder (capsule body, head sphere, colored armband,
+// visor showing facing); once `loadModels` finishes it becomes the CC0 rigged soldier (track I) with
+// idle/walk/run/strafe/death clips, a player-colored uniform tint and the held gun.
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { BODY, HITBOX } from '@game/shared';
+import type { WeaponId } from '@game/shared';
+import { loadManifest, loadModel } from './assets';
 
 export interface AvatarState {
   id: number;
@@ -12,6 +17,133 @@ export interface AvatarState {
   pitch: number;
   crouching: boolean;
   alive: boolean;
+  /** Horizontal velocity in m/s, for picking the run/strafe clip. Derived from movement when absent. */
+  vx?: number;
+  vz?: number;
+  /** Gun shown in the avatar's hands (defaults to the AR). */
+  weapon?: WeaponId;
+}
+
+/** The loaded art the avatars share. */
+interface SoldierArt {
+  scene: THREE.Object3D;
+  clips: Map<string, THREE.AnimationClip>;
+  guns: Map<WeaponId, THREE.Object3D>;
+}
+
+/** Clip names in the soldier model (Quaternius SWAT). It has no crouch clip; crouch is faked by scaling. */
+const CLIP = {
+  idle: 'Idle_Gun',
+  walk: 'Walk',
+  run: 'Run',
+  back: 'Run_Back',
+  left: 'Run_Left',
+  right: 'Run_Right',
+  death: 'Death',
+} as const;
+type Move = Exclude<keyof typeof CLIP, 'death'>;
+
+/** Ground speed the run clips were authored at (m/s); playback rate scales from this. */
+const RUN_CLIP_SPEED = 5.5;
+const WALK_CLIP_SPEED = 2.2;
+/** Positions jumping farther than this between frames are teleports (respawns), not movement. */
+const TELEPORT_M = 4;
+
+/** Picks the locomotion clip from velocity relative to facing (yaw 0 faces -z). */
+export function pickMove(vx: number, vz: number, yaw: number): { move: Move; speed: number } {
+  const speed = Math.hypot(vx, vz);
+  if (speed < 0.4) return { move: 'idle', speed };
+  const fwd = -Math.sin(yaw) * vx - Math.cos(yaw) * vz;
+  const right = Math.cos(yaw) * vx - Math.sin(yaw) * vz;
+  if (Math.abs(right) > Math.abs(fwd) * 1.2) return { move: right > 0 ? 'right' : 'left', speed };
+  if (fwd < 0) return { move: 'back', speed };
+  return { move: speed < 3 ? 'walk' : 'run', speed };
+}
+
+class Soldier {
+  readonly root: THREE.Object3D;
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly actions = new Map<string, THREE.AnimationAction>();
+  private current: THREE.AnimationAction | null = null;
+  private readonly wrist: THREE.Object3D | null;
+  private readonly gunHolder = new THREE.Group();
+  private gunId: WeaponId | null = null;
+  private readonly materials: THREE.Material[] = [];
+  dead = false;
+
+  constructor(
+    private readonly art: SoldierArt,
+    color: string,
+  ) {
+    this.root = SkeletonUtils.clone(art.scene);
+    this.root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      // Skinned bounds follow the bind pose, not the animation; never cull a visible player.
+      o.frustumCulled = false;
+      // Per-avatar uniform color so players can be told apart (doc 12).
+      const mat = (o.material as THREE.MeshStandardMaterial).clone();
+      if (mat.name === 'Swat') mat.color.lerp(new THREE.Color(color), 0.45);
+      o.material = mat;
+      this.materials.push(mat);
+    });
+    this.mixer = new THREE.AnimationMixer(this.root);
+    for (const [name, clip] of art.clips) this.actions.set(name, this.mixer.clipAction(clip));
+    const death = this.actions.get(CLIP.death);
+    if (death) {
+      death.setLoop(THREE.LoopOnce, 1);
+      death.clampWhenFinished = true;
+    }
+    this.wrist = this.root.getObjectByName('WristR') ?? null;
+    this.root.add(this.gunHolder);
+    this.play(CLIP.idle, 0);
+  }
+
+  private play(name: string, fade = 0.15): THREE.AnimationAction | null {
+    const next = this.actions.get(name) ?? null;
+    if (!next || next === this.current) return next;
+    next.reset().play();
+    if (this.current) next.crossFadeFrom(this.current, fade, false);
+    this.current = next;
+    return next;
+  }
+
+  setWeapon(id: WeaponId): void {
+    if (id === this.gunId) return;
+    this.gunId = id;
+    this.gunHolder.clear();
+    const gun = this.art.guns.get(id);
+    if (gun) this.gunHolder.add(gun.clone());
+  }
+
+  update(alive: boolean, vx: number, vz: number, yaw: number, dt: number): void {
+    if (!alive) {
+      if (!this.dead) this.play(CLIP.death, 0.1);
+      this.dead = true;
+    } else {
+      this.dead = false;
+      const { move, speed } = pickMove(vx, vz, yaw);
+      const action = this.play(CLIP[move]);
+      if (action && move !== 'idle') {
+        const base = move === 'walk' ? WALK_CLIP_SPEED : RUN_CLIP_SPEED;
+        action.timeScale = THREE.MathUtils.clamp(speed / base, 0.6, 1.5);
+      } else if (action) action.timeScale = 1;
+    }
+    this.mixer.update(dt);
+    this.gunHolder.visible = alive;
+    // Gun at the right wrist, pointing where the player faces (independent of the rig's bone axes).
+    if (this.wrist) {
+      this.root.updateMatrixWorld(true);
+      const p = this.wrist.getWorldPosition(new THREE.Vector3());
+      this.gunHolder.position.copy(this.root.worldToLocal(p));
+    }
+  }
+
+  dispose(): void {
+    this.mixer.stopAllAction();
+    for (const m of this.materials) m.dispose();
+  }
 }
 
 /** Distinct armband colors; players are told apart by these (doc 12). */
@@ -21,12 +153,20 @@ export const playerColor = (id: number): string => PLAYER_COLORS[id % PLAYER_COL
 
 class Avatar {
   readonly root = new THREE.Group();
+  private soldier: Soldier | null = null;
+  private last: AvatarState | null = null;
+  private lastPos = new THREE.Vector3();
+  private vel = new THREE.Vector2();
+  private hasPos = false;
   private readonly body: THREE.Mesh;
   private readonly head: THREE.Mesh;
   private readonly band: THREE.Mesh;
   private readonly visor: THREE.Mesh;
 
-  constructor(id: number, shared: { bodyGeo: THREE.BufferGeometry; bodyMat: THREE.Material }) {
+  constructor(
+    readonly id: number,
+    shared: { bodyGeo: THREE.BufferGeometry; bodyMat: THREE.Material },
+  ) {
     const r = BODY.capsuleRadius;
     this.body = new THREE.Mesh(shared.bodyGeo, shared.bodyMat);
     this.head = new THREE.Mesh(
@@ -51,10 +191,27 @@ class Avatar {
     this.root.name = `player:${id}`;
   }
 
+  /** Switches from the placeholder to the soldier model. */
+  useSoldier(art: SoldierArt): void {
+    if (this.soldier) return;
+    this.soldier = new Soldier(art, playerColor(this.id));
+    for (const m of [this.body, this.head, this.band]) m.visible = false;
+    this.root.add(this.soldier.root);
+    if (this.last) this.apply(this.last);
+  }
+
   apply(s: AvatarState): void {
-    this.root.visible = s.alive;
+    this.last = s;
+    // The soldier stays visible while dead to play its death clip; the placeholder just disappears.
+    this.root.visible = s.alive || this.soldier !== null;
     this.root.position.set(s.x, s.y, s.z);
     this.root.rotation.y = s.yaw;
+    if (this.soldier) {
+      // No crouch clip in the model: squash to the crouch height.
+      this.soldier.root.scale.set(1, s.crouching ? BODY.crouchHeight / BODY.standHeight : 1, 1);
+      this.soldier.setWeapon(s.weapon ?? 'ar');
+      return;
+    }
     const hb = s.crouching ? HITBOX.crouch : HITBOX.stand;
     // Unit-height capsule scaled to the body height below the head (caps squash a little: placeholder).
     const bodyH = hb.bodyTop;
@@ -65,7 +222,27 @@ class Avatar {
     this.head.rotation.x = s.pitch;
   }
 
+  update(dt: number): void {
+    const s = this.last;
+    if (!s || dt <= 0) return;
+    // Velocity from the snapshot when given, otherwise smoothed from movement (teleports reset it).
+    const p = this.root.position;
+    if (s.vx !== undefined && s.vz !== undefined) {
+      this.vel.set(s.vx, s.vz);
+    } else if (this.hasPos && p.distanceTo(this.lastPos) < TELEPORT_M) {
+      const k = 1 - Math.exp(-dt * 10);
+      this.vel.x += ((p.x - this.lastPos.x) / dt - this.vel.x) * k;
+      this.vel.y += ((p.z - this.lastPos.z) / dt - this.vel.y) * k;
+    } else {
+      this.vel.set(0, 0);
+    }
+    this.lastPos.copy(p);
+    this.hasPos = true;
+    this.soldier?.update(s.alive, this.vel.x, this.vel.y, s.yaw, dt);
+  }
+
   dispose(): void {
+    this.soldier?.dispose();
     for (const m of [this.head, this.band, this.visor]) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
@@ -78,6 +255,7 @@ export class PlayerAvatars {
   private readonly avatars = new Map<number, Avatar>();
   private readonly bodyGeo: THREE.BufferGeometry;
   private readonly bodyMat = new THREE.MeshStandardMaterial({ color: '#6b6f58', roughness: 0.85 });
+  private art: SoldierArt | null = null;
 
   constructor() {
     // Capsule with total height 1 so apply() can scale it in y.
@@ -95,6 +273,7 @@ export class PlayerAvatars {
       let a = this.avatars.get(s.id);
       if (!a) {
         a = new Avatar(s.id, { bodyGeo: this.bodyGeo, bodyMat: this.bodyMat });
+        if (this.art) a.useSoldier(this.art);
         this.avatars.set(s.id, a);
         this.group.add(a.root);
       }
@@ -106,6 +285,41 @@ export class PlayerAvatars {
         a.root.removeFromParent();
         this.avatars.delete(id);
       }
+    }
+  }
+
+  /** Advances animation. Call once per rendered frame after `sync`. */
+  update(dt: number): void {
+    for (const a of this.avatars.values()) a.update(dt);
+  }
+
+  /** Loads the soldier and gun models; avatars switch over when they arrive. Placeholders on failure. */
+  async loadModels(renderer: THREE.WebGLRenderer): Promise<void> {
+    const manifest = await loadManifest();
+    const soldier = manifest?.models.soldier;
+    if (!manifest || !soldier) return;
+    try {
+      const gltf = await loadModel(renderer, soldier.file);
+      const guns = new Map<WeaponId, THREE.Object3D>();
+      await Promise.all(
+        (['sniper', 'ar', 'smg', 'pistol'] as const).map(async (id) => {
+          const f = manifest.models[id]?.file;
+          if (!f) return;
+          const g = (await loadModel(renderer, f)).scene;
+          g.traverse((o) => {
+            if (o instanceof THREE.Mesh) o.castShadow = true;
+          });
+          guns.set(id, g);
+        }),
+      );
+      this.art = {
+        scene: gltf.scene,
+        clips: new Map(gltf.animations.map((c) => [c.name, c])),
+        guns,
+      };
+      for (const a of this.avatars.values()) a.useSoldier(this.art);
+    } catch (err) {
+      console.warn('soldier model failed to load; keeping placeholders', err);
     }
   }
 

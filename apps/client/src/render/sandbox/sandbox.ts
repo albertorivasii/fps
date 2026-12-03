@@ -25,6 +25,7 @@ import { setupEnvironment } from '../environment';
 import { FirstPersonCamera, zoomLookScale } from '../fpCamera';
 import { FpsCounter } from '../fpsCounter';
 import { buildMap } from '../mapBuilder';
+import { MaterialLibrary } from '../materials';
 import { PlayerAvatars } from '../players';
 import { PRESETS } from '../presets';
 import type { PresetId } from '../presets';
@@ -54,13 +55,17 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
 
   const gr = createRenderer(opts.container, opts.preset);
   const scene = new THREE.Scene();
-  const built = buildMap(map);
+  const materials = new MaterialLibrary();
+  const built = buildMap(map, materials);
   scene.add(built.root);
   const lighting = setupEnvironment(scene, gr.three, map.environment, built.aabb, gr.preset);
+  // Art (track I) streams in after the first frame; flat colors and box guns until then.
+  void materials.loadTextures(gr.three, gr.preset.textureSize);
 
   // Reference dummies on every other spawn, to judge scale and sightlines.
   const avatars = new PlayerAvatars();
   scene.add(avatars.group);
+  void avatars.loadModels(gr.three);
   avatars.sync(
     map.spawns.slice(1).map((sp, i) => ({
       id: i + 1,
@@ -77,6 +82,8 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   const fp = new FirstPersonCamera();
   const viewmodel = new Viewmodel();
   viewmodel.setEnvironment(scene.environment);
+  void viewmodel.loadModels(gr.three);
+  void lighting.ready.then(() => viewmodel.setEnvironment(scene.environment));
   const offResize = gr.onResize((w, h) => {
     fp.setAspect(w / h);
     viewmodel.setAspect(w / h);
@@ -225,6 +232,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       dt,
     );
 
+    avatars.update(dt);
     gr.three.render(scene, fp.camera);
     // Read stats before the viewmodel pass resets them.
     const worldCalls = gr.three.info.render.calls;

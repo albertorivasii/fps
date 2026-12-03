@@ -1,0 +1,58 @@
+{
+  "_comment": "Every third-party asset the pipeline downloads. CREDITS.md is generated from this file. All entries must be CC0.",
+  "materials": {
+    "sand": { "source": "ambientcg", "id": "Ground080" },
+    "rock": { "source": "ambientcg", "id": "Rock061" },
+    "adobe_wall": { "source": "ambientcg", "id": "Clay009" },
+    "concrete": { "source": "ambientcg", "id": "Concrete047A" },
+    "rusted_metal": { "source": "ambientcg", "id": "Metal021" },
+    "wood_crate": { "source": "ambientcg", "id": "Planks040" },
+    "wood": { "source": "ambientcg", "id": "Planks037A" },
+    "canvas": { "source": "ambientcg", "id": "Fabric061", "tint": "#cdb38a" }
+  },
+  "hdris": {
+    "desert_noon": { "source": "polyhaven", "id": "goegap", "author": "Greg Zaal" }
+  },
+  "models": {
+    "soldier": {
+      "kind": "character",
+      "title": "SWAT",
+      "author": "Quaternius",
+      "page": "https://poly.pizza/m/Btfn3G5Xv4",
+      "url": "https://static.poly.pizza/713f6535-f4f3-4367-a4c6-ced126ae0936.glb",
+      "heightM": 1.8
+    },
+    "sniper": {
+      "kind": "weapon",
+      "title": "Sniper Rifle",
+      "author": "Quaternius",
+      "page": "https://poly.pizza/m/ASOMZIErq3",
+      "url": "https://static.poly.pizza/f03e21b7-e3b7-49fd-b47d-d1908649fcee.glb",
+      "lengthM": 1.15
+    },
+    "ar": {
+      "kind": "weapon",
+      "title": "Assault Rifle",
+      "author": "Quaternius",
+      "page": "https://poly.pizza/m/K2lXTYFSLC",
+      "url": "https://static.poly.pizza/b3e6be61-0299-4866-a227-58f5f3fe610b.glb",
+      "lengthM": 0.9
+    },
+    "smg": {
+      "kind": "weapon",
+      "title": "Submachine Gun",
+      "author": "Quaternius",
+      "page": "https://poly.pizza/m/nsP3JukU73",
+      "url": "https://static.poly.pizza/100fd5db-d5e8-4db7-8ad3-9a96cc217e56.glb",
+      "lengthM": 0.6
+    },
+    "pistol": {
+      "kind": "weapon",
+      "title": "Pistol",
+      "author": "Quaternius",
+      "page": "https://poly.pizza/m/J3i9KDQ3kt",
+      "url": "https://static.poly.pizza/f5a88c73-af97-49ca-8650-4bde579d2f80.glb",
+      "lengthM": 0.2
+    }
+  }
+}
