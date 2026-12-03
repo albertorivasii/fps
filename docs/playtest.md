@@ -2,6 +2,8 @@
 
 Run this at each milestone merge and before deploying. The checklist was drafted by `worker-node-3` and is kept by the manager.
 
+**Automated coverage:** `apps/server/src/match/playtest.test.ts` (in `pnpm test`) plays a full match in Node with real Combat on test-box: host-only start, hit/damaged/kill events, scoreboard, respawn, join in progress, score limit, MatchEnd stats, results → lobby, and rematch. Those server-side sections don't need a browser. **Browser runs only need the client visuals:** hit marker and damage-arc rendering, death screen, Tab scoreboard, results screen, settings, and the `?lag` feel.
+
 **Setup:** run `pnpm dev`, then open two tabs (A and B) at http://localhost:5173. Repeat the whole run with `?lag=100&jitter=20` on both tabs. To fill the room, use `corepack pnpm --filter @game/server exec tsx scripts/loadtest.ts --url ws://localhost:8080/ws --code <INVITE_CODE>`. For solo checks, set `MIN_PLAYERS_TO_START=1` and `DEV_AUTOSTART=1` (D74).
 
 ## Join (doc 06)
@@ -64,3 +66,4 @@ Run this at each milestone merge and before deploying. The checklist was drafted
 | Date | Build (main) | Who | Result | Issues |
 |---|---|---|---|---|
 | 2026-12-02 | N branch a761475 (pre-merge) | worker-node-3, run 1 (no lag, 2 headless tabs) | Partial: **PASS** join (dup nick → `#2`), lobby (crown, host-only controls, sync, kick), countdown and spawn (HUD, ammo, remote visible, 0 corrections), scoreboard ping. **NOT TESTED:** combat, death, results, lag run (the automated bots couldn't get line of sight). Run was stopped early because of the CPU spike (D88) | **BUG F-1:** a wrong invite code showed the raw `bad_code`, because the disconnect reason overwrote the friendly message. **Fixed** (merged 2026-12-02, with a regression test) |
+| 2026-12-02 | main 3261056 | worker-node-3, Node playtest | **PASS** (automated, 3 runs in a row): server-side countdown→playing, combat events, death/respawn, scoreboard, join in progress, match end, results, rematch | Note for test writers: recoil only recovers while the server processes inputs, so scripted tests must send inputs every tick |
