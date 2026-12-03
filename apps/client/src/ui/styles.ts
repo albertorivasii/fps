@@ -91,7 +91,9 @@ export const UI_CSS = `
 .ui .scope::after { top: 50%; left: calc(50% - 34vh); right: calc(50% - 34vh); height: 1px; }
 
 /* Death, scoreboard, results, menu */
-.ui .death { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); text-align: center; min-width: 360px; }
+/* Anchored to the bottom so the class buttons never fall off short windows (playtest F-2). */
+.ui .death { position: absolute; left: 50%; bottom: max(12px, 8vh); transform: translateX(-50%); text-align: center;
+  min-width: min(360px, 94vw); max-height: calc(100vh - 24px); overflow: auto; }
 .ui .death .killed { font-size: 20px; margin-bottom: 6px; }
 .ui table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 .ui th, .ui td { padding: 6px 10px; text-align: right; }
