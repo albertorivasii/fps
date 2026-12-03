@@ -96,33 +96,38 @@ describe('GeometryBuilder shapes', () => {
 });
 
 describe('map dressing is render-only', () => {
-  it("pins desert-outpost's collision, ladders, spawns and lanes", () => {
-    // Pinned value history: 94438d2c as track G built it; 81b3d179 after the two deliberate gameplay
-    // fixes (midfield collapsed-wall connector opened as a dog-leg; the well's solid board replaced
-    // by two posts and a beam); ab234aeb after two spawns that faced a wall within 4 m were re-aimed
-    // (yaw only, positions unchanged).
-    // FNV-1a of everything the sim and the validator read. Decorative edits (props, materials, the
-    // `door` tag, fog) do not change it; if this fails, a "polish" change moved gameplay geometry.
+  // FNV-1a of everything the sim and the validator read. Decorative edits (props, materials, dressing
+  // tags, fog) do not change it; if one of these fails, a "polish" change moved gameplay geometry.
+  // desert-outpost history: 94438d2c as track G built it; 81b3d179 after the two deliberate gameplay
+  // fixes (midfield collapsed-wall connector opened as a dog-leg; the well's solid board replaced by
+  // two posts and a beam); ab234aeb after two spawns that faced a wall within 4 m were re-aimed (yaw
+  // only, positions unchanged). The other two are as their map tracks left them, before any props.
+  it.each([
+    ['desert-outpost', 'ab234aeb'],
+    ['downtown-crossroads', '31d260ec'],
+    ['drydock', '58f75e53'],
+  ] as const)('pins the collision, ladders, spawns and lanes of %s', (id, pinned) => {
+    const map = maps[id];
     const s = JSON.stringify({
-      bounds: desert.bounds,
-      brushes: desert.brushes.map((b) => [
+      bounds: map.bounds,
+      brushes: map.brushes.map((b) => [
         b.min,
         b.max,
         (b.tags ?? []).includes('platform'),
         (b.tags ?? []).includes('floor'),
       ]),
-      ramps: desert.ramps.map((r) => [r.from, r.to, r.width]),
-      ladders: desert.ladders,
-      spawns: desert.spawns,
-      lanes: desert.lanes,
+      ramps: map.ramps.map((r) => [r.from, r.to, r.width]),
+      ladders: map.ladders,
+      spawns: map.spawns,
+      lanes: map.lanes,
     });
     let h = 2166136261;
     for (let i = 0; i < s.length; i++) {
       h ^= s.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    expect((h >>> 0).toString(16)).toBe('ab234aeb');
-    expect(desert.props.every((p) => p.collide === 'none')).toBe(true);
+    expect((h >>> 0).toString(16)).toBe(pinned);
+    expect(map.props.every((p) => p.collide === 'none')).toBe(true);
   });
 
   const SHAPES: [string, MapBrush][] = [
@@ -141,6 +146,42 @@ describe('map dressing is render-only', () => {
     ['crate stack', { min: [0, 0, 0], max: [1.6, 2.5, 1.2], material: 'wood_crate' }],
     ['container', { min: [0, 0, 0], max: [6, 2.6, 2.4], material: 'container_red' }],
     ['plain', { min: [0, 0, 0], max: [0.5, 4.7, 0.5], material: 'metal' }],
+    ['dumpster', { min: [0, 0, 0], max: [2, 1.3, 1.1], material: 'metal', tags: ['dumpster'] }],
+    ['planter', { min: [0, 0, 0], max: [2.6, 0.9, 1], material: 'concrete', tags: ['planter'] }],
+    [
+      'phone booth',
+      { min: [0, 0, 0], max: [1.9, 2.5, 2], material: 'metal', tags: ['phone-booth'] },
+    ],
+    ['kiosk', { min: [0, 0, 0], max: [3, 2.6, 2], material: 'metal', tags: ['kiosk'] }],
+    [
+      'guard booth',
+      { min: [0, 0, 0], max: [2.5, 2.6, 2.5], material: 'concrete', tags: ['booth'] },
+    ],
+    ['AC unit', { min: [0, 0, 0], max: [1.6, 1.2, 1.5], material: 'metal', tags: ['ac-unit'] }],
+    ['lockers', { min: [0, 0, 0], max: [0.6, 2.1, 6], material: 'metal', tags: ['lockers'] }],
+    ['dryer bank', { min: [0, 0, 0], max: [7.2, 2.1, 0.8], material: 'metal', tags: ['dryers'] }],
+    ['washers', { min: [0, 0, 0], max: [2.8, 1.1, 0.8], material: 'metal', tags: ['washers'] }],
+    ['shelf', { min: [0, 0, 0], max: [2.6, 1.9, 0.6], material: 'wood', tags: ['shelf'] }],
+    ['pallet rack', { min: [0, 0, 0], max: [9, 5.4, 1.2], material: 'wood', tags: ['rack'] }],
+    ['plastic barrier', { min: [0, 0, 0], max: [5, 1, 0.5], material: 'barrier_orange' }],
+    [
+      'kerb barrier',
+      { min: [0, 0, 0], max: [0.5, 0.9, 3], material: 'concrete', tags: ['barrier'] },
+    ],
+    ['hoarding', { min: [0, 0, 0], max: [6.7, 2.3, 0.4], material: 'barrier_orange' }],
+    ['billboard', { min: [0, 0, 0], max: [6, 2.5, 0.2], material: 'metal', tags: ['billboard'] }],
+    [
+      'bollard',
+      { min: [0, 0, 0], max: [0.7, 0.9, 0.7], material: 'rusted_metal', tags: ['bollard'] },
+    ],
+    ['cable reel', { min: [0, 0, 0], max: [1.6, 2, 1.6], material: 'wood', tags: ['reel'] }],
+    ['rope coil', { min: [0, 0, 0], max: [1.4, 0.6, 1.4], material: 'wood', tags: ['rope'] }],
+    [
+      'forklift',
+      { min: [0, 0, 0], max: [1.4, 2.1, 2.6], material: 'container_yellow', tags: ['forklift'] },
+    ],
+    ['train car', { min: [0, 0, 0], max: [2.8, 3, 16], material: 'metal', tags: ['train'] }],
+    ['ship side', { min: [0, 0, 0], max: [2.5, 10, 30], material: 'ship_hull', tags: ['wall'] }],
   ];
 
   it.each(SHAPES)('draws a %s inside its collision box, with its top where you stand', (_n, b) => {
@@ -244,6 +285,120 @@ describe('map dressing is render-only', () => {
     expect(windowFrame.min.x).toBeGreaterThan(4.8);
     expect(windowFrame.min.y).toBeGreaterThan(1);
     expect(buildMap(map, undefined, { detail: 'low' }).meshes.has('teal_paint')).toBe(false);
+    built.dispose();
+  });
+
+  it('points a forklift at its forks, and draws the forks as a loaded pallet', () => {
+    const body: MapBrush = {
+      min: [0, 0, 0],
+      max: [1.4, 2.1, 2.6],
+      material: 'container_yellow',
+      tags: ['cover', 'forklift', 'vehicle'],
+    };
+    const forks: MapBrush = {
+      min: [-1.2, 0, 0.6],
+      max: [0, 0.4, 2],
+      material: 'rusted_metal',
+      tags: ['forklift'],
+    };
+    expect(styleFor(body)).toBe('forklift');
+    const map = single(body);
+    const built = buildMap({ ...map, brushes: [...map.brushes, forks] });
+    // Steel: the tines (out to the far end of the fork brush) and the mast on the same side of the truck.
+    const steel = built.meshes.get('rusted_metal')!.geometry.boundingBox!;
+    expect(steel.min.x).toBeLessThan(-1.1);
+    expect(steel.min.x).toBeGreaterThanOrEqual(-1.2);
+    expect(steel.max.x).toBeLessThanOrEqual(0.13);
+    expect(steel.max.y).toBeCloseTo(2.1, 4);
+    // The pallet's deck is the top of the fork brush: what you step on is what you see.
+    const wood = built.meshes.get('wood')!.geometry.boundingBox!;
+    expect(wood.max.y).toBeCloseTo(0.4, 4);
+    expect(wood.min.x).toBeGreaterThanOrEqual(-1.2);
+    expect(wood.max.x).toBeLessThanOrEqual(0);
+    const paint = built.meshes.get('container_yellow')!.geometry.boundingBox!;
+    expect(paint.min.x).toBeGreaterThanOrEqual(-1e-4);
+    expect(paint.max.x).toBeLessThanOrEqual(1.4);
+    expect(paint.max.z).toBeLessThanOrEqual(2.6);
+    built.dispose();
+  });
+
+  it('faces a truck cab away from its trailer', () => {
+    const chassis: MapBrush = {
+      min: [0, 0, 0],
+      max: [2.5, 1, 6],
+      material: 'rusted_metal',
+      tags: ['truck'],
+    };
+    const cab: MapBrush = {
+      min: [0.1, 0, 6],
+      max: [2.4, 2.5, 8.1],
+      material: 'metal',
+      tags: ['truck', 'cab'],
+    };
+    const map = single(chassis);
+    const built = buildMap({ ...map, brushes: [...map.brushes, cab] });
+    // Bumper and windscreen are on the end away from the trailer.
+    const dark = built.meshes.get(DARK_MATERIAL)!.geometry.boundingBox!;
+    expect(dark.max.z).toBeCloseTo(8.1, 4);
+    const body = built.meshes.get('metal')!.geometry.boundingBox!;
+    expect(body.min.z).toBeGreaterThanOrEqual(6 - 1e-4);
+    expect(body.max.z).toBeLessThanOrEqual(8.1);
+    expect(body.max.y).toBeCloseTo(2.5, 4);
+    built.dispose();
+  });
+
+  it('plates the side of a ship that faces the map, whichever side that is', () => {
+    const bounds = { min: [-20, -1, -20], max: [20, 20, 20] } as MapData['bounds'];
+    for (const [x0, face, out] of [
+      [-20, -17.5, 1],
+      [17.5, 17.5, -1],
+    ] as const) {
+      const ship: MapBrush = {
+        min: [x0, 0, -20],
+        max: [x0 + 2.5, 10, 20],
+        material: 'ship_hull',
+        tags: ['wall', 'perimeter', 'ship'],
+      };
+      expect(styleFor(ship)).toBe('hull');
+      const built = buildMap(single(ship, { bounds }));
+      // The red boot-top is a skin on the inward face, up to 1.3 m.
+      const boot = built.meshes.get('rusted_metal')!.geometry.boundingBox!;
+      expect(boot.max.y).toBeCloseTo(1.3, 4);
+      expect((out > 0 ? boot.max.x : boot.min.x) - face).toBeCloseTo(out * 0.03, 4);
+      expect(Math.abs((out > 0 ? boot.min.x : boot.max.x) - face)).toBeLessThan(0.02);
+      built.dispose();
+    }
+  });
+
+  it('keeps bracing above anyone standing on a deck between the posts', () => {
+    const post = (x: number, z: number): MapBrush => ({
+      min: [x, 0, z],
+      max: [x + 0.6, 8.4, z + 0.6],
+      material: 'rusted_metal',
+      tags: ['crane', 'post', 'scaffold'],
+    });
+    const map = single(post(0, 0));
+    const built = buildMap({
+      ...map,
+      brushes: [
+        ...map.brushes,
+        post(9.6, 0),
+        post(0, 2.5),
+        post(9.6, 2.5),
+        { min: [0, 3.2, 0], max: [10.2, 3.5, 3.1], material: 'steel_grating', tags: ['platform'] },
+      ],
+    });
+    const pos = built.meshes.get('rusted_metal')!.geometry.getAttribute('position');
+    let braces = 0,
+      lowest = Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getY(i) < 1 || pos.getY(i) > 8.39) continue; // the posts themselves
+      braces++;
+      lowest = Math.min(lowest, pos.getY(i));
+    }
+    expect(braces).toBeGreaterThan(0);
+    // 2.3 m of headroom over the 3.5 m deck, less half a girt.
+    expect(lowest).toBeGreaterThan(5.7);
     built.dispose();
   });
 
@@ -352,39 +507,49 @@ describe('props', () => {
   });
 });
 
-describe('desert-outpost decoration', () => {
+describe.each([
+  ['desert-outpost', 10],
+  ['downtown-crossroads', 12.5],
+  ['drydock', 10.5],
+] as const)('%s decoration', (id, maxHeight) => {
+  const map = maps[id];
   const inBounds = (p: MapProp) =>
-    p.pos[0] >= desert.bounds.min[0] &&
-    p.pos[0] <= desert.bounds.max[0] &&
-    p.pos[2] >= desert.bounds.min[2] &&
-    p.pos[2] <= desert.bounds.max[2];
+    p.pos[0] >= map.bounds.min[0] &&
+    p.pos[0] <= map.bounds.max[0] &&
+    p.pos[2] >= map.bounds.min[2] &&
+    p.pos[2] <= map.bounds.max[2];
   const scaleOf = (p: MapProp): [number, number, number] =>
     typeof p.scale === 'number' ? [p.scale, p.scale, p.scale] : (p.scale ?? [1, 1, 1]);
   /** Horizontal distance from a point to a brush's footprint. */
   const gap = (b: MapBrush, x: number, z: number) =>
     Math.hypot(Math.max(b.min[0] - x, 0, x - b.max[0]), Math.max(b.min[2] - z, 0, z - b.max[2]));
+  const isFloor = (b: MapBrush) => !!b.tags?.includes('floor');
 
   it('keeps props that have a footprint against a wall, on a machine, or above head height', () => {
     // Props never collide (D60). Low litter (up to 0.3 m) and thin masts are fine anywhere; anything
     // you could mistake for cover must sit where nobody walks.
-    for (const p of desert.props.filter(inBounds)) {
+    for (const p of map.props.filter(inBounds)) {
       const def = propDef(p.model)!;
       const s = scaleOf(p);
       const height = def.height * s[1];
       const radius = def.solidRadius * Math.max(s[0], s[2]);
       if (height <= 0.3 || radius <= 0.12) continue;
       const [x, y, z] = p.pos;
-      const standsOn = desert.brushes.some(
-        (b) => !b.tags?.includes('floor') && Math.abs(b.max[1] - y) < 0.01 && gap(b, x, z) === 0,
-      );
-      const hugs = desert.brushes.some(
+      const standsOn = map.brushes.some(
         (b) =>
-          !b.tags?.includes('floor') &&
+          !isFloor(b) &&
+          !b.tags?.includes('platform') &&
+          Math.abs(b.max[1] - y) < 0.01 &&
+          gap(b, x, z) === 0,
+      );
+      const hugs = map.brushes.some(
+        (b) =>
+          !isFloor(b) &&
           b.min[1] <= y + 0.1 &&
           b.max[1] >= y + Math.min(height, 1) &&
           gap(b, x, z) <= radius + 0.25,
       );
-      const fitted = desert.brushes.some(
+      const fitted = map.brushes.some(
         (b) => def.fits && Math.abs(b.min[1] - y) < 0.01 && gap(b, x, z) === 0,
       );
       expect(standsOn || hugs || fitted, `${p.model} at ${p.pos.join(', ')}`).toBe(true);
@@ -392,12 +557,12 @@ describe('desert-outpost decoration', () => {
   });
 
   it('keeps every prop taller than a step clear of the spawn points', () => {
-    for (const p of desert.props.filter(inBounds)) {
+    for (const p of map.props.filter(inBounds)) {
       const def = propDef(p.model)!;
       const s = scaleOf(p);
       if (def.height * s[1] <= 0.3) continue;
       const reach = def.solidRadius * Math.max(s[0], s[2]) + 1.5;
-      for (const sp of desert.spawns) {
+      for (const sp of map.spawns) {
         if (Math.abs(sp.pos[1] - p.pos[1]) > 2.2) continue; // another floor
         expect(
           Math.hypot(sp.pos[0] - p.pos[0], sp.pos[2] - p.pos[2]),
@@ -407,14 +572,37 @@ describe('desert-outpost decoration', () => {
     }
   });
 
-  it('mounts wall lamps above head height', () => {
-    const lamps = desert.props.filter((p) => p.model === 'wall_lamp');
-    expect(lamps.length).toBeGreaterThan(0);
-    for (const p of lamps) expect(p.pos[1]).toBeGreaterThanOrEqual(2.5);
+  it('stands every prop on a surface, and buries none in a brush', () => {
+    const solids = new Solids(map.brushes);
+    for (const p of map.props.filter(inBounds)) {
+      const def = propDef(p.model)!;
+      const [x, y, z] = p.pos;
+      const where = `${p.model} at ${p.pos.join(', ')}`;
+      if (def.fits && map.brushes.some((b) => Math.abs(b.min[1] - y) < 0.01 && gap(b, x, z) === 0))
+        continue;
+      if (p.model === 'wall_lamp' || p.model === 'mooring_line') continue; // mounted, not standing
+      expect(solids.topBelow(x, z, y + 0.005), where).toBeCloseTo(y, 2);
+      // Paint and floor finishes may run under things; anything with a body may not sit inside one.
+      const s = scaleOf(p);
+      if (def.height * s[1] > 0.05) expect(solids.inside(x, y + 0.06, z), where).toBe(false);
+    }
+  });
+
+  it('mounts wall lamps on a wall, above head height', () => {
+    const lamps = map.props.filter((p) => p.model === 'wall_lamp');
+    for (const p of lamps) {
+      const [x, y, z] = p.pos;
+      const floor = new Solids(map.brushes.filter(isFloor)).topBelow(x, z, y) ?? 0;
+      expect(y - floor, `lamp at ${p.pos.join(', ')}`).toBeGreaterThanOrEqual(2.4);
+      expect(
+        map.brushes.some((b) => gap(b, x, z) < 0.05 && b.min[1] <= y - 0.1 && b.max[1] >= y + 0.1),
+        `lamp at ${p.pos.join(', ')}`,
+      ).toBe(true);
+    }
   });
 
   it('keeps the skyline out of the shadow fit and the playable AABB', () => {
-    const built = buildMap(desert);
+    const built = buildMap(map);
     const backdrop = [...built.meshes].filter(([k]) => k.startsWith(BACKDROP_PREFIX));
     expect(backdrop.length).toBeGreaterThan(0);
     for (const [, m] of backdrop) {
@@ -422,8 +610,8 @@ describe('desert-outpost decoration', () => {
       // Entirely outside the walls.
       const bb = m.geometry.boundingBox!;
       const inside = new THREE.Box3(
-        new THREE.Vector3(desert.bounds.min[0] + 1, -100, desert.bounds.min[2] + 1),
-        new THREE.Vector3(desert.bounds.max[0] - 1, 100, desert.bounds.max[2] - 1),
+        new THREE.Vector3(map.bounds.min[0] + 1, -100, map.bounds.min[2] + 1),
+        new THREE.Vector3(map.bounds.max[0] - 1, 100, map.bounds.max[2] - 1),
       );
       const pos = m.geometry.getAttribute('position');
       const v = new THREE.Vector3();
@@ -433,12 +621,13 @@ describe('desert-outpost decoration', () => {
       expect(intruding).toBe(0);
       expect(bb.isEmpty()).toBe(false);
     }
-    // Only the cliff crest reaches past the declared bounds, by a couple of meters.
-    expect(built.aabb.min.x).toBeGreaterThan(desert.bounds.min[0] - 2);
-    expect(built.aabb.max.x).toBeLessThan(desert.bounds.max[0] + 0.1);
-    expect(built.aabb.min.z).toBeGreaterThan(desert.bounds.min[2] - 0.1);
-    expect(built.aabb.max.z).toBeLessThan(desert.bounds.max[2] + 0.1);
-    expect(built.aabb.max.y).toBeLessThan(10);
+    // Only trim (and the desert's cliff crest) reaches past the declared bounds; nothing in play is
+    // tall enough to stretch the sun's shadow camera.
+    expect(built.aabb.min.x).toBeGreaterThan(map.bounds.min[0] - 2);
+    expect(built.aabb.max.x).toBeLessThan(map.bounds.max[0] + 0.1);
+    expect(built.aabb.min.z).toBeGreaterThan(map.bounds.min[2] - 0.1);
+    expect(built.aabb.max.z).toBeLessThan(map.bounds.max[2] + 0.1);
+    expect(built.aabb.max.y).toBeLessThan(maxHeight);
     built.dispose();
   });
 });
@@ -448,9 +637,13 @@ describe('budgets (doc 12: 250 draw calls, 500k triangles)', () => {
     const map = maps[id as keyof typeof maps];
     const full = buildMap(map);
     const low = buildMap(map, undefined, { detail: 'low' });
-    // The whole map, even if all of it were on screen. Shadow pass included, draw calls stay under 50.
-    expect(full.stats.triangles).toBeLessThan(60_000);
-    expect(full.stats.drawCalls).toBeLessThanOrEqual(24);
+    // The whole map, even if all of it were on screen. The shadow pass draws the playable meshes a
+    // second time (the backdrop casts nothing), so draw calls stay under 60.
+    expect(full.stats.triangles).toBeLessThan(70_000);
+    expect(full.stats.drawCalls).toBeLessThanOrEqual(32);
+    expect(
+      [...full.meshes.keys()].filter((k) => !k.startsWith(BACKDROP_PREFIX)).length,
+    ).toBeLessThan(26);
     expect(low.stats.triangles).toBeLessThan(full.stats.triangles);
     expect(low.stats.drawCalls).toBeLessThanOrEqual(full.stats.drawCalls);
     expect(triangles(full, (n) => !n.startsWith(BACKDROP_PREFIX))).toBeGreaterThan(0);

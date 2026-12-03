@@ -59,5 +59,20 @@ Quay, Crane, Beam, Ship, Bollards, Yard, Blue Stack, Red Stack, Truck Gate, Fuel
   - the two quay containers are 2-high and join Blue Stack and Red Stack, so each stack has a perch over the quay;
   - the office roof and a storage loft are platforms, joined to the catwalk by bridges;
   - a container truck at the truck gate, guard booths, and a 1-high container dropped in front of the loading door.
-- **Dressing tags:** the truck trailer is tagged `truck`, the forklift `vehicle`, the fuel tanks `machine`, the pipe `pipe` and the desk `desk`; containers and crates are dressed by material. The truck cab, bollards, rope coils and cable reels are plain boxes. There are no props (`props` is empty), so collision comes only from brushes.
+- **Dressing tags:** the truck trailer is tagged `truck`, the forklift `forklift`, the fuel tanks `machine`, the pipe `pipe` and the desk `desk`; containers and crates are dressed by material. Track I2 added `truck` to the trailer's container and to the cab, and `scaffold` to the four crane legs (see "Polish pass" below). Props are decoration only (`collide: "none"`), so collision comes only from brushes.
 - **Materials:** `concrete_wet`, `concrete`, `ship_hull`, `container_red`, `container_blue`, `container_green`, `container_yellow`, `steel_grating`, `rusted_metal`, `wood`, `wood_crate`. Environment `harbor_sunset`, sun 26 degrees above the horizon and shining mostly along the lanes, so the hull's shadow covers only the hull-side strip of the quay.
+
+## Polish pass (track I2)
+Render-only. Brush boxes, ladders, spawns, lanes and bounds are unchanged; `mapPolish.test.ts` pins their checksum (`58f75e53`). `drydock.test.ts` (sightlines) passes unchanged.
+
+- **Brush dressing** (the full tag list is in the header of `apps/client/src/render/mapDetail.ts`):
+  - **Ship:** the hull brush is too thick to be a wall, so it has its own style. The face toward the quay gets a red boot-top (1.3 m), a white waterline, three rows of plates with slightly different tones, a rub rail and a gunwale, all at most 7 cm proud.
+  - **Forklift:** the tall `forklift` brush is the truck (wheels, counterweight, seat, four-post overhead guard, mast) and the low one touching it is the forks, lifted and carrying a pallet whose deck is the top of the collision box. The mast faces the fork brush.
+  - **Truck:** the three brushes are drawn as one vehicle: a chassis with wheels, the container, and a cab (`cab`) that faces away from the trailer.
+  - **Crane:** the legs are tagged `scaffold`, so they get girts and X-bracing. Bracing now starts 2.3 m above any deck between the two posts, so it clears players on the cross-beam walkway and at both ladder heads (5.8 m to 8.2 m here).
+  - `bollard` (mushroom-head mooring bollard), `reel` (cable reel on its end), `rope` (coil), `lockers`, `rack` (pallet racks full of crates in front of a dark core), `barrier` and `bund` (jersey units), `booth` (guard cabins with a window band).
+- **Props (68):** a yellow safety line and two crane rails along the quay, hazard bands at the truck gate and all five warehouse doors, a yellow walkway line and a wooden office floor in the warehouse, 6 pallets, 2 pallet stacks, 6 drums (fuel depot and warehouse walls), 8 cones, 2 cable reels, 4 yard lights against the walls, and mooring lines from five quay bollards up to hawse holes in the hull.
+- **Backdrop (outside the bounds, no shadows, not in the shadow-fit AABB):** the ship's bow and stern beyond both end walls, its superstructure and three rows of deck containers behind the hull, two ship-to-shore gantry cranes, six container rows and three transit sheds beyond the walls, and four tall floodlight masts. The models are generic (`ship_bow`, `ship_stern`, `ship_superstructure`, `container_row`, `gantry_crane`, `harbour_shed`, `floodlight_mast`).
+- **Height:** nothing in play is taller than the hull (10 m); the yard lights are 9.8 m. The sun is low here, and anything taller would stretch the shadow camera.
+- **Cost:** 38.6k triangles and 27 draw calls at `full` (19 playable meshes, 8 backdrop), 18.1k and 27 at `low` (doc 12 allows 500k and 250).
+- **Picture vs collision:** mooring lines, cones and the yard lights' poles have no collision. Drums, reels and pallet stacks stand against walls or the bund, never in a lane and never within 1.5 m of a spawn.
