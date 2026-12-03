@@ -359,7 +359,7 @@ export class OnlineGame {
     this.lastPredTick = tick;
     this.prevPos = { ...pred.state.pos };
     const res = pred.predict(cmd, tick);
-    for (const shot of res.shots) this.effects?.shot(shot, now);
+    for (const shot of res.shots) this.effects?.shot(shot, now, { adsT: pred.state.weapon.adsT });
   }
 
   private readonly frame = (now: number): void => {
