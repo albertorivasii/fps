@@ -4,6 +4,7 @@ import { maps } from '@game/shared';
 import type { MapData } from '@game/shared';
 import { GeometryBuilder } from './geometryBuilder';
 import { LADDER_MATERIAL, addRamp, buildMap } from './mapBuilder';
+import { AO_MATERIAL } from './mapDetail';
 
 /** Every face normal should point away from the solid's center. */
 function expectOutwardNormals(g: THREE.BufferGeometry) {
@@ -96,11 +97,17 @@ describe('buildMap', () => {
       ...map.ramps.map((r) => r.material),
     ]);
     if (map.ladders.length) materials.add(LADDER_MATERIAL);
-    expect(new Set(built.meshes.keys())).toEqual(materials);
-    expect(built.root.children.length).toBe(materials.size);
-    for (const m of built.meshes.values()) {
-      expect(m.castShadow).toBe(true);
-      expect(m.receiveShadow).toBe(true);
+    // The dressing adds its own few: crate battens (wood) and the contact-shadow overlay.
+    const extras = new Set(['wood', AO_MATERIAL]);
+    for (const name of materials) expect(built.meshes.has(name)).toBe(true);
+    for (const name of built.meshes.keys())
+      expect(materials.has(name) || extras.has(name), name).toBe(true);
+    expect(built.root.children.length).toBe(built.meshes.size);
+    expect(built.stats.drawCalls).toBe(built.meshes.size);
+    for (const [name, m] of built.meshes) {
+      // The overlay is a blended decal: it must not cast, and darkening it again would double up.
+      expect(m.castShadow).toBe(name !== AO_MATERIAL);
+      expect(m.receiveShadow).toBe(name !== AO_MATERIAL);
     }
     built.dispose();
   });
@@ -129,18 +136,20 @@ describe('buildMap', () => {
   });
 
   it('uses one draw call per material even for many brushes', () => {
-    const many: MapData = {
+    const many = (count: number): MapData => ({
       ...map,
-      brushes: Array.from({ length: 500 }, (_, i) => ({
+      brushes: Array.from({ length: count }, (_, i) => ({
         min: [i, 0, 0] as [number, number, number],
         max: [i + 0.5, 1, 1] as [number, number, number],
         material: i % 2 ? 'concrete' : 'crate_wood',
       })),
       ramps: [],
       ladders: [],
-    };
-    const built = buildMap(many);
-    expect(built.meshes.size).toBe(2);
+    });
+    const built = buildMap(many(500));
+    // concrete, crate_wood, and the battens' wood: the same three as for a handful of brushes.
+    expect([...built.meshes.keys()].sort()).toEqual(['concrete', 'crate_wood', 'wood']);
+    expect(buildMap(many(4)).meshes.size).toBe(built.meshes.size);
     built.dispose();
   });
 });
