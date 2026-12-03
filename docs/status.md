@@ -19,6 +19,7 @@
 | F | UI/HUD: join, lobby, HUD, scoreboard, death, results, settings, scope (built, **not yet wired** into main.ts) | D83–D86 |
 | E2 | Protocol v4 scoreboard message, server-measured ping, UI uses it | D87 |
 | N | Client netcode: prediction/reconcile, interpolation, clock sync, lag sim, `?maxfps`. **Game wired end to end** (main.ts → UI) | D89–D92 |
+| N2 | Bundle: shared `sideEffects:false`, entry chunk 6.5 kB gzip | D93 |
 | C fix | Spawn above the KCC skin, grounded no-push | D82 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
@@ -40,6 +41,7 @@ Seams the workers agree among themselves: N↔F (UI view-model), D↔E (kill, sp
 
 ## Session history
 - **Session 1 (2026-12-01):** design docs; phase 1 run by subagents (S, H, G); phase 2 run by peer sessions `work-game-6b` (C), `work-game-0e` (A, E) and `work-game-66` (B, N).
+- **Session 3 (2026-12-02):** all three workers hit their usage limits and came back with their context intact (same roster). The roll call was done before assigning, per the restart rule.
 - **Session 2 (2026-12-02):** the peer sessions came back renamed `worker-node-1/2/3` (ex-66, ex-6b, ex-0e) with their context intact. The first assignments were wrong and were corrected with a single final roster.
 
 ## How to resume after a restart
