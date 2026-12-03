@@ -392,3 +392,46 @@ describe('host kick (Q9)', () => {
     expect(conns[0]!.closed).toBeNull();
   });
 });
+
+describe('Scoreboard (D87)', () => {
+  const PERIOD = secToTicks(1);
+
+  it('is broadcast when play starts, then about once a second, only while playing', () => {
+    const s = started(2);
+    expect(s.conns[1]!.of('scoreboard')).toHaveLength(1);
+    s.conns.forEach((c) => c.clear());
+    s.run(PERIOD * 3);
+    expect(s.conns[0]!.of('scoreboard').length).toBe(3);
+  });
+
+  it('is broadcast on every kill with kills, deaths, damage, and ping', () => {
+    const { port } = fakeCombat();
+    const s = started(2, { combat: port });
+    const [a, b] = s.players;
+    s.room.setPing(a!.id, 41.6);
+    s.conns.forEach((c) => c.clear());
+    s.match.recordKill({ killerId: a!.id, victimId: b!.id, weapon: 'ar', headshot: false });
+    const [msg] = s.conns[1]!.of('scoreboard');
+    expect(msg!.scores).toEqual([
+      { id: a!.id, kills: 1, deaths: 0, damage: 200, pingMs: 42 },
+      { id: b!.id, kills: 0, deaths: 1, damage: 0, pingMs: null },
+    ]);
+  });
+
+  it('leaves out players who left, and a mid-match joiner gets it right away', () => {
+    const s = started(3);
+    s.room.removePlayer(s.players[2]!.id, 1000, 'left');
+    const late = new FakeConn();
+    const p = s.room.addPlayer(late, 'Late')!;
+    const [msg] = late.of('scoreboard');
+    expect(msg!.scores.map((r) => r.id).sort()).toEqual(
+      [s.players[0]!.id, s.players[1]!.id, p.id].sort(),
+    );
+  });
+
+  it('is not sent in the lobby or results', () => {
+    const s = setup(2);
+    s.run(PERIOD * 2);
+    expect(s.conns[0]!.of('scoreboard')).toHaveLength(0);
+  });
+});

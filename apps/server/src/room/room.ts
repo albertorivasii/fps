@@ -154,6 +154,7 @@ export class Room {
       conn,
       joinedTick: this.serverTick,
       lastSeenMs: this.now(),
+      pingMs: null,
       inputs: new InputQueue(),
       state: createPlayerState(id, DEFAULT_CLASS),
     });
@@ -210,6 +211,12 @@ export class Room {
   touch(id: PlayerId): void {
     const p = this.players.get(id);
     if (p) p.lastSeenMs = this.now();
+  }
+
+  /** net/ reports a measured WebSocket round trip (D87). */
+  setPing(id: PlayerId, ms: number): void {
+    const p = this.players.get(id);
+    if (p) p.pingMs = Math.round(ms);
   }
 
   onInput(id: PlayerId, inputs: readonly InputCmd[]): void {

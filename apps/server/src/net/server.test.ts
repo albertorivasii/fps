@@ -116,6 +116,19 @@ describe('game server', () => {
     first.close();
   });
 
+  it("measures each player's round trip with WebSocket pings (scoreboard, D87)", async () => {
+    await boot({ MIN_PLAYERS_TO_START: '1' });
+    const c = startFakeClient(`ws://127.0.0.1:${port}/ws`, 'Pinger', 'letmein');
+    const id = await c.joined;
+    expect(game!.room.players.get(id)!.pingMs).toBeNull();
+    await new Promise((r) => setTimeout(r, 1300));
+    const ms = game!.room.players.get(id)!.pingMs;
+    expect(ms).not.toBeNull();
+    expect(ms!).toBeGreaterThanOrEqual(0);
+    expect(ms!).toBeLessThan(500);
+    c.close();
+  });
+
   it('6 fake clients each receive ~30 Hz snapshots and get their inputs acked', async () => {
     await boot();
     const url = `ws://127.0.0.1:${port}/ws`;

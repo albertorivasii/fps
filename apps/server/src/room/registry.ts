@@ -20,6 +20,8 @@ export interface RoomPlayer {
   joinedTick: number;
   /** Clock ms of the last message received (10 s timeout). */
   lastSeenMs: number;
+  /** Last server-measured round trip (ms), null until measured (scoreboard, D87). */
+  pingMs: number | null;
   inputs: InputQueue;
   state: PlayerState;
 }
