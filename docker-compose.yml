@@ -21,7 +21,9 @@ services:
       resources:
         limits:
           cpus: "1.0"
-          memory: 256M
+          # Measured: ~190 MB RSS idle, ~200 MB in a 6-player match (Rapier WASM + V8).
+          # 512M leaves headroom so a spike can't OOM-kill a match in progress.
+          memory: 512M
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s

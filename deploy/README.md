@@ -2,7 +2,7 @@
 
 One container serves the game client and the WebSocket server on port 8080. Your reverse proxy terminates TLS for `game.domain.com` and forwards everything, including WebSocket upgrades on `/ws`, to that port.
 
-**Needs:** Docker with the Compose plugin (`docker compose`), plus about 1 vCPU and 256 MB RAM.
+**Needs:** Docker with the Compose plugin (`docker compose`), plus about 1 vCPU and 512 MB RAM (the server uses about 200 MB).
 
 ## 1. First deploy
 
@@ -14,6 +14,18 @@ docker compose up -d --build
 ```
 
 The server won't start if `INVITE_CODE` is empty. The first build takes a few minutes. Later builds reuse cached layers.
+
+Then check it from the repo root:
+
+```sh
+deploy/smoke.sh                              # http://127.0.0.1:8080 (the published port)
+deploy/smoke.sh https://game.domain.com      # again through the reverse proxy, once it's set up
+```
+
+It checks `/healthz`, the page and its JS bundle, a texture, the `/ws` WebSocket upgrade, and a real
+Join with your `INVITE_CODE` (read from `.env`) that receives a snapshot. It prints one line per check
+and exits non-zero if any fail. The Join uses Node 22+ on the host if present, otherwise runs inside
+the container. The test player shows up briefly as `smoke` in the lobby.
 
 ## 2. Point the reverse proxy at it
 
