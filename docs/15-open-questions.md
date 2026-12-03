@@ -15,8 +15,4 @@ Each question has a **recommended default**. Agents should build the default unl
 | Q9 | Can the host kick players? | Yes, a kick button in the lobby (host only) | [06](06-lobby-and-match.md) |
 | Q10 | Should the end-of-match screen show per-weapon stats? | No, totals only | [06](06-lobby-and-match.md) |
 | Q11 | Are players told apart by color (armband/helmet) or by a nameplate above the head? | Both. Nameplates appear only within 25 m and with line of sight | [12](12-graphics-and-performance.md) |
-| Q12 | Is the sniper body one-shot too strong in a small map? **Measured: yes.** A scoped body shot kills about 0.35 s after starting to aim, faster than the SMG's best (0.60 s), at every range. | **Awaiting the user.** Options: (a) one-shot head, two-shot body (body 150, head ×1.4); (b) keep the body one-shot but make quickscoping harder (ADS 0.5 s + 0.3° ADS spread); (c) keep it as is | [08](08-weapons.md) |
 | Q14 | In `pnpm dev`, the server's static path resolves relative to `apps/server` | Harmless (Vite serves the client in dev). Leave it | [05](05-deployment.md) |
-| Q15 | AR and SMG recoil never recovers during sustained fire, so without pulling down they can't headshot or kill past 15 m | Re-check in the browser playtest. If it's too harsh, add partial recovery while firing | [08](08-weapons.md) |
-| Q16 | SMG ADS spread is 0.9° (4.3 s TTK at 30 m even with perfect control) | 0.6–0.7°. Falloff already enforces the short-range role | [08](08-weapons.md) |
-| Q17 | Semi/bolt clicks during cooldown are lost (D54) | Buffer a press made within about 100 ms of ready | [08](08-weapons.md) |

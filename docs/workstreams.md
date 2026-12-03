@@ -155,10 +155,10 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (I) Art
 **Owns:** `apps/client/public/assets/`, `CREDITS.md`
 **Read:** 12, map docs
-- [ ] Asset pipeline: glTF + KTX2 compression script, texture naming convention
-- [ ] Material set per map (CC0 PBR textures)
-- [ ] Character model + animations. Weapon view and world models
-- [ ] `CREDITS.md` with every asset's source and license
+- [x] Asset pipeline: glTF + KTX2 compression script, texture naming convention
+- [x] Material set per map (CC0 PBR textures)
+- [x] Character model + animations. Weapon view and world models
+- [x] `CREDITS.md` with every asset's source and license
 - **No audio in v1 (D33).** Don't build a sound system or add sound files.
 
 ---

@@ -20,20 +20,19 @@
 | E2 | Protocol v4 scoreboard message, server-measured ping, UI uses it | D87 |
 | N | Client netcode: prediction/reconcile, interpolation, clock sync, lag sim, `?maxfps`. **Game wired end to end** (main.ts → UI) | D89–D92 |
 | N2 | Bundle: shared `sideEffects:false`, entry chunk 6.5 kB gzip | D93 |
+| I | Art pass: CC0 PBR textures (KTX2), desert HDRI, soldier avatars, GLB guns (23 MB assets) | D96–D98 |
+| v5 | Remote shot tracers (protocol v5) | D99 |
+| TTK | Measured TTK test + table in doc 08 | D100–D101 |
 | C fix | Spawn above the KCC skin, grounded no-push | D82 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
-## In progress (session 3 roster, 2026-12-02)
+## In progress (session 3)
 
-| Track | Worker session | Was previously | Branch | State |
-|---|---|---|---|---|
-| I Art pass | `worker-node-2` | `work-game-6b` | `track/i-art` (`../work-game-i`) | Code + one 23 MB CC0 asset commit, gate green. **Holds the browser slot** for visual checks, then reports I READY |
-| v5 remote tracers | `worker-node-1` | `work-game-66` | `track/n-tracers` | Approved (D94). Node tests only |
-| Q12 TTK table | `worker-node-3` | `work-game-0e` | `track/e-ttk` | Measuring in Node. Then browser playtest run 2, after I merges |
-
-**Browser slot queue:** worker-node-2 (art) → worker-node-3 (playtest run 2).
-
-**Decided:** no Git LFS. Assets stay in git, committed once (D95).
+| Task | Worker | State |
+|---|---|---|
+| Weapon tuning (D100, D101) | `worker-node-2` (sim author) | Assigned |
+| Browser playtest run 2 (visuals, art, tracers, lag) | `worker-node-3` | **Holds the browser slot** |
+| Deploy readiness (Dockerfile vs the current repo, smoke script) | `worker-node-1` | Assigned |
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.

@@ -4,7 +4,7 @@
 
 > Changing anything in this file is a cross-track change. Bump `PROTOCOL_VERSION`, update this doc and the codec tests in the same commit, and add a row to `decisions.md`.
 
-`PROTOCOL_VERSION = 4` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81. v4 adds Scoreboard, D87)
+`PROTOCOL_VERSION = 5` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81. v4 adds Scoreboard, D87. v5 adds the snapshot shot block, D99)
 
 ## Client → Server
 
@@ -36,6 +36,8 @@
 | `Pong` | binary | `clientTime f64`, `serverTick u32` | |
 
 **Snapshot player entry:** `id u8`, `flags u8` (alive, crouching, sprinting, ads, reloading, onLadder, spawnProtected), `pos f32×3`, `vel f32×3`, `yaw f32`, `pitch f32`, `weapon u8`, `cls u8`. About 38 bytes. **Only your own entry** sends `pos` and `vel` as **f64** instead of f32 (v3), and adds `health u8`, `shield u8`, `mag u8`, `reserve u16`, `pistolMag u8`, `pistolReserve u16`.
+
+**Snapshot shot block (v5):** after the drops, a `u8 count`, then per shot `u8 shooter, u8 weapon, i16 yaw, i16 pitch, u16 hitDistDm` (0 = no player hit). Each receiver doesn't get its own shots.
 
 **Snapshot drop entry:** `id u16`, `cls u8`, `pos f32×3`.
 
