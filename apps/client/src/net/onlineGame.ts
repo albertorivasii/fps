@@ -83,6 +83,7 @@ interface MapView {
   world: PhysicsWorld;
   scene: THREE.Scene;
   lighting: MapLighting;
+  materials: MaterialLibrary;
   dispose(): void;
 }
 
@@ -190,6 +191,7 @@ export class OnlineGame {
     if (s.preset !== this.gr.preset.id) {
       this.gr.setPreset(s.preset);
       this.view?.lighting.applyPreset(PRESETS[s.preset]);
+      void this.view?.materials.setTextureSize(PRESETS[s.preset].textureSize);
     }
   }
 
@@ -324,6 +326,7 @@ export class OnlineGame {
       world,
       scene,
       lighting,
+      materials,
       dispose: () => {
         lighting.dispose();
         built.dispose();

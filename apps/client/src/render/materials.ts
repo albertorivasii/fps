@@ -4,7 +4,7 @@
 // world-space box UVs (1 UV unit = 1 m), so the map builder doesn't change.
 import * as THREE from 'three';
 import { loadKtx2, loadManifest, resFor } from './assets';
-import type { ArtManifest } from './assets';
+import type { ArtManifest, AssetFile, TextureRes } from './assets';
 
 export interface MaterialSpec {
   color: string;
@@ -169,12 +169,36 @@ interface TextureSet {
   orm: THREE.Texture;
 }
 
+/** Where the library gets its art. Tests replace these with fakes. */
+export interface MaterialLibraryDeps {
+  loadManifest: () => Promise<ArtManifest | null>;
+  loadTexture: (renderer: THREE.WebGLRenderer, f: AssetFile) => Promise<THREE.Texture>;
+}
+
+const disposeSet = (s: TextureSet | null): void => {
+  if (s) for (const t of [s.albedo, s.normal, s.orm]) t.dispose();
+};
+
 export class MaterialLibrary {
+  private readonly deps: MaterialLibraryDeps;
   private cache = new Map<string, THREE.MeshStandardMaterial>();
+  /** Loaded (or loading) texture sets, keyed `<res>/<set>`. */
   private sets = new Map<string, Promise<TextureSet | null>>();
-  private art: { renderer: THREE.WebGLRenderer; manifest: ArtManifest; res: '1k' | '2k' } | null =
-    null;
+  /** The `sets` key each textured material's maps came from. */
+  private applied = new Map<THREE.MeshStandardMaterial, string>();
+  private art: { renderer: THREE.WebGLRenderer; manifest: ArtManifest } | null = null;
+  /** Latest size asked for, kept so a request made before the manifest arrives isn't lost. */
+  private wantSize: number | null = null;
+  /** Resolution of the latest request: what materials show, or are about to. */
+  private res: TextureRes | null = null;
+  private pending: Promise<void> = Promise.resolve();
+  /** Bumped by every new request, so a slower, older one can tell it lost. */
+  private gen = 0;
   private disposed = false;
+
+  constructor(deps: Partial<MaterialLibraryDeps> = {}) {
+    this.deps = { loadManifest, loadTexture: loadKtx2, ...deps };
+  }
 
   get(name: string): THREE.MeshStandardMaterial {
     let m = this.cache.get(name);
@@ -188,7 +212,7 @@ export class MaterialLibrary {
         envMapIntensity: spec.envMapIntensity ?? 1,
       });
       this.cache.set(name, m);
-      if (this.art) void this.texture(name, m);
+      if (this.art && this.res) void this.textureLate(name, m, this.res);
     }
     return m;
   }
@@ -198,22 +222,70 @@ export class MaterialLibrary {
    * ones are done; materials keep their flat color if the art is missing or fails to load.
    */
   async loadTextures(renderer: THREE.WebGLRenderer, textureSize: number): Promise<void> {
-    const manifest = await loadManifest();
+    this.wantSize = textureSize;
+    const manifest = await this.deps.loadManifest();
     if (!manifest || this.disposed) return;
-    this.art = { renderer, manifest, res: resFor(textureSize) };
-    await Promise.all([...this.cache].map(([name, m]) => this.texture(name, m)));
+    this.art = { renderer, manifest };
+    // `wantSize`, not `textureSize`: the preset may have changed while the manifest was loading.
+    await this.setTextureSize(this.wantSize);
   }
 
-  private loadSet(set: string): Promise<TextureSet | null> {
-    let p = this.sets.get(set);
+  /**
+   * Switches every material to the texture sets for this preset size (call it when the graphics preset
+   * changes). Materials keep the textures they have until the whole new size is loaded, then all swap at
+   * once and the old size is freed, so nothing flashes untextured and GPU memory doesn't stay doubled.
+   * If requests overlap, the latest one wins and the others' textures are dropped. Resolves when this
+   * request has been applied or superseded.
+   */
+  setTextureSize(textureSize: number): Promise<void> {
+    this.wantSize = textureSize;
+    if (!this.art || this.disposed) return Promise.resolve(); // `loadTextures` picks `wantSize` up
+    const res = resFor(textureSize);
+    if (res === this.res) return this.pending; // already showing or loading this size
+    this.res = res;
+    this.pending = this.swap(res, ++this.gen);
+    return this.pending;
+  }
+
+  private async swap(res: TextureRes, gen: number): Promise<void> {
+    const mats = [...this.cache];
+    const loaded = await Promise.all(
+      mats.map(([name]) => {
+        const spec = texturedFor(name);
+        return spec ? this.loadSet(spec.set, res) : null;
+      }),
+    );
+    // A later request won: it applies its own size and frees what this one loaded.
+    if (this.disposed || gen !== this.gen) return;
+    mats.forEach(([name, m], i) => this.apply(name, m, loaded[i] ?? null, res));
+    this.dropUnused();
+  }
+
+  /** Textures for a material created after a size was chosen. */
+  private async textureLate(
+    name: string,
+    m: THREE.MeshStandardMaterial,
+    res: TextureRes,
+  ): Promise<void> {
+    const spec = texturedFor(name);
+    if (!spec) return;
+    const set = await this.loadSet(spec.set, res);
+    // If the size changed meanwhile, that request's swap covers this material (it is in the cache).
+    if (this.disposed || res !== this.res) return;
+    this.apply(name, m, set, res);
+  }
+
+  private loadSet(set: string, res: TextureRes): Promise<TextureSet | null> {
+    const key = `${res}/${set}`;
+    let p = this.sets.get(key);
     if (!p) {
       const art = this.art!;
-      const files = art.manifest.materials[set]?.files[art.res];
+      const files = art.manifest.materials[set]?.files[res];
       p = files
         ? Promise.all([
-            loadKtx2(art.renderer, files.albedo),
-            loadKtx2(art.renderer, files.normal),
-            loadKtx2(art.renderer, files.orm),
+            this.deps.loadTexture(art.renderer, files.albedo),
+            this.deps.loadTexture(art.renderer, files.normal),
+            this.deps.loadTexture(art.renderer, files.orm),
           ]).then(
             ([albedo, normal, orm]) => {
               albedo.colorSpace = THREE.SRGBColorSpace;
@@ -225,21 +297,28 @@ export class MaterialLibrary {
               return { albedo, normal, orm };
             },
             (err: unknown) => {
-              console.warn(`textures for ${set} failed to load`, err);
+              console.warn(`textures for ${set} (${res}) failed to load`, err);
               return null;
             },
           )
         : Promise.resolve(null);
-      this.sets.set(set, p);
+      this.sets.set(key, p);
     }
     return p;
   }
 
-  private async texture(name: string, m: THREE.MeshStandardMaterial): Promise<void> {
+  /** Puts a loaded set on a material. With no set (missing or failed) the material keeps what it has. */
+  private apply(
+    name: string,
+    m: THREE.MeshStandardMaterial,
+    set: TextureSet | null,
+    res: TextureRes,
+  ): void {
     const spec = texturedFor(name);
-    if (!spec) return;
-    const set = await this.loadSet(spec.set);
-    if (!set || this.disposed) return;
+    if (!spec || !set) return;
+    const key = `${res}/${spec.set}`;
+    if (this.applied.get(m) === key) return;
+    const old = [m.map, m.normalMap, m.aoMap];
     // Each material gets its own texture objects (sharing GPU data) so repeats can differ.
     const repeat = 1 / spec.tileM;
     const use = (t: THREE.Texture) => {
@@ -259,20 +338,31 @@ export class MaterialLibrary {
     m.metalness = spec.metalness ?? 1;
     m.normalScale.setScalar(spec.normalScale ?? 1);
     m.needsUpdate = true;
+    this.applied.set(m, key);
+    // Only now, with the new maps in place, let go of the previous size's.
+    for (const t of old) t?.dispose();
+  }
+
+  /** Frees every cached set that isn't the current size and isn't still on a material. */
+  private dropUnused(): void {
+    const inUse = new Set(this.applied.values());
+    for (const [key, p] of this.sets) {
+      if (key.startsWith(`${this.res}/`) || inUse.has(key)) continue;
+      this.sets.delete(key);
+      void p.then(disposeSet); // also catches a set that is still downloading
+    }
   }
 
   dispose(): void {
     this.disposed = true;
+    this.gen++;
     for (const m of this.cache.values()) {
       for (const t of [m.map, m.normalMap, m.aoMap]) t?.dispose();
       m.dispose();
     }
     this.cache.clear();
-    for (const p of this.sets.values()) {
-      void p.then((s) => {
-        if (s) for (const t of Object.values(s)) t.dispose();
-      });
-    }
+    this.applied.clear();
+    for (const p of this.sets.values()) void p.then(disposeSet);
     this.sets.clear();
   }
 }

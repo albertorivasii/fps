@@ -164,6 +164,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       const next = PRESET_ORDER[(PRESET_ORDER.indexOf(gr.preset.id) + 1) % PRESET_ORDER.length]!;
       gr.setPreset(next);
       lighting.applyPreset(PRESETS[next]);
+      void materials.setTextureSize(PRESETS[next].textureSize);
     }
   };
   // Dev: `?nolock` takes input without pointer lock (headless browsers cannot lock the pointer).
