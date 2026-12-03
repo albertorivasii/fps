@@ -204,14 +204,16 @@ function applyLobby(
 }
 
 export function applyDisconnect(s: UiState, reason: string): UiState {
-  const kicked = s.joinError === 'You were kicked by the host.';
+  // A JoinRejected or Kicked message already set the specific reason; the socket close that
+  // follows must not replace it with the generic close-code text.
+  const keep = s.connection !== 'joined' && s.joinError !== null;
   s.connection = 'idle';
   s.me = null;
   s.menuOpen = false;
   s.settingsOpen = false;
   s.results = null;
   s.death = null;
-  if (!kicked) s.joinError = reason || 'Disconnected.';
+  if (!keep) s.joinError = reason || 'Disconnected.';
   return s;
 }
 
