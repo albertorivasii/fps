@@ -10,8 +10,10 @@ import {
   createWorld,
   currentSpreadDeg,
   disposePhysicsWorld,
+  eyeHeight,
   getMap,
   heldWeapon,
+  viewDir,
   spawnPlayer,
   v3,
 } from '@game/shared';
@@ -25,6 +27,7 @@ import type {
   ServerJsonMessage,
   Snapshot,
   SnapshotPlayer,
+  SnapshotShot,
 } from '@game/shared';
 import { InputState, attachInput, createPointerLock } from '../input';
 import type { InputSettings, PointerLock } from '../input';
@@ -114,6 +117,8 @@ export class OnlineGame {
   private corrections = 0;
   private maxCorrection = 0;
   private correctionLog: { tick: number; err: number; pending: number }[] = [];
+  /** Other players' shots (v5), drawn when the interpolated view reaches their snapshot tick. */
+  private remoteShots: { tick: number; shot: SnapshotShot }[] = [];
   private scoreboard = false;
   private releasing = false;
   private disposed = false;
@@ -222,6 +227,7 @@ export class OnlineGame {
   }
 
   private onSnapshot(s: Snapshot): void {
+    for (const shot of s.shots ?? []) this.remoteShots.push({ tick: s.tick, shot });
     const own = s.players.find((p) => p.own);
     if (!own) return;
     this.ownEntry = own;
@@ -356,6 +362,7 @@ export class OnlineGame {
     net.clock.update(now);
 
     if (net.clock.synced) this.interp = net.snapshots.sample(net.clock.renderTick(now));
+    this.drawRemoteShots(now);
 
     this.acc += dt;
     let steps = 0;
@@ -469,6 +476,28 @@ export class OnlineGame {
         `tick ${net.clock.serverTick(now).toFixed(0)}`;
     }
   };
+
+  /** Tracers for queued remote shots whose snapshot tick the interpolated view has reached. */
+  private drawRemoteShots(now: number): void {
+    const frame = this.interp;
+    if (!frame || this.remoteShots.length === 0) return;
+    // Shots more than a second behind the view (e.g. a stall) are dropped, not replayed in a burst.
+    this.remoteShots = this.remoteShots.filter((q) => q.tick > frame.tick - 60);
+    while (this.remoteShots.length > 0 && this.remoteShots[0]!.tick <= frame.tick) {
+      const { shot } = this.remoteShots.shift()!;
+      const shooter = frame.players.find((p) => p.id === shot.shooterId);
+      if (!shooter || !this.effects) continue;
+      const origin = {
+        x: shooter.pos.x,
+        y: shooter.pos.y + eyeHeight(shooter.crouching ? 'crouch' : 'stand'),
+        z: shooter.pos.z,
+      };
+      this.effects.shot({ origin, dir: viewDir(shot.yaw, shot.pitch) }, now, {
+        playerHitDist: shot.hitDist,
+        flash: false,
+      });
+    }
+  }
 
   private localFrame(now: number, effZoom: number): LocalFrame {
     const s = this.predictor!.state;
