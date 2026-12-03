@@ -1,19 +1,16 @@
 // Client entry. URL flags:
+//   (none)               the game: track F's UI (join, lobby, HUD) + track N's netcode
 //   /?debug=map          top-down 2D map view (lanes, spawns, ladders, ruler)
 //   /?offline            offline sandbox: shared sim runs locally, no server
-//   (none)               sandbox for now, plus a /ws ping to show the server link. TODO(track N): join flow.
-// Shared flags: map=<id> (default desert-outpost if registered, else test-box), preset=low|medium|high,
-// class=sniper|ar|smg.
-import {
-  CLASS_IDS,
-  DEFAULT_CLASS,
-  PING_INTERVAL_MS,
-  WS_PATH,
-  decodeServerMessage,
-  encodePing,
-  getMap,
-} from '@game/shared';
+// Online dev flags: nick=&code= auto-join, lag=&jitter= (ms) simulated latency, netdebug = net overlay,
+// maxfps=N frame cap and preset=low|medium|high override (automated runs: maxfps=15&preset=low).
+// Offline/debug flags: map=<id> (default desert-outpost if registered, else test-box),
+// preset=low|medium|high, class=sniper|ar|smg.
+import { CLASS_IDS, DEFAULT_CLASS, getMap } from '@game/shared';
 import type { ClassId, MapData } from '@game/shared';
+import type { NetClient as Net } from './net/netClient';
+import type { OnlineGame as Game } from './net/onlineGame';
+import type { UiActions } from './ui';
 import { DEFAULT_PRESET, isPresetId } from './render/presets';
 import { hasWebGL2 } from './render/webgl';
 
@@ -36,35 +33,97 @@ function pickMap(): MapData | null {
   return getMap('desert-outpost') ?? getMap('test-box') ?? null;
 }
 
-/** M0 connectivity check kept until track N's socket replaces it. */
-function pingServer(): () => string {
-  let state = 'connecting';
-  let ping: number | null = null;
-  const connect = () => {
-    const ws = new WebSocket(
-      `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${WS_PATH}`,
-    );
-    ws.binaryType = 'arraybuffer';
-    let timer: number | undefined;
-    ws.onopen = () => {
-      state = 'connected';
-      const send = () => ws.send(encodePing(performance.now()));
-      send();
-      timer = window.setInterval(send, PING_INTERVAL_MS);
-    };
-    ws.onmessage = (ev: MessageEvent<ArrayBuffer | string>) => {
-      const msg = decodeServerMessage(ev.data);
-      if (msg.t === 'pong') ping = performance.now() - msg.clientTime;
-    };
-    ws.onclose = () => {
-      state = 'disconnected';
-      ping = null;
-      window.clearInterval(timer);
-      window.setTimeout(connect, 2000);
-    };
+/** The online game: F's screens drive joining; the 3D view and netcode load on Join. */
+async function startOnline(): Promise<void> {
+  const { createGameUi } = await import('./ui');
+  const { parseLagParams } = await import('./net/lagSim');
+  const lag = parseLagParams(params);
+  const hudEl = params.has('netdebug') ? hud : null;
+  const maxFpsParam = Number(params.get('maxfps'));
+  const maxFps = Number.isFinite(maxFpsParam) && maxFpsParam > 0 ? maxFpsParam : undefined;
+  const presetParam = params.get('preset');
+  const presetOverride = isPresetId(presetParam) ? presetParam : null;
+  if (!hudEl && hud) hud.style.display = 'none';
+
+  let net: Net | null = null;
+  let game: Game | null = null;
+  let leaving = false;
+  let offSettings: (() => void) | null = null;
+
+  const teardown = () => {
+    offSettings?.();
+    offSettings = null;
+    game?.dispose();
+    game = null;
+    net = null;
   };
-  connect();
-  return () => `server ${state}${ping !== null ? ` ${ping.toFixed(0)} ms` : ''}`;
+
+  const actions: UiActions = {
+    join(nickname, inviteCode) {
+      if (net) return;
+      leaving = false;
+      void (async () => {
+        // Lazy: three.js and the Rapier WASM stay out of the first-load chunk (doc 12).
+        const [{ NetClient }, { OnlineGame }] = await Promise.all([
+          import('./net/netClient'),
+          import('./net/onlineGame'),
+        ]);
+        const n = new NetClient(nickname, inviteCode, { lag });
+        net = n;
+        game = new OnlineGame({
+          container: app,
+          net: n,
+          preset: presetOverride ?? ui.settings.preset,
+          hud: hudEl,
+          maxFps,
+          hooks: {
+            frame: (f) => ui.setFrame(f),
+            scoreboardHeld: (h) => ui.setScoreboardHeld(h),
+            lockLost: () => ui.openMenu(),
+            canLock: () => ui.wantsPointerLock,
+          },
+        });
+        // ?netdebug: expose for console/automation (e.g. __game.input.press('KeyW')).
+        if (hudEl) (window as unknown as { __game?: Game }).__game = game;
+        // ?preset= overrides the saved setting (automated runs use preset=low).
+        const withOverride = (s: typeof ui.settings) => ({
+          ...s,
+          preset: presetOverride ?? s.preset,
+        });
+        game.applySettings(withOverride(ui.settings));
+        offSettings = ui.onSettingsChange((s) => game?.applySettings(withOverride(s)));
+        n.listen({
+          json: (m) => ui.onServerMessage(m),
+          closed: (reason) => {
+            if (net !== n) return;
+            teardown();
+            if (!leaving) ui.onDisconnect(reason);
+          },
+        });
+      })().catch((err: unknown) => {
+        console.error(err);
+        teardown();
+        ui.onDisconnect(`Failed to start: ${err instanceof Error ? err.message : String(err)}`);
+      });
+    },
+    selectClass: (cls) => net?.selectClass(cls),
+    updateSettings: (s) => net?.send({ t: 'updateSettings', ...s }),
+    startMatch: () => net?.send({ t: 'startMatch' }),
+    kick: (playerId) => net?.send({ t: 'kick', playerId }),
+    leave() {
+      leaving = true;
+      const n = net;
+      teardown();
+      n?.leave();
+    },
+    resume: () => game?.requestLock(),
+  };
+  const ui = createGameUi(document.body, actions);
+
+  // Dev shortcut: ?nick=&code= joins right away.
+  const nick = params.get('nick');
+  const code = params.get('code');
+  if (nick && code !== null) actions.join(nick, code);
 }
 
 async function main(): Promise<void> {
@@ -87,6 +146,11 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (!params.has('offline')) {
+    await startOnline();
+    return;
+  }
+
   const presetParam = params.get('preset');
   const clsParam = params.get('class');
   // Lazy: three.js and the Rapier WASM stay out of the first-load chunk (doc 12: <= 5 MB before join).
@@ -99,7 +163,6 @@ async function main(): Promise<void> {
     cls: (CLASS_IDS as readonly string[]).includes(clsParam ?? '')
       ? (clsParam as ClassId)
       : DEFAULT_CLASS,
-    status: params.has('offline') ? undefined : pingServer(),
   });
 }
 
