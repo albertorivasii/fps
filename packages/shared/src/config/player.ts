@@ -49,6 +49,11 @@ export const BODY = {
   standEyeHeight: 1.65,
   crouchEyeHeight: 1.0,
   capsuleRadius: 0.35,
+  /**
+   * Character-controller skin (proposed by track C): the capsule rests this far above surfaces.
+   * Spawns lift the feet by this much so a new player doesn't start inside the skin.
+   */
+  skinM: 0.01,
 } as const;
 
 export const MANTLE = {

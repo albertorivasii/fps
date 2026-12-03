@@ -25,8 +25,8 @@ export const WORLD_QUERY_GROUPS = groups(0xffff, GROUP_WORLD);
 /** Character capsules are sensors; every query skips sensors as well as filtering by group. */
 export const WORLD_QUERY_FLAGS = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
 
-/** KCC skin: the capsule floats this far from surfaces. */
-export const CHARACTER_OFFSET = 0.01;
+/** KCC skin: the capsule floats this far from surfaces (config BODY.skinM). */
+export const CHARACTER_OFFSET = BODY.skinM;
 
 export interface LadderVolume {
   ladder: MapLadder;

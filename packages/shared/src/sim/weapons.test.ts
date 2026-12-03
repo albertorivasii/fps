@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WEAPONS } from '../config';
+import { BODY, WEAPONS } from '../config';
 import type { ClassId } from '../config/weapons';
 import { Button } from '../protocol/buttons';
 import { DEG2RAD, viewDir } from '../math/vec3';
@@ -279,7 +279,7 @@ describe('spread and recoil', () => {
   it('shots start at the eye', () => {
     const p = spawn('ar');
     const s = run(p, 0, 1, Button.Fire)[0]!.shots[0]!;
-    expect(s.origin).toEqual({ x: 0, y: 1.65, z: 0 });
+    expect(s.origin).toEqual({ x: 0, y: 1.65 + BODY.skinM, z: 0 }); // feet spawn on the skin
     expect(s.weapon).toBe('ar');
     expect(s.shotIndex).toBe(0);
   });

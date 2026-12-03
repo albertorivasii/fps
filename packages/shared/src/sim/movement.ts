@@ -33,6 +33,8 @@ const MANTLE_PROBES = [0.15, 0.35, 0.6];
 const LADDER_GRAB_COS = Math.cos(60 * DEG2RAD);
 /** Upward kick when jumping off a ladder (proposed by track C). */
 const LADDER_JUMP_UP = 2;
+/** Horizontal movement below this fraction of the requested amount counts as blocked by a wall. */
+const BLOCKED_RATIO = 0.98;
 /** Small lift used when testing a capsule placed on a surface, so touching the floor isn't "blocked". */
 const SKIN = 0.02;
 
@@ -111,9 +113,11 @@ function moveCharacter(
   // Bumped a ceiling.
   if (dy > 0 && m.y < dy - 1e-4) s.vel.y = Math.min(s.vel.y, 0);
   // Blocked horizontally: keep only the velocity that actually happened (slides along walls).
+  // Resting on the floor the controller can return a hair less than asked (skin correction); that is
+  // not a wall, and feeding it back into the velocity would bleed speed every tick.
   const want = Math.hypot(dx, dz);
   const got = Math.hypot(m.x, m.z);
-  if (want > 1e-9 && got < want - 1e-6) {
+  if (want > 1e-9 && got < want * BLOCKED_RATIO) {
     s.vel.x = m.x / dt;
     s.vel.z = m.z / dt;
   }
@@ -315,7 +319,15 @@ export function stepMovement(
     accelerate(s.vel, tx, tz, MOVEMENT.groundAccel * MOVEMENT.airControl * dt);
   }
 
-  // Exact for constant gravity: displacement uses the mid-step velocity, so jump height is 1.0 m.
+  // Standing on the ground: no downward push. Snap-to-ground keeps the player on slopes and steps, and a
+  // push into the floor makes Rapier's controller occasionally stop dead on flat ground (grazing contact
+  // at the skin). Otherwise gravity is exact for constant acceleration (mid-step velocity), so a jump
+  // peaks at 1.0 m.
+  if (s.grounded && s.vel.y <= 0) {
+    s.vel.y = 0;
+    moveCharacter(s, world, s.vel.x * dt, 0, s.vel.z * dt, dt);
+    return;
+  }
   const vy0 = s.vel.y;
   s.vel.y -= MOVEMENT.gravity * dt;
   moveCharacter(s, world, s.vel.x * dt, ((vy0 + s.vel.y) / 2) * dt, s.vel.z * dt, dt);

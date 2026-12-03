@@ -1,5 +1,5 @@
 // Factories and helpers for sim state. Implemented in M0 because every track needs them.
-import { HEALTH } from '../config/player';
+import { BODY, HEALTH } from '../config/player';
 import { WEAPONS } from '../config/weapons';
 import type { ClassId, WeaponId } from '../config/weapons';
 import type { PlayerId } from '../protocol/types';
@@ -56,7 +56,11 @@ export function createPlayerState(id: PlayerId, cls: ClassId): PlayerState {
   };
 }
 
-/** Resets a player for a new life at `pos`/`yaw` (radians) with the selected class. Mutates `s`. */
+/**
+ * Resets a player for a new life at `pos`/`yaw` (radians) with the selected class. Mutates `s`.
+ * `pos` is on the walking surface; the feet go BODY.skinM above it so the character controller doesn't
+ * start inside its skin (it would push the player out ~1e-4 m per tick for ~100 ticks).
+ */
 export function spawnPlayer(
   s: PlayerState,
   pos: V3,
@@ -64,7 +68,7 @@ export function spawnPlayer(
   spawnProtectedUntilTick: number,
 ): PlayerState {
   s.alive = true;
-  s.pos = cloneV3(pos);
+  s.pos = { x: pos.x, y: pos.y + BODY.skinM, z: pos.z };
   s.vel = v3();
   s.yaw = yaw;
   s.pitch = 0;
