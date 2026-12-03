@@ -3,6 +3,7 @@ import type { MapData } from './schema';
 import desertOutpost from './desert-outpost.json';
 import downtownCrossroads from './downtown-crossroads.json';
 import testBox from './test-box.json';
+import drydock from './drydock.json';
 
 export * from './schema';
 
@@ -10,6 +11,7 @@ const asMap = (json: unknown): MapData => json as MapData;
 
 export const maps = {
   'test-box': asMap(testBox),
+  drydock: asMap(drydock),
   'desert-outpost': asMap(desertOutpost),
   'downtown-crossroads': asMap(downtownCrossroads),
 } as const satisfies Record<string, MapData>;
