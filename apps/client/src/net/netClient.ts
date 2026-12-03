@@ -11,6 +11,7 @@ import type {
   Snapshot,
 } from '@game/shared';
 import { ClockSync } from './clock';
+import { InterpDelay } from './interpDelay';
 import { NO_LAG } from './lagSim';
 import type { LagConfig } from './lagSim';
 import { GameSocket, closeReason, defaultSocketUrl } from './socket';
@@ -43,6 +44,8 @@ export class NetClient {
   playerId: PlayerId | null = null;
   readonly clock = new ClockSync();
   readonly snapshots = new SnapshotBuffer();
+  /** How far behind server time remote players are drawn (adapts to snapshot lateness, N-1). */
+  readonly interpDelay = new InterpDelay();
   /** Last few inputs sent; each packet repeats the previous 2 to cover loss (doc 03). */
   private recentInputs: InputCmd[] = [];
   private readonly listeners = new Set<NetListener>();
@@ -80,6 +83,11 @@ export class NetClient {
     return () => this.listeners.delete(l);
   }
 
+  /** The (fractional) server tick remote players are drawn at now. */
+  renderTick(now: number): number {
+    return this.interpDelay.renderTick(this.clock, now);
+  }
+
   /** RTT in ms once known. */
   get pingMs(): number | null {
     return this.clock.synced && this.clock.rtt > 0 ? this.clock.rtt : null;
@@ -108,6 +116,7 @@ export class NetClient {
     switch (msg.t) {
       case 'snapshot': {
         this.clock.onSnapshot(msg.tick, at);
+        this.interpDelay.onSnapshot(msg.tick, at, this.clock);
         const { t: _t, ...snap } = msg;
         if (this.snapshots.push(snap)) for (const l of this.listeners) l.snapshot?.(snap, at);
         return;

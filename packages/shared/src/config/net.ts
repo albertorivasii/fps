@@ -15,8 +15,20 @@ export const INPUTS_PER_PACKET = 3;
 /** The server consumes at most this many inputs per player per tick (anti speed-hack). */
 export const MAX_INPUTS_PER_TICK = 2;
 
-/** Remote players are rendered this far in the past. */
+/** Remote players are rendered at least this far in the past (the adaptive delay's floor). */
 export const INTERP_DELAY_MS = 100;
+/**
+ * Adaptive interpolation delay (N-1): the client measures how late snapshots arrive and renders
+ * far enough back to always have a newer snapshot: max(INTERP_DELAY_MS, mean + sigmas * stddev +
+ * one snapshot interval), capped here (beyond it, it extrapolates briefly).
+ */
+export const INTERP_DELAY_MAX_MS = 200;
+export const INTERP_DELAY_JITTER_SIGMAS = 2;
+/** EWMA weight per snapshot for the lateness mean/variance (~1 s memory at 30 Hz). */
+export const INTERP_DELAY_SMOOTHING = 0.03;
+/** The delay grows at most this fast (ms per second: 10% slow motion) and shrinks at this rate. */
+export const INTERP_DELAY_GROW_MS_PER_SEC = 100;
+export const INTERP_DELAY_SHRINK_MS_PER_SEC = 10;
 
 /** Lag compensation: hitbox history kept per player. */
 export const LAG_COMP_HISTORY_MS = 1000;
