@@ -24,7 +24,7 @@ Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The se
 
 | Track | Worker session | Was previously | Worktree / branch | State |
 |---|---|---|---|---|
-| N Client netcode | `worker-node-1` | `work-game-66` | `../work-game-n` / `track/n-netcode` | Active. Adding f32 state quantization to the sim contract (D81) |
+| N Client netcode | `worker-node-1` | `work-game-66` | `../work-game-n` / `track/n-netcode` | Socket, NetClient and OnlineGame (prediction, interpolation, effects) are done. Wiring main.ts to the UI, then a 2-tab test with ?lag=100&jitter=20. ETA about 1 h (as of 2026-12-02) |
 | I Art pass (Desert Outpost) | `worker-node-2` | `work-game-6b` | `../work-game-i` / `track/i-art` | Started 2026-12-02 |
 | Scoreboard msg (protocol v4) | `worker-node-3` | `work-game-0e` | its choice of branch | Approved 2026-12-02 (D87) |
 
