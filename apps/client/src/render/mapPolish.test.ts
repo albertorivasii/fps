@@ -99,7 +99,8 @@ describe('map dressing is render-only', () => {
   it("pins desert-outpost's collision, ladders, spawns and lanes", () => {
     // Pinned value history: 94438d2c as track G built it; 81b3d179 after the two deliberate gameplay
     // fixes (midfield collapsed-wall connector opened as a dog-leg; the well's solid board replaced
-    // by two posts and a beam).
+    // by two posts and a beam); ab234aeb after two spawns that faced a wall within 4 m were re-aimed
+    // (yaw only, positions unchanged).
     // FNV-1a of everything the sim and the validator read. Decorative edits (props, materials, the
     // `door` tag, fog) do not change it; if this fails, a "polish" change moved gameplay geometry.
     const s = JSON.stringify({
@@ -120,7 +121,7 @@ describe('map dressing is render-only', () => {
       h ^= s.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    expect((h >>> 0).toString(16)).toBe('81b3d179');
+    expect((h >>> 0).toString(16)).toBe('ab234aeb');
     expect(desert.props.every((p) => p.collide === 'none')).toBe(true);
   });
 

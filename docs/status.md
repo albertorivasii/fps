@@ -40,15 +40,16 @@ The session-3 worktrees and `track/*` branches listed here before no longer exis
 | `track/i2-materials` | 16 material ids, `overcast_city` and `harbor_sunset`, desert sun elevation match | D113–D115 |
 | `track/i2-map-polish` | Desert Outpost polish (generic, tag-driven, applies to all maps) | D116–D117 |
 
-**State:** 486 tests pass. 3 fail in `apps/server/src/env.test.ts` on Windows only (they expect POSIX paths); `prettier --check` needs `--end-of-line auto` on a CRLF checkout. Root scripts call bare `pnpm`; without it on PATH use `corepack pnpm -r <script>`. All three maps were loaded in the offline sandbox in headless Chrome (low preset) with no console errors.
+**Follow-up round (same day):** Drydock sky replaced and sun lowered to 20° (D119); short lanes on both new maps brought inside target with sightline tests (D120); Desert Outpost midfield connector opened and well fixed (D121); wall-facing spawns re-aimed (D122).
+
+**State:** 502 tests pass, typecheck, ESLint, Prettier and build green on Windows (D123). Root scripts call bare `pnpm`; without it on PATH use `corepack pnpm -r <script>`. All three maps were loaded in the offline sandbox in headless Chrome (low preset) with no console errors. The viewmodel was driven with real input there (fire, reload, ADS, swap, sprint) using `?nolock`.
 
 **Open:**
-- Nobody has played the new maps or watched the viewmodel in motion. Kick, sway and reload amounts need tuning by feel.
-- Short lanes on Downtown and Drydock exceed the 15 m target on diagonals (20–27 m).
-- Drydock: the HDRI sun sits on the horizon while shadows come from 27°, and the scene reads cool/blue. Decide: keep, or swap the sky.
-- Desert Outpost: brush 22 closes the "collapsed wall" connector at midfield (pre-existing); the well's cross-board is a solid collision slab.
+- No human has played the new maps or judged the viewmodel motion by feel (headless runs at ~6 fps, so kick, reload dip and swap raise were not seen mid-animation).
+- A six-player match runs on every real map in Node (`maps.playtest.test.ts`: spawn, 10 s of play, melee kill, respawn), but no real-socket browser match has been played on Downtown or Drydock.
+- Neither new map uses props yet (no skyline, clutter or floor finishes); lockers, dryers, dumpsters and similar render as plain boxes.
 - Still unchecked from I2: crouch pose, gun follows wrist/pitch on avatars, preset change reloads textures.
-- Agent worktrees remain under `.claude/worktrees/` and can be removed.
+- Nothing is pushed. Agent worktrees remain under `.claude/worktrees/` and can be removed.
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.

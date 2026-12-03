@@ -1248,11 +1248,11 @@
     { "pos": [-9, 0, -22], "yaw": 180, "lane": "medium" },
     { "pos": [3, 0, -21], "yaw": 180, "lane": "medium" },
     { "pos": [-11, 0, 1], "yaw": -90, "lane": "medium" },
-    { "pos": [9, 0, -1], "yaw": 90, "lane": "medium" },
+    { "pos": [9, 0, -1], "yaw": -180, "lane": "medium" },
     { "pos": [-5, 0, 22.5], "yaw": 0, "lane": "medium" },
     { "pos": [6.2, 0, 23], "yaw": 0, "lane": "medium" },
     { "pos": [18, 0, -19], "yaw": 180, "lane": "short" },
-    { "pos": [17, 0, -9], "yaw": 180, "lane": "short" },
+    { "pos": [17, 0, -9], "yaw": -45, "lane": "short" },
     { "pos": [14.5, 0, 2.5], "yaw": -90, "lane": "short" },
     { "pos": [18, 0, 20], "yaw": 0, "lane": "short" },
     { "pos": [25.3, 0, 10.5], "yaw": 180, "lane": "short" }
