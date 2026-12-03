@@ -6,6 +6,7 @@ import {
   CLASS_IDS,
   DEG2RAD,
   TICK_DT,
+  WEAPON_IDS,
   WEAPONS,
   activeAmmo,
   clonePlayerState,
@@ -19,7 +20,7 @@ import {
   stepPlayer,
   v3,
 } from '@game/shared';
-import type { ClassId, MapData } from '@game/shared';
+import type { ClassId, MapData, WeaponId } from '@game/shared';
 import { InputState, attachInput, createPointerLock } from '../../input';
 import { setupEnvironment } from '../environment';
 import { FirstPersonCamera, zoomLookScale } from '../fpCamera';
@@ -48,6 +49,17 @@ export interface Sandbox {
 }
 
 const PRESET_ORDER: PresetId[] = ['low', 'medium', 'high'];
+
+function parseVmFlag(flag: string | null): { weapon: WeaponId; adsT: number } | null {
+  if (!flag) return null;
+  const [id, t] = flag.split(':');
+  if (!(WEAPON_IDS as readonly string[]).includes(id ?? '')) return null;
+  const adsT = Number(t ?? 0);
+  return {
+    weapon: id as WeaponId,
+    adsT: Number.isFinite(adsT) ? Math.max(0, Math.min(1, adsT)) : 0,
+  };
+}
 
 export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   const { map } = opts;
@@ -110,6 +122,16 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
     input.setLook(yaw, 0);
   };
   respawn();
+
+  // Dev: `?vm=<weapon>:<adsT>` (e.g. `vm=ar:1`) pins the viewmodel's weapon and ADS progress, so poses
+  // can be checked (and screenshotted headlessly) without pointer lock.
+  let vmForce = parseVmFlag(new URLSearchParams(location.search).get('vm'));
+  if (vmForce) {
+    // `__vm('smg:0.5')` in the console re-pins it without a reload.
+    (window as unknown as { __vm?: (flag: string) => void }).__vm = (flag) => {
+      vmForce = parseVmFlag(flag);
+    };
+  }
 
   let noclip = false;
   const onDebugKey = (code: string) => {
@@ -184,9 +206,9 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       acc -= TICK_DT;
     }
     const alpha = acc / TICK_DT;
-    const weapon = heldWeapon(player);
+    const weapon = vmForce?.weapon ?? heldWeapon(player);
     const zoom = WEAPONS[weapon].adsZoom;
-    const adsT = player.weapon.adsT;
+    const adsT = vmForce?.adsT ?? player.weapon.adsT;
 
     fp.update(
       {
@@ -227,6 +249,10 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         grounded: player.grounded,
         sprinting: player.sprinting,
         time,
+        yaw: input.yaw,
+        pitch: input.pitch,
+        shotIndex: player.weapon.shotIndex,
+        reloading: player.weapon.reloadEndTick !== null,
       },
       sunDirView,
       dt,
