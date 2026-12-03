@@ -158,7 +158,11 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       lighting.applyPreset(PRESETS[next]);
     }
   };
-  const lock = createPointerLock(gr.canvas);
+  // Dev: `?nolock` takes input without pointer lock (headless browsers cannot lock the pointer).
+  const realLock = createPointerLock(gr.canvas);
+  const lock: typeof realLock = new URLSearchParams(location.search).has('nolock')
+    ? Object.create(realLock, { locked: { get: () => true } })
+    : realLock;
   const detachInput = attachInput(input, lock, { clickTarget: gr.canvas, onDebugKey });
 
   // Fixed-step sim, interpolated rendering.
