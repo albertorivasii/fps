@@ -119,11 +119,11 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (E) Match flow
 **Owns:** `apps/server/src/match/`, `FfaMode`
 **Needs:** A, F · **Read:** 06
-- [ ] Phases: lobby → countdown → playing → results → lobby
-- [ ] Host assignment and transfer, settings validation (ranges from 06), Start Match gate (`MIN_PLAYERS_TO_START`)
-- [ ] Class selection, join in progress, disconnect "(left)" handling
-- [ ] Score limit, time limit, tie-breaks, early end
-- [ ] `MatchEnd` stats assembly
+- [x] Phases: lobby → countdown → playing → results → lobby
+- [x] Host assignment and transfer, settings validation (ranges from 06), Start Match gate (`MIN_PLAYERS_TO_START`)
+- [x] Class selection, join in progress, disconnect "(left)" handling
+- [x] Score limit, time limit, tie-breaks, early end
+- [x] `MatchEnd` stats assembly
 
 ## (F) UI / HUD
 **Owns:** `apps/client/src/ui/`

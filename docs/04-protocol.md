@@ -4,7 +4,7 @@
 
 > Changing anything in this file is a cross-track change. Bump `PROTOCOL_VERSION`, update this doc and the codec tests in the same commit, and add a row to `decisions.md`.
 
-`PROTOCOL_VERSION = 1`
+`PROTOCOL_VERSION = 2` (v2 added Kick/Kicked, D68)
 
 ## Client → Server
 
@@ -15,6 +15,7 @@
 | `SelectClass` | JSON | `cls: "sniper" \| "ar" \| "smg"` | Allowed in the lobby, on the death screen, and before first spawn |
 | `UpdateSettings` | JSON | `map`, `scoreLimit`, `timeLimitSec` | Host only, lobby only |
 | `StartMatch` | JSON | — | Host only |
+| `Kick` | JSON | `playerId` (u8) | Host only, any phase, can't target yourself |
 | `Ping` | binary | `clientTime f64` | Once per second, for the ping column on the scoreboard |
 
 **`buttons` bits:** 0 fire, 1 ads, 2 jump, 3 crouch, 4 sprint, 5 reload, 6 melee, 7 interact (E), 8 switch weapon, 9 select primary, 10 select pistol.
@@ -30,6 +31,7 @@
 | `Snapshot` | binary | `tick u32`, `lastProcessedSeq u32`, `players[]`, `drops[]` | 30 Hz. Layouts below |
 | `Event` | JSON | `kind` + payload (below) | Reliable, in order |
 | `MatchEnd` | JSON | `winnerIds[]`, `stats[]` | Then the results screen is shown for 20 s, then everyone returns to the lobby |
+| `Kicked` | JSON | — | Sent to the kicked player, then the socket closes with 4006 |
 | `Pong` | binary | `clientTime f64`, `serverTick u32` | |
 
 **Snapshot player entry:** `id u8`, `flags u8` (alive, crouching, sprinting, ads, reloading, onLadder, spawnProtected), `pos f32×3`, `vel f32×3`, `yaw f32`, `pitch f32`, `weapon u8`, `cls u8`. About 38 bytes. **Only your own entry** adds `health u8`, `shield u8`, `mag u8`, `reserve u16`, `pistolMag u8`, `pistolReserve u16`.
