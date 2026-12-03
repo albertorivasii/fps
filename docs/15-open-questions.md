@@ -15,4 +15,3 @@ Each question has a **recommended default**. Agents should build the default unl
 | Q9 | Can the host kick players? | Yes, a kick button in the lobby (host only) | [06](06-lobby-and-match.md) |
 | Q10 | Should the end-of-match screen show per-weapon stats? | No, totals only | [06](06-lobby-and-match.md) |
 | Q11 | Are players told apart by color (armband/helmet) or by a nameplate above the head? | Both. Nameplates appear only within 25 m and with line of sight | [12](12-graphics-and-performance.md) |
-| Q14 | In `pnpm dev`, the server's static path resolves relative to `apps/server` | Harmless (Vite serves the client in dev). Leave it | [05](05-deployment.md) |
