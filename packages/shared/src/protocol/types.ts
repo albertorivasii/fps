@@ -4,7 +4,7 @@ import type { ClassId, KillWeapon, WeaponId } from '../config/weapons';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2; // v2: Kick + Kicked (Q13)
 
 /** First byte of every binary frame. JSON frames are text and carry a string `t` instead. */
 export const BinaryMsgType = {
@@ -158,13 +158,19 @@ export interface UpdateSettingsMsg extends MatchSettings {
 export interface StartMatchMsg {
   t: 'startMatch';
 }
+/** Host only (Q9, Q13). Removes `playerId` from the room. */
+export interface KickMsg {
+  t: 'kick';
+  playerId: PlayerId;
+}
 /** Binary. */
 export interface PingMsg {
   t: 'ping';
   clientTime: number; // f64 ms (client clock)
 }
 
-export type ClientJsonMessage = JoinMsg | SelectClassMsg | UpdateSettingsMsg | StartMatchMsg;
+export type ClientJsonMessage =
+  JoinMsg | SelectClassMsg | UpdateSettingsMsg | StartMatchMsg | KickMsg;
 export type ClientBinaryMessage = InputMsg | PingMsg;
 export type ClientMessage = ClientJsonMessage | ClientBinaryMessage;
 
@@ -199,6 +205,10 @@ export interface SnapshotMsg extends Snapshot {
   t: 'snapshot';
 }
 export type EventMsg = { t: 'event' } & GameEvent;
+/** Sent to a player the host kicked, just before the server closes the socket (code 4006). */
+export interface KickedMsg {
+  t: 'kicked';
+}
 export interface MatchEndMsg {
   t: 'matchEnd';
   winnerIds: PlayerId[];
@@ -212,11 +222,17 @@ export interface PongMsg {
 }
 
 export type ServerJsonMessage =
-  WelcomeMsg | JoinRejectedMsg | LobbyStateMsg | MatchStartMsg | EventMsg | MatchEndMsg;
+  WelcomeMsg | JoinRejectedMsg | LobbyStateMsg | MatchStartMsg | EventMsg | MatchEndMsg | KickedMsg;
 export type ServerBinaryMessage = SnapshotMsg | PongMsg;
 export type ServerMessage = ServerJsonMessage | ServerBinaryMessage;
 
-export const CLIENT_JSON_TYPES = ['join', 'selectClass', 'updateSettings', 'startMatch'] as const;
+export const CLIENT_JSON_TYPES = [
+  'join',
+  'selectClass',
+  'updateSettings',
+  'startMatch',
+  'kick',
+] as const;
 export const SERVER_JSON_TYPES = [
   'welcome',
   'joinRejected',
@@ -224,4 +240,5 @@ export const SERVER_JSON_TYPES = [
   'matchStart',
   'event',
   'matchEnd',
+  'kicked',
 ] as const;

@@ -1,5 +1,6 @@
 // Game mode interface (doc 14). FFA is the only v1 implementation; PvE waves (v2) will be another.
 // Modes talk about *entities* (PlayerState), not connections, so v2 AI entities can reuse them.
+// The MatchController (match/MatchController.ts) owns phases and calls these hooks.
 import type {
   KillWeapon,
   MapData,
@@ -10,13 +11,27 @@ import type {
   PlayerState,
 } from '@game/shared';
 
+/** Counters kept by combat (track D). Melee is excluded from shots. */
+export interface CombatCounters {
+  damageDealt: number;
+  headshots: number;
+  shotsFired: number;
+  shotsHit: number;
+}
+
 /** Read-only view of the room that a mode may inspect each call. */
 export interface GameModeContext {
   tick: number;
   map: MapData;
   settings: MatchSettings;
-  /** Every entity in the match, alive or dead. */
+  /** Every entity in the match right now, alive or dead (players who left are not here). */
   entities: ReadonlyMap<PlayerId, PlayerState>;
+  /** Tick the time limit runs out. */
+  endsAtTick: number;
+  /** The match ends early when fewer than this many players remain (doc 06 end condition 3). */
+  minActivePlayers: number;
+  /** Damage/shot counters from combat for a player this match (undefined = none recorded). */
+  combatStats: (id: PlayerId) => CombatCounters | undefined;
   /** Server-side randomness (not the seeded shot RNG). Injected so modes are testable. */
   random: () => number;
   /** Line of sight between two world points, against static map geometry. Provided by the room. */
@@ -38,15 +53,15 @@ export interface MatchEndResult {
 
 export interface GameMode {
   readonly id: string;
-  /** Called once when the countdown finishes and the match begins. */
+  /** Called once when the countdown finishes and the match begins. Resets all stats. */
   onMatchStart(ctx: GameModeContext): void;
-  /** An entity joined (lobby or in progress). */
-  onPlayerJoin(ctx: GameModeContext, id: PlayerId): void;
+  /** An entity entered the match (at match start, or joining in progress). */
+  onPlayerJoin(ctx: GameModeContext, id: PlayerId, nickname: string): void;
   /** An entity left. Its stats are kept with `left: true`. */
   onPlayerLeave(ctx: GameModeContext, id: PlayerId): void;
   /** Called after a kill has been applied. */
   onKill(ctx: GameModeContext, kill: KillInfo): void;
-  /** Called after damage has been applied (for damage-dealt stats). */
+  /** Called after damage has been applied. FFA ignores it (combat counts damage); PvE may not. */
   onDamage(ctx: GameModeContext, attackerId: PlayerId, victimId: PlayerId, dealt: number): void;
   /** Called every server tick while playing. */
   onTick(ctx: GameModeContext): void;
@@ -56,6 +71,6 @@ export interface GameMode {
   selectSpawn(ctx: GameModeContext, id: PlayerId): MapSpawn;
   /** Ticks until a dead entity respawns. */
   respawnDelayTicks(ctx: GameModeContext, id: PlayerId): number;
-  /** Per-player results for MatchEnd. */
+  /** Per-player results for MatchEnd, sorted for the results screen. */
   getStats(ctx: GameModeContext): PlayerMatchStats[];
 }

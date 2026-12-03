@@ -35,7 +35,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 1', () => expect(PROTOCOL_VERSION).toBe(1));
+  it('is 2 (Kick added)', () => expect(PROTOCOL_VERSION).toBe(2));
 });
 
 describe('Input', () => {
@@ -208,6 +208,7 @@ describe('JSON messages', () => {
       { t: 'selectClass', cls: 'sniper' },
       { t: 'updateSettings', map: 'desert-outpost', scoreLimit: 25, timeLimitSec: 600 },
       { t: 'startMatch' },
+      { t: 'kick', playerId: 3 },
     ] as const;
     for (const m of msgs) expect(decodeClientMessage(encodeJson(m))).toEqual(m);
   });
@@ -222,6 +223,10 @@ describe('JSON messages', () => {
   it('rejects malformed client messages', () => {
     for (const bad of [
       'not json',
+      '{"t":"kick"}',
+      '{"t":"kick","playerId":"3"}',
+      '{"t":"kick","playerId":1.5}',
+      '{"t":"kick","playerId":256}',
       '[]',
       '{}',
       '{"t":"nope"}',
@@ -244,6 +249,7 @@ describe('JSON messages', () => {
     const msgs: ServerJsonMessage[] = [
       { t: 'welcome', playerId: 1, tickRate: 60, snapshotRate: 30, serverTick: 5, lobby },
       { t: 'joinRejected', reason: 'full' },
+      { t: 'kicked' },
       { t: 'lobbyState', ...lobby },
       {
         t: 'matchStart',

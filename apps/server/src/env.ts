@@ -39,6 +39,11 @@ export interface Env {
   snapshotRate: number;
   logLevel: LogLevel;
   trustProxy: TrustProxy;
+  /**
+   * Dev only: start a match automatically whenever the lobby has MIN_PLAYERS_TO_START players
+   * (no host click needed). With MIN_PLAYERS_TO_START=1 a lone client spawns 3 s after joining.
+   */
+  devAutoStart: boolean;
 }
 
 export class EnvError extends Error {
@@ -123,6 +128,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env, cwd = process.c
     problems.push(`TRUST_PROXY must be auto | true | false (got "${trustProxy}")`);
   }
 
+  const autoRaw = str('DEV_AUTOSTART')?.toLowerCase() ?? '0';
+  if (!['0', '1', 'true', 'false'].includes(autoRaw)) {
+    problems.push(`DEV_AUTOSTART must be 0 | 1 (got "${autoRaw}")`);
+  }
+  const devAutoStart = autoRaw === '1' || autoRaw === 'true';
+
   if (problems.length > 0) throw new EnvError(problems);
   return {
     inviteCode: inviteCode!,
@@ -138,5 +149,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env, cwd = process.c
     snapshotRate,
     logLevel,
     trustProxy,
+    devAutoStart,
   };
 }
