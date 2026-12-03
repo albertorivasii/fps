@@ -95,6 +95,19 @@ describe('combat + match flow', () => {
     expect(cb.events('spawn').length).toBeGreaterThanOrEqual(2); // match start + respawn
     expect(combat.drops()).toHaveLength(1);
 
+    // v5 remote tracers: the victim's snapshots carry A's shot (direction + player hit distance),
+    // the shooter's own snapshots never do (it predicts its own tracers).
+    const shotsIn = (c: FakeConn) =>
+      c.sent.flatMap((m) => (m.t === 'snapshot' ? (m.shots ?? []) : []));
+    const seen = shotsIn(cb);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ shooterId: a.id, weapon: 'sniper' });
+    expect(seen[0]!.yaw).toBeCloseTo(0, 2);
+    expect(seen[0]!.pitch).toBeCloseTo(Math.atan2(1 - 1.65, 10), 2);
+    expect(seen[0]!.hitDist).toBeGreaterThan(9);
+    expect(seen[0]!.hitDist).toBeLessThan(10.5);
+    expect(shotsIn(ca)).toHaveLength(0);
+
     const stats = mode.getStats(room.match.ctx());
     const sa = stats.find((s) => s.id === a.id)!;
     const sb = stats.find((s) => s.id === b.id)!;

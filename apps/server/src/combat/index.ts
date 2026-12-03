@@ -126,6 +126,7 @@ export class Combat {
         this.targets(room, s.id, at, tick),
       );
       if (hit) this.shotHit(room, s, shot, hit, tick);
+      room.recordShot(s.id, shot, hit ? hit.dist : null);
     }
   }
 
