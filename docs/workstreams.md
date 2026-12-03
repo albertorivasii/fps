@@ -166,10 +166,10 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 **Read:** 12, map docs
 - [x] Materials for Downtown and Drydock (CC0, KTX2 ETC1S). Commit new binaries once per set (D95)
 - [x] First-person arms on the viewmodel
-- [ ] Real crouch pose instead of the squash (a CC0 clip, or a procedural bone pose)
-- [ ] Held gun follows the wrist's rotation and aim pitch
+- [x] Real crouch pose instead of the squash (a CC0 clip, or a procedural bone pose)
+- [x] Held gun follows the wrist's rotation and aim pitch
 - [x] Sky and sun: match the HDRI sun elevation to the map sun (47° vs 67°); a sky per map
-- [ ] Preset change reloads textures at the new size
+- [x] Preset change reloads textures at the new size
 - [x] Desert Outpost polish: procedural props, brush dressing, baked shading, backdrop (D116–D117)
 
 ---
