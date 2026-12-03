@@ -230,7 +230,11 @@ describe('screens', () => {
 describe('HUD', () => {
   it('shows bars, ammo, weapon, the other gun, match bar, and net text', () => {
     const s = playing();
-    applyMessage(s, kill(1, 2), 0);
+    applyMessage(
+      s,
+      { t: 'scoreboard', scores: [{ id: 1, kills: 1, deaths: 0, damage: 100, pingMs: 30 }] },
+      0,
+    );
     s.frame = frame({ serverTick: 600 + 60 * 125 });
     const v = buildView(s, 0, opts);
     expect(v.hud).toMatchObject({
@@ -366,17 +370,48 @@ describe('kill feed, death screen, scoreboard', () => {
     expect(buildView(s, 0, opts).death).toMatchObject({ respawnText: 'Spawning…', killer: '' });
   });
 
-  it('scoreboard tallies kill events, sorted by kills then deaths, only while held', () => {
+  it('scoreboard shows the server Scoreboard (D87), sorted, only while held', () => {
     const s = playing();
-    applyMessage(s, kill(2, 1), 0);
-    applyMessage(s, kill(2, 1), 0);
-    applyMessage(s, kill(1, 2), 0);
+    applyMessage(s, kill(2, 1), 0); // kill events alone no longer change scores
+    expect(s.scores.size).toBe(0);
+    applyMessage(
+      s,
+      {
+        t: 'scoreboard',
+        scores: [
+          { id: 1, kills: 1, deaths: 2, damage: 310, pingMs: null },
+          { id: 2, kills: 2, deaths: 1, damage: 540, pingMs: 37 },
+        ],
+      },
+      0,
+    );
     expect(buildView(s, 0, opts).scoreboard).toBeNull();
+    expect(buildView(s, 0, opts).hud.matchBar).toContain('You 1 · Leader 2 /');
     s.scoreboardHeld = true;
     expect(buildView(s, 0, opts).crosshair.visible).toBe(false);
     expect(buildView(s, 0, opts).scoreboard).toEqual([
-      { id: 2, nickname: 'Bo', kills: 2, deaths: 1, kd: '2.00', me: false, host: false },
-      { id: 1, nickname: 'Ace', kills: 1, deaths: 2, kd: '0.50', me: true, host: true },
+      {
+        id: 2,
+        nickname: 'Bo',
+        kills: 2,
+        deaths: 1,
+        kd: '2.00',
+        damage: 540,
+        ping: '37 ms',
+        me: false,
+        host: false,
+      },
+      {
+        id: 1,
+        nickname: 'Ace',
+        kills: 1,
+        deaths: 2,
+        kd: '0.50',
+        damage: 310,
+        ping: '—',
+        me: true,
+        host: true,
+      },
     ]);
     applyMessage(
       s,

@@ -281,7 +281,7 @@ export class UiDom {
         h(
           'table',
           {},
-          h('thead', {}, headRow(['#', 'Player', 'Kills', 'Deaths', 'K/D'])),
+          h('thead', {}, headRow(['#', 'Player', 'Kills', 'Deaths', 'K/D', 'Damage', 'Ping'])),
           this.scoreBody,
         ),
       ),
@@ -471,6 +471,8 @@ export class UiDom {
             h('td', { text: String(r.kills) }),
             h('td', { text: String(r.deaths) }),
             h('td', { text: r.kd }),
+            h('td', { text: String(r.damage) }),
+            h('td', { text: r.ping }),
           ),
         ),
       );
