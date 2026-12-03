@@ -61,5 +61,12 @@ export const RESULTS = {
   kdDecimals: 2,
 } as const;
 
+/** Live scoreboard (D87): sent this often during 'playing', plus on every kill. */
+export const SCOREBOARD = {
+  intervalSec: 1,
+  /** How often the server pings each socket (WebSocket control frame) to measure RTT. */
+  pingIntervalSec: 1,
+} as const;
+
 /** Q9 default: the host can kick players from the lobby. */
 export const HOST_CAN_KICK = true;

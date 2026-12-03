@@ -9,6 +9,7 @@ import type {
   MatchSettings,
   PlayerId,
   PlayerMatchStats,
+  ScoreEntry,
   ServerJsonMessage,
 } from '@game/shared';
 import {
@@ -59,8 +60,8 @@ export interface UiState {
   names: Map<PlayerId, string>;
   startTick: number;
   endsAtTick: number;
-  /** Kills/deaths tallied from kill events since the match started (no live scores on the wire). */
-  tally: Map<PlayerId, { kills: number; deaths: number }>;
+  /** Live scores from the server's latest Scoreboard message (D87). */
+  scores: Map<PlayerId, ScoreEntry>;
   killFeed: KillFeedEntry[];
   hitMarker: { kind: 'body' | 'head' | 'kill'; at: number } | null;
   damageArcs: { fromDir: number; at: number }[];
@@ -86,7 +87,7 @@ export function initialState(): UiState {
     names: new Map(),
     startTick: 0,
     endsAtTick: 0,
-    tally: new Map(),
+    scores: new Map(),
     killFeed: [],
     hitMarker: null,
     damageArcs: [],
@@ -99,12 +100,6 @@ export function initialState(): UiState {
   };
 }
 
-const tallyOf = (s: UiState, id: PlayerId) => {
-  let t = s.tally.get(id);
-  if (!t) s.tally.set(id, (t = { kills: 0, deaths: 0 }));
-  return t;
-};
-
 /** Applies one server JSON message. Mutates and returns `s`. `now` = client ms (fades, timers). */
 export function applyMessage(s: UiState, msg: ServerJsonMessage, now: number): UiState {
   switch (msg.t) {
@@ -115,7 +110,7 @@ export function applyMessage(s: UiState, msg: ServerJsonMessage, now: number): U
       s.menuOpen = false;
       s.results = null;
       s.death = null;
-      s.tally.clear();
+      s.scores.clear();
       s.killFeed = [];
       applyLobby(s, msg.lobby);
       break;
@@ -133,7 +128,7 @@ export function applyMessage(s: UiState, msg: ServerJsonMessage, now: number): U
       s.startTick = msg.startTick;
       s.endsAtTick = msg.endsAtTick;
       s.settings = { ...msg.settings };
-      s.tally.clear();
+      s.scores.clear();
       s.killFeed = [];
       s.death = null;
       s.results = null;
@@ -143,6 +138,9 @@ export function applyMessage(s: UiState, msg: ServerJsonMessage, now: number): U
       for (const st of msg.stats) s.names.set(st.id, st.nickname);
       s.death = null;
       s.menuOpen = false;
+      break;
+    case 'scoreboard':
+      s.scores = new Map(msg.scores.map((e) => [e.id, { ...e }]));
       break;
     case 'kicked':
       s.connection = 'idle';
@@ -162,8 +160,6 @@ export function applyMessage(s: UiState, msg: ServerJsonMessage, now: number): U
           });
           if (s.killFeed.length > KILL_FEED_MAX)
             s.killFeed.splice(0, s.killFeed.length - KILL_FEED_MAX);
-          tallyOf(s, msg.victimId).deaths++;
-          if (msg.killerId !== msg.victimId) tallyOf(s, msg.killerId).kills++;
           if (msg.victimId === s.me)
             s.death = { killerId: msg.killerId, weapon: msg.weapon, at: now };
           break;
@@ -231,6 +227,9 @@ export interface ScoreRow {
   kills: number;
   deaths: number;
   kd: string;
+  damage: number;
+  /** e.g. "42 ms", or "—" before the server has measured it. */
+  ping: string;
   me: boolean;
   host: boolean;
 }
@@ -323,13 +322,17 @@ const fade = (at: number, now: number, ms: number) => Math.max(0, 1 - (now - at)
 export function scoreRows(s: UiState): ScoreRow[] {
   return s.players
     .map((p) => {
-      const t = s.tally.get(p.id) ?? { kills: 0, deaths: 0 };
+      const t = s.scores.get(p.id);
+      const kills = t?.kills ?? 0;
+      const deaths = t?.deaths ?? 0;
       return {
         id: p.id,
         nickname: p.nickname,
-        kills: t.kills,
-        deaths: t.deaths,
-        kd: formatKd(t.kills, t.deaths),
+        kills,
+        deaths,
+        kd: formatKd(kills, deaths),
+        damage: t?.damage ?? 0,
+        ping: t?.pingMs != null ? `${t.pingMs} ms` : '—',
         me: p.id === s.me,
         host: p.id === s.hostId,
       };
@@ -376,7 +379,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
       : null;
 
   const rows = scoreRows(s);
-  const myKills = s.tally.get(s.me ?? -1)?.kills ?? 0;
+  const myKills = s.scores.get(s.me ?? -1)?.kills ?? 0;
   const leader = rows[0]?.kills ?? 0;
   const timeLeft = (s.endsAtTick - Math.max(tick, s.startTick)) / TICK_RATE;
   const matchBar =

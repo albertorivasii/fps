@@ -4,7 +4,7 @@ import type { ClassId, KillWeapon, WeaponId } from '../config/weapons';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 3; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64
+export const PROTOCOL_VERSION = 4; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87)
 
 /** First byte of every binary frame. JSON frames are text and carry a string `t` instead. */
 export const BinaryMsgType = {
@@ -209,6 +209,21 @@ export type EventMsg = { t: 'event' } & GameEvent;
 export interface KickedMsg {
   t: 'kicked';
 }
+/** One live scoreboard row (D87). */
+export interface ScoreEntry {
+  id: PlayerId;
+  kills: number;
+  deaths: number;
+  /** Total damage dealt this match (HP, rounded). */
+  damage: number;
+  /** Server-measured round trip in ms, or null before the first measurement. */
+  pingMs: number | null;
+}
+/** v4 (D87). About every 1 s during 'playing', plus on every kill. Players still connected only. */
+export interface ScoreboardMsg {
+  t: 'scoreboard';
+  scores: ScoreEntry[];
+}
 export interface MatchEndMsg {
   t: 'matchEnd';
   winnerIds: PlayerId[];
@@ -222,7 +237,14 @@ export interface PongMsg {
 }
 
 export type ServerJsonMessage =
-  WelcomeMsg | JoinRejectedMsg | LobbyStateMsg | MatchStartMsg | EventMsg | MatchEndMsg | KickedMsg;
+  | WelcomeMsg
+  | JoinRejectedMsg
+  | LobbyStateMsg
+  | MatchStartMsg
+  | EventMsg
+  | MatchEndMsg
+  | KickedMsg
+  | ScoreboardMsg;
 export type ServerBinaryMessage = SnapshotMsg | PongMsg;
 export type ServerMessage = ServerJsonMessage | ServerBinaryMessage;
 
@@ -241,4 +263,5 @@ export const SERVER_JSON_TYPES = [
   'event',
   'matchEnd',
   'kicked',
+  'scoreboard',
 ] as const;

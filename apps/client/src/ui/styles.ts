@@ -99,7 +99,7 @@ export const UI_CSS = `
 .ui th { color: #8796a5; font-weight: 500; font-size: 12px; text-transform: uppercase; border-bottom: 1px solid #2a3440; }
 .ui tr.me td { color: #8fc0ff; }
 .ui tr.winner td { color: #f1c84b; }
-.ui .scoreboard { width: 520px; }
+.ui .scoreboard { width: 640px; }
 .ui .results { width: 760px; }
 .ui .menu { width: 280px; display: flex; flex-direction: column; gap: 10px; }
 .ui .settings { width: 560px; max-height: 86vh; overflow: auto; }

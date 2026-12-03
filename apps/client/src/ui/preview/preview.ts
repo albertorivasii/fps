@@ -171,6 +171,14 @@ const scene = {
     setTimeout(() => scene.playing(), 2000);
   },
   scoreboard() {
+    send({
+      t: 'scoreboard',
+      scores: [
+        { id: 1, kills: 7, deaths: 3, damage: 1460, pingMs: 38 },
+        { id: 2, kills: 9, deaths: 5, damage: 1720, pingMs: 61 },
+        { id: 3, kills: 2, deaths: 8, damage: 540, pingMs: null },
+      ],
+    });
     ui.setScoreboardHeld(true);
     setTimeout(() => ui.setScoreboardHeld(false), 3000);
   },

@@ -4,7 +4,14 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer } from 'ws';
 import type { RawData, WebSocket } from 'ws';
-import { ProtocolError, WS_PATH, decodeClientMessage, encodeJson, encodePong } from '@game/shared';
+import {
+  ProtocolError,
+  SCOREBOARD,
+  WS_PATH,
+  decodeClientMessage,
+  encodeJson,
+  encodePong,
+} from '@game/shared';
 import type { ClientMessage, JoinRejectReason } from '@game/shared';
 import type { Env } from '../env';
 import { createStaticHandler } from '../static';
@@ -124,6 +131,16 @@ export function createGameServer(env: Env, { log, hooks }: GameServerOptions): G
       ws.close(reason === 'rate_limited' ? CloseCode.RateLimited : CloseCode.JoinRejected, reason);
     };
 
+    // Server-side RTT for the scoreboard (D87): WebSocket control-frame pings. The browser
+    // answers these itself, so they don't touch the client's message handling.
+    let pingSentAt: number | null = null;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    ws.on('pong', () => {
+      if (pingSentAt === null || playerId === null) return;
+      room.setPing(playerId, performance.now() - pingSentAt);
+      pingSentAt = null;
+    });
+
     const joinTimer = setTimeout(() => {
       if (playerId === null) ws.close(CloseCode.JoinTimeout, 'join timeout');
     }, JOIN_TIMEOUT_MS);
@@ -178,6 +195,11 @@ export function createGameServer(env: Env, { log, hooks }: GameServerOptions): G
         }
         playerId = player.id;
         clearTimeout(joinTimer);
+        pingTimer = setInterval(() => {
+          if (ws.readyState !== ws.OPEN || pingSentAt !== null) return;
+          pingSentAt = performance.now();
+          ws.ping();
+        }, SCOREBOARD.pingIntervalSec * 1000);
         return;
       }
 
@@ -196,6 +218,7 @@ export function createGameServer(env: Env, { log, hooks }: GameServerOptions): G
 
     ws.on('close', () => {
       clearTimeout(joinTimer);
+      if (pingTimer) clearInterval(pingTimer);
       if (playerId !== null) room.removePlayer(playerId, CloseCode.Normal, 'disconnected');
     });
     ws.on('error', (err) => log.debug('socket error', { ip, playerId, err: err.message }));

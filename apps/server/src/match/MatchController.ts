@@ -4,7 +4,14 @@
 //
 // Track D's combat applies damage, broadcasts the 'kill' event, and then calls recordKill.
 // Combat's own counters (damage, shots, headshots) reach the results via RoomOptions.combat.
-import { PHASES, RESPAWN, SPAWN_PROTECTION, secToTicks, spawnPlayer } from '@game/shared';
+import {
+  PHASES,
+  RESPAWN,
+  SCOREBOARD,
+  SPAWN_PROTECTION,
+  secToTicks,
+  spawnPlayer,
+} from '@game/shared';
 import type {
   ClassId,
   KillWeapon,
@@ -12,6 +19,7 @@ import type {
   MatchSettings,
   PlayerId,
   PlayerState,
+  ScoreboardMsg,
 } from '@game/shared';
 import type { Room } from '../room/room';
 import type { RoomPlayer } from '../room/registry';
@@ -47,6 +55,8 @@ export class MatchController {
   private phaseEndTick = 0;
   /** Dead (or not yet spawned) players and the tick they spawn. */
   private readonly respawnAt = new Map<PlayerId, number>();
+  /** Next periodic Scoreboard broadcast (D87). */
+  private nextScoreboardTick = 0;
   lastResult: MatchEndResult | null = null;
 
   constructor(
@@ -140,6 +150,7 @@ export class MatchController {
     if (this.phase === 'playing') {
       this.mode.onPlayerJoin(this.ctx(), p.id, p.nickname);
       this.respawnAt.set(p.id, this.room.tick + secToTicks(RESPAWN.joinInProgressSpawnSec));
+      this.room.send(p, this.scoreboardMsg()); // live scores right away, not after up to 1 s
     }
     // During the countdown they spawn with everyone at the start.
   }
@@ -179,6 +190,27 @@ export class MatchController {
       this.respawnAt.set(k.victimId, this.room.tick + this.mode.respawnDelayTicks(ctx, k.victimId));
     }
     this.mode.onKill(this.ctx(), { ...k, tick: this.room.tick });
+    this.broadcastScoreboard();
+  }
+
+  /** Live scores (D87): connected players only, in ranking order. */
+  scoreboardMsg(): ScoreboardMsg {
+    const scores = this.mode
+      .getStats(this.ctx())
+      .filter((s) => !s.left && this.room.players.has(s.id))
+      .map((s) => ({
+        id: s.id,
+        kills: s.kills,
+        deaths: s.deaths,
+        damage: s.damageDealt,
+        pingMs: this.room.players.get(s.id)!.pingMs,
+      }));
+    return { t: 'scoreboard', scores };
+  }
+
+  private broadcastScoreboard(): void {
+    this.room.broadcast(this.scoreboardMsg());
+    this.nextScoreboardTick = this.room.tick + secToTicks(SCOREBOARD.intervalSec);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -201,6 +233,7 @@ export class MatchController {
         this.mode.onTick(ctx);
         const end = this.mode.checkEnd(ctx);
         if (end) this.endMatch(end);
+        else if (tick >= this.nextScoreboardTick) this.broadcastScoreboard();
         break;
       }
       case 'results':
@@ -260,6 +293,7 @@ export class MatchController {
       this.spawn(p);
     }
     this.room.broadcastLobby();
+    this.broadcastScoreboard();
   }
 
   /** Brings a player to life at a spawn chosen by the mode (the single spawn seam for track D). */
