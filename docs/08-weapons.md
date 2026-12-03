@@ -53,31 +53,31 @@ ADS works well in the browser. It feels clunky when the transition is slow or th
 - Hitscan raycast against the lag-compensated hitboxes (head sphere, body capsule) and static world collision. The first thing hit stops the shot. No wallbang in v1.
 - Headshot = the ray hits the head sphere first.
 
-## Measured time-to-kill (2026-12-02, main 83d08de)
+## Measured time-to-kill (after tuning D100/D101, 2026-12-02)
 
 These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real sim and real combat on test-box, with the shooter scoped (ADS) and standing still and the target standing still at full HP (100 shield + 100 health). Regenerate with `TTK_OUT=<file> pnpm --filter @game/server exec vitest run src/match/ttk.test.ts`.
-- **Controlled** = the shooter's aim cancels recoil perfectly.
-- **No control** = the shooter holds the mouse still while recoil climbs.
-- Each cell is the median / worst of 12 trials. "No kill" = no kill within 10 s.
+- **Controlled** = aim cancels recoil perfectly.
+- **No control** = the mouse is held still.
+- Each cell is the median / worst of 12 trials, in seconds. "No kill" = no kill within 10 s.
 
 | Weapon | Range | Zone | Ideal | Controlled | No control |
 |---|---|---|---|---|---|
-| Sniper | 5–50 m | body/head | 1 shot | instant (after the 0.35 s ADS) | instant |
-| AR | 5 m | body / head | 0.70 / 0.50 s | 0.70 / 0.50 s | 0.80 s / 5.42 s |
-| AR | 15 m | body / head | 0.70 / 0.50 s | 0.70 / 0.50 s | 5.62 s / no kill |
-| AR | 30 m | body / head | 0.70 / 0.50 s | 0.70 / 1.30 s | no kill |
-| AR | 50 m | body / head | 0.90 / 0.60 s | 1.20 / 2.80 s | no kill |
-| SMG | 5 m | body / head | 0.60 / 0.40 s | 0.60 / 0.40 s | 0.60 s / 4.12 s |
-| SMG | 15 m | body / head | 0.67 / 0.47 s | 0.67 / 1.60 s | 8.03 s / no kill |
-| SMG | 30 m | body / head | 1.07 / 0.73 s | 4.32 / 8.43 s | no kill |
-| SMG | 50 m | body / head | 1.07 / 0.73 s | 8.83 s / no kill | no kill |
-| Pistol | 5 m | body / head | 0.90 / 0.60 s | 0.90 / 0.60 s | same as controlled |
-| Pistol | 15 m | body / head | 0.90 / 0.60 s | 0.90 / 0.60 s | same as controlled |
-| Pistol | 30 m | body / head | 1.35 / 0.90 s | 1.35 / 4.05 s | same as controlled |
-| Pistol | 50 m | body / head | 1.65 / 1.05 s | 3.90 / 7.95 s | same as controlled |
+| Sniper | 5–30 m | body / head | 1 shot | instant (after the 0.5 s ADS) | instant |
+| Sniper | 50 m | body / head | 1 shot | instant / 1.10 (4.40) | same |
+| AR | 5 m | body / head | 0.70 / 0.50 | 0.70 / 0.50 | 0.70 / 0.50 (5.32) |
+| AR | 15 m | body / head | 0.70 / 0.50 | 0.70 / 0.50 | 0.80 (5.42) / no kill |
+| AR | 30 m | body / head | 0.70 / 0.50 | 0.70 / 1.30 (2.10) | no kill |
+| AR | 50 m | body / head | 0.90 / 0.60 | 1.20 (1.90) / 2.80 (6.82) | no kill |
+| SMG | 5 m | body / head | 0.60 / 0.40 | 0.60 / 0.40 | 0.60 / 0.40 (0.53) |
+| SMG | 15 m | body / head | 0.67 / 0.47 | 0.67 / 0.93 (1.53) | 4.05 / no kill |
+| SMG | 30 m | body / head | 1.07 / 0.73 | 1.53 (4.12) / 5.25 | no kill |
+| SMG | 50 m | body / head | 1.07 / 0.73 | 4.72 (5.85) / 9.37 | no kill |
+| Pistol | 5–15 m | body / head | 0.90 / 0.60 | 0.90 / 0.60 | same |
+| Pistol | 30 m | body / head | 1.35 / 0.90 | 1.35 / 4.05 (7.80) | same |
+| Pistol | 50 m | body / head | 1.65 / 1.05 | 3.90 (4.50) / 7.95 | same |
 
-**Findings** (awaiting decisions, see Q12 and Q15–Q17):
-- **The sniper beats every gun at close range.** A scoped body shot kills about 0.35 s after starting to aim, which is faster than the SMG at 5 m (0.60 s).
-- **Without recoil control, the AR and SMG can't land headshots or kill beyond 15 m.** Recoil never recovers during sustained fire.
-- **The SMG is weak past 15 m.** Its 0.9° ADS spread makes it nearly useless there.
-- **Semi-auto and bolt clicks made during the cooldown are lost** (D54), so the pistol can feel unresponsive.
+**What changed with tuning:**
+- **Sniper:** it keeps the body one-shot, but scoping in now takes 0.5 s, so close-range quickscopes no longer beat the SMG (0.60 s). Scoped spread is 0.3°, so 50 m headshots sometimes need a second shot.
+- **SMG:** ADS spread is 0.65°. 30 m body kills went from 4.32 s to 1.53 s. It's still clearly short-range.
+- **AR recoil:** it recovers 25% while firing (`recoilRecoverWhileFiringFrac`). A 15 m body kill without recoil control went from 5.62 s to 0.80 s. Controlled AR numbers are unchanged.
+- **Semi-auto and bolt:** a click up to 100 ms before ready fires on the ready tick (`HANDLING.fireBufferSec`). Pistol tapping reaches the full 400 RPM.

@@ -3,7 +3,7 @@
 **Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-02.
 
 ## Where we are
-**The game is playable end to end in the browser** (as of 2026-12-02, main after the N merge): join, lobby, match, combat, scoreboard, results. 350 tests green. Remaining for the MVP: browser playtest run 2 (client visuals + lag), the art pass (I, in progress), balance (Q12, recoil), a Docker build on the homelab, and deploy.
+**The game is playable end to end in the browser** (as of 2026-12-02, main after the N merge): join, lobby, match, combat, scoreboard, results. 362 tests green. Remaining for the MVP: browser playtest run 2 (client visuals + lag), the art pass (I, in progress), balance (Q12, recoil), a Docker build on the homelab, and deploy.
 
 ## Merged on `main`
 
@@ -22,7 +22,7 @@
 | N2 | Bundle: shared `sideEffects:false`, entry chunk 6.5 kB gzip | D93 |
 | I | Art pass: CC0 PBR textures (KTX2), desert HDRI, soldier avatars, GLB guns (23 MB assets) | D96–D98 |
 | v5 | Remote shot tracers (protocol v5) | D99 |
-| TTK | Measured TTK test + table in doc 08 | D100–D101 |
+| TTK + tuning | Measured TTK test; sniper quickscope nerf, click buffer, SMG spread, AR/SMG recoil recovery | D100–D101 |
 | C fix | Spawn above the KCC skin, grounded no-push | D82 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
@@ -30,7 +30,6 @@
 
 | Task | Worker | State |
 |---|---|---|
-| Weapon tuning (D100, D101) | `worker-node-2` (sim author) | Assigned |
 | Browser playtest run 2 (visuals, art, tracers, lag) | `worker-node-3` | **Holds the browser slot** |
 | Deploy readiness (Dockerfile vs the current repo, smoke script) | `worker-node-1` | Assigned |
 
