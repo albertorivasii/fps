@@ -36,7 +36,7 @@ services:
     restart: unless-stopped
     deploy:
       resources:
-        limits: { cpus: "1.0", memory: 256M }
+        limits: { cpus: "1.0", memory: 512M }
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:8080/healthz').then(r=>process.exit(r.ok?0:1))"]
       interval: 30s
@@ -52,7 +52,7 @@ services:
   - Every runtime external of the server bundle is in `@game/server` `dependencies`.
   - The server listens on IPv4 (`0.0.0.0` or `::`).
   - Nothing needs native compilation or writable dirs at runtime.
-- **Not yet verified:** Docker isn't installed on the dev machine, so the first real build happens in phase 4.
+- **Verified without Docker** (D102): each Dockerfile stage was replayed from a clean clone. The first real `docker build` happens on the homelab.
 
 ## Reverse proxy
 
@@ -75,4 +75,15 @@ Caddy handles WebSocket upgrades and TLS automatically. With nginx, add `proxy_s
 
 ## Server budget
 
-Target: **1 vCPU, ≤ 256 MB RAM**. Expected use with 6 players is below 10% of one core and about 100 MB RSS. Bandwidth is about 50 KB/s outbound (see [04](04-protocol.md)). Any small VM or LXC is enough.
+Target: **1 vCPU, 512 MB RAM limit** (D102; measured ~190–200 MB RSS). Expected use with 6 players is below 10% of one core and about 100 MB RSS. Bandwidth is about 50 KB/s outbound (see [04](04-protocol.md)). Any small VM or LXC is enough.
+
+## Deploy on the homelab (run these yourself)
+```bash
+git clone <repo-url> game && cd game        # or: git pull, for an existing checkout
+cp .env.example .env && nano .env           # set INVITE_CODE (first time only)
+docker compose up -d --build
+docker compose ps                           # wait for (healthy), about 15 s
+deploy/smoke.sh                             # checks http://127.0.0.1:8080
+deploy/smoke.sh https://game.domain.com     # after the reverse proxy is set up
+docker compose logs -f game                 # if anything fails
+```

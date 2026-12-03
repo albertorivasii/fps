@@ -30,8 +30,11 @@
 
 | Task | Worker | State |
 |---|---|---|
-| Browser playtest run 2 (visuals, art, tracers, lag) | `worker-node-3` | **Holds the browser slot** |
-| Deploy readiness (Dockerfile vs the current repo, smoke script) | `worker-node-1` | Assigned |
+| F-2: death screen clipped at small heights | `worker-node-3` | Fixing (CSS only) |
+| Local `.env` loading for the server | `worker-node-2` | Assigned |
+| N-1: remote interpolation EXTRAP under jitter | `worker-node-1` | Investigating |
+
+**MVP status:** feature-complete and playtested (browser runs 1 and 2 plus the Node full-match test). The deploy has been verified without Docker. **What's left is the user's step:** `docker compose up -d --build` on the homelab, `deploy/smoke.sh`, then the reverse proxy for game.domain.com (doc 05).
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
