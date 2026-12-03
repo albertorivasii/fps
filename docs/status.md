@@ -49,7 +49,7 @@ The session-3 worktrees and `track/*` branches listed here before no longer exis
 **Open:**
 - No human has played the new maps or judged feel. Viewmodel kick, reload dip and swap lower/raise were seen in slow motion (`?slow=0.08`) and look right; amounts are untuned by feel. Avatar crouch-walk and the sniper/SMG/pistol holds are checked numerically only.
 - Texture reload on preset change was tried in the sandbox (Low → Medium → High → Low, no untextured frame, no errors); GPU memory after the swap was not measured.
-- Prop tints picked blind (planter green, dumpster paint, hull boot-top, skyline windows) may want tuning.
+- Prop tints were checked in the browser (planter, dumpster, hull waterline, skyline windows all read correctly on Low); the planter greenery is muted.
 - **Push blocked:** `git push origin main` returns 403 (the local GitHub account has no write access to the remote).
 - Docker build still never run (no Docker on the dev machine).
 - Agent worktrees remain under `.claude/worktrees/` and can be removed.
