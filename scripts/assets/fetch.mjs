@@ -1,4 +1,3 @@
-/* global Buffer, console, fetch */
 // Downloads every source asset in sources.json into .cache/ (gitignored) and checks its license.
 // Re-running skips anything already downloaded. Usage: node fetch.mjs
 import { execFileSync } from 'node:child_process';

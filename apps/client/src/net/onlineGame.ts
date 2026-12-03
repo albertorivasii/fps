@@ -33,6 +33,7 @@ import type { MapLighting } from '../render/environment';
 import { FirstPersonCamera, zoomLookScale } from '../render/fpCamera';
 import { FpsCounter } from '../render/fpsCounter';
 import { buildMap } from '../render/mapBuilder';
+import { MaterialLibrary } from '../render/materials';
 import { PlayerAvatars } from '../render/players';
 import { PRESETS } from '../render/presets';
 import type { PresetId } from '../render/presets';
@@ -88,6 +89,7 @@ export class OnlineGame {
   private readonly fp = new FirstPersonCamera();
   private readonly viewmodel = new Viewmodel();
   private readonly avatars = new PlayerAvatars();
+  private artRequested = false;
   private readonly drops = new DropsView();
   private readonly smoother = new CorrectionSmoother();
   private readonly fps = new FpsCounter();
@@ -282,8 +284,16 @@ export class OnlineGame {
     this.effects?.dispose();
 
     const scene = new THREE.Scene();
-    const built = buildMap(map);
+    const materials = new MaterialLibrary();
+    const built = buildMap(map, materials);
     scene.add(built.root);
+    // Art (track I) streams in after the map is up: flat colors / box guns / capsules until then.
+    void materials.loadTextures(this.gr.three, this.gr.preset.textureSize);
+    if (!this.artRequested) {
+      this.artRequested = true;
+      void this.avatars.loadModels(this.gr.three);
+      void this.viewmodel.loadModels(this.gr.three);
+    }
     const lighting = setupEnvironment(
       scene,
       this.gr.three,
@@ -292,6 +302,9 @@ export class OnlineGame {
       this.gr.preset,
     );
     this.viewmodel.setEnvironment(scene.environment);
+    void lighting.ready.then(() => {
+      if (this.view?.scene === scene) this.viewmodel.setEnvironment(scene.environment);
+    });
     scene.add(this.avatars.group, this.drops.group);
     const effects = new ShotEffects(world);
     scene.add(effects.group);
@@ -399,8 +412,12 @@ export class OnlineGame {
             pitch: p.pitch,
             crouching: p.crouching,
             alive: p.alive,
+            vx: p.vel.x,
+            vz: p.vel.z,
+            weapon: p.weapon,
           })),
       );
+      this.avatars.update(dt);
       this.drops.sync(this.interp.drops, this.time);
     }
     this.effects?.update(now);

@@ -89,6 +89,31 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// Equirect backdrop on the sky dome. (A compressed texture as an equirect scene.background renders black
+// through three's cube conversion on some GPUs, e.g. ETC2 under SwiftShader, so sample it directly.)
+const BACKDROP_FRAG = /* glsl */ `
+uniform sampler2D map;
+uniform mat3 rot;
+uniform float intensity;
+varying vec3 vDir;
+#define PI 3.141592653589793
+void main() {
+  vec3 d = rot * normalize(vDir);
+  float u = atan(d.z, d.x) / (2.0 * PI) + 0.5;
+  float v = asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5;
+  // Mip selection without a seam where u wraps from 1 to 0.
+  float u2 = fract(u + 0.5);
+  vec2 dx = vec2(dFdx(u), dFdx(v));
+  vec2 dy = vec2(dFdy(u), dFdy(v));
+  if (abs(dFdx(u2)) + abs(dFdy(u2)) < abs(dx.x) + abs(dy.x)) {
+    dx.x = dFdx(u2);
+    dy.x = dFdy(u2);
+  }
+  gl_FragColor = vec4(textureGrad(map, vec2(u, v), dx, dy).rgb * intensity, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
 export interface MapLighting {
   sun: THREE.DirectionalLight;
   sky: THREE.Mesh;
@@ -211,15 +236,23 @@ export function setupEnvironment(
     envRT = rt;
     scene.environment = rt.texture;
     scene.environmentRotation.set(0, yaw, 0);
-    // The HDR includes the sun; most of its energy goes to the direct light already, so keep the IBL soft.
-    scene.environmentIntensity = 0.6;
-    skyTex.mapping = THREE.EquirectangularReflectionMapping;
+    // The PMREM blur spreads the HDR's sun over the sky; at 1.0 shaded walls read like midday shade.
+    scene.environmentIntensity = 1;
     skyTex.colorSpace = THREE.SRGBColorSpace;
+    skyTex.wrapS = THREE.RepeatWrapping;
     backdrop = skyTex;
-    scene.background = skyTex;
-    scene.backgroundRotation.set(0, yaw, 0);
-    sky.visible = false;
-    hemi.intensity = 0.15;
+    const old = sky.material as THREE.Material;
+    // Same convention as three's backgroundRotation: sample along R_y(-yaw) * viewDir.
+    const rot = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationY(-yaw));
+    sky.material = new THREE.ShaderMaterial({
+      vertexShader: SKY_VERT,
+      fragmentShader: BACKDROP_FRAG,
+      uniforms: { map: { value: skyTex }, rot: { value: rot }, intensity: { value: 1 } },
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+    old.dispose();
   })().catch((err: unknown) => {
     console.warn(`HDRI ${env.hdri} failed to load; keeping the gradient sky`, err);
   });
@@ -238,7 +271,6 @@ export function setupEnvironment(
       envRT.dispose();
       pmrem.dispose();
       backdrop?.dispose();
-      scene.background = null;
       sun.shadow.map?.dispose();
       scene.environment = null;
       scene.fog = null;

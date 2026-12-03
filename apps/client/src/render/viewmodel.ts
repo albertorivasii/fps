@@ -18,6 +18,7 @@ const GUN_SIZE: Record<WeaponId, [number, number, number]> = {
 const HIP = new THREE.Vector3(0.13, -0.14, -0.46);
 const ADS = new THREE.Vector3(0, -0.07, -0.36);
 const VIEWMODEL_VFOV = 55;
+const MODEL_FORWARD_M = -0.12;
 
 export interface ViewmodelState {
   weapon: WeaponId;
@@ -82,6 +83,8 @@ export class Viewmodel {
         if (!art || art.kind !== 'weapon') return;
         try {
           const model = (await loadModel(renderer, art.file)).scene.clone();
+          // Models put the grip at the origin; push them forward so the stock stays mostly off-screen.
+          model.position.z = MODEL_FORWARD_M;
           for (const child of [...group.children]) child.visible = false;
           group.add(model);
         } catch (err) {

@@ -1,4 +1,3 @@
-/* global process, Buffer, console */
 // Converts the downloaded sources in .cache/ into runtime assets in apps/client/public/assets/ and
 // regenerates CREDITS.md. Run `node fetch.mjs` first. Usage: node build.mjs [--only=textures|env|models]
 //
