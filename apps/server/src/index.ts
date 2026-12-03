@@ -17,7 +17,9 @@ async function main(): Promise<void> {
   } catch (err) {
     if (err instanceof EnvError) {
       console.error(err.message);
-      console.error(`Refusing to start. Set it in ${dotEnv} or the environment; see .env.example.`);
+      console.error(
+        `Refusing to start. Set it in ${dotEnv}${dotEnvLoaded ? '' : ' (not found)'} or the environment; see .env.example.`,
+      );
       process.exit(1);
     }
     throw err;
