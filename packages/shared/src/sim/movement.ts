@@ -6,7 +6,14 @@ import { Button, hasButton, pressed } from '../protocol/buttons';
 import { clamp, lerp } from '../math/geom';
 import { DEG2RAD, cloneV3 } from '../math/vec3';
 import type { V3 } from '../math/vec3';
-import { WORLD_QUERY_FLAGS, WORLD_QUERY_GROUPS, capsuleBlocked, capsuleCenter, ladderAt, raycastWorld } from './physics';
+import {
+  WORLD_QUERY_FLAGS,
+  WORLD_QUERY_GROUPS,
+  capsuleBlocked,
+  capsuleCenter,
+  ladderAt,
+  raycastWorld,
+} from './physics';
 import type { PhysicsWorld } from './physics';
 import { heldWeapon } from './state';
 import type { InputCmd, PlayerState } from './types';
@@ -55,7 +62,9 @@ export function targetSpeed(s: PlayerState): number {
     : s.stance === 'crouch'
       ? MOVEMENT.crouchSpeed
       : MOVEMENT.walkSpeed;
-  return base * WEAPONS[heldWeapon(s)].moveSpeedMult * lerp(1, MOVEMENT.adsSpeedMult, s.weapon.adsT);
+  return (
+    base * WEAPONS[heldWeapon(s)].moveSpeedMult * lerp(1, MOVEMENT.adsSpeedMult, s.weapon.adsT)
+  );
 }
 
 /**
@@ -76,10 +85,22 @@ export function accelerate(vel: V3, tx: number, tz: number, maxDelta: number): v
 }
 
 /** Runs the character controller for a desired translation and applies the result to the state. */
-function moveCharacter(s: PlayerState, w: PhysicsWorld, dx: number, dy: number, dz: number, dt: number): void {
+function moveCharacter(
+  s: PlayerState,
+  w: PhysicsWorld,
+  dx: number,
+  dy: number,
+  dz: number,
+  dt: number,
+): void {
   const col = w.capsules[s.stance];
   col.setTranslation(capsuleCenter(s.pos, s.stance));
-  w.controller.computeColliderMovement(col, { x: dx, y: dy, z: dz }, WORLD_QUERY_FLAGS, WORLD_QUERY_GROUPS);
+  w.controller.computeColliderMovement(
+    col,
+    { x: dx, y: dy, z: dz },
+    WORLD_QUERY_FLAGS,
+    WORLD_QUERY_GROUPS,
+  );
   const m = w.controller.computedMovement();
   s.pos.x += m.x;
   s.pos.y += m.y;
@@ -105,7 +126,12 @@ function findMantleTarget(s: PlayerState, w: PhysicsWorld): V3 | null {
     const d = BODY.capsuleRadius + ahead;
     const top = s.pos.y + MANTLE.maxHeight + 0.05;
     const origin = { x: s.pos.x + fx * d, y: top, z: s.pos.z + fz * d };
-    const hit = raycastWorld(w, origin, { x: 0, y: -1, z: 0 }, MANTLE.maxHeight + 0.05 - MANTLE.minHeight);
+    const hit = raycastWorld(
+      w,
+      origin,
+      { x: 0, y: -1, z: 0 },
+      MANTLE.maxHeight + 0.05 - MANTLE.minHeight,
+    );
     if (!hit || hit.dist <= 0 || hit.normal.y < 0.7) continue;
     const ledge = hit.point.y;
     const h = ledge - s.pos.y;
@@ -145,7 +171,13 @@ function stepMantle(s: PlayerState, tick: number): void {
   }
 }
 
-function stepLadder(s: PlayerState, input: InputCmd, w: PhysicsWorld, dt: number, tick: number): void {
+function stepLadder(
+  s: PlayerState,
+  input: InputCmd,
+  w: PhysicsWorld,
+  dt: number,
+  tick: number,
+): void {
   const l = w.ladders[s.ladder];
   if (!l) {
     s.ladder = -1;
@@ -226,7 +258,8 @@ export function stepMovement(
   if (wantCrouch && s.stance === 'stand' && s.ladder < 0) {
     s.stance = 'crouch';
   } else if (s.stance === 'crouch' && (!wantCrouch || hasButton(buttons, Button.Sprint))) {
-    if (!capsuleBlocked(world, { x: s.pos.x, y: s.pos.y + SKIN, z: s.pos.z }, 'stand')) s.stance = 'stand';
+    if (!capsuleBlocked(world, { x: s.pos.x, y: s.pos.y + SKIN, z: s.pos.z }, 'stand'))
+      s.stance = 'stand';
   }
 
   if (s.ladder >= 0) {

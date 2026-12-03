@@ -10,7 +10,14 @@ import { DEG2RAD, v3, viewDir } from '../math/vec3';
 import type { V3 } from '../math/vec3';
 import { eyePos } from './hitbox';
 import { heldWeapon } from './state';
-import type { ActiveSlot, AmmoState, InputCmd, PlayerState, ShotFired, WeaponStepResult } from './types';
+import type {
+  ActiveSlot,
+  AmmoState,
+  InputCmd,
+  PlayerState,
+  ShotFired,
+  WeaponStepResult,
+} from './types';
 
 /** Fire interval per weapon in whole ticks (AR 6, SMG 4, pistol 9, sniper 66 at 60 Hz). */
 export const FIRE_INTERVAL_TICKS: Record<WeaponId, number> = {
@@ -159,7 +166,8 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
   if (wantSlot === null && w.swapEndTick === null) {
     const cur = activeAmmo(state);
     const other = slotAmmo(state, otherSlot(w.active));
-    if (cur.mag + cur.reserve === 0 && other.mag + other.reserve > 0) wantSlot = otherSlot(w.active);
+    if (cur.mag + cur.reserve === 0 && other.mag + other.reserve > 0)
+      wantSlot = otherSlot(w.active);
   }
   if (wantSlot !== null && wantSlot !== w.active) {
     startSwap(state, wantSlot, tick);
@@ -182,7 +190,8 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
   }
 
   // ADS progress.
-  const canAds = hasButton(buttons, Button.Ads) && !state.sprinting && !bodyBusy && w.swapEndTick === null;
+  const canAds =
+    hasButton(buttons, Button.Ads) && !state.sprinting && !bodyBusy && w.swapEndTick === null;
   w.adsT = moveToward(w.adsT, canAds ? 1 : 0, TICK_DT / stats.adsSec);
 
   // Reload: R, or trying to fire an empty mag.

@@ -2,8 +2,9 @@
 // ties broken by fewer deaths, then a shared win (doc 06).
 // The mode counts kills and deaths (scoring). Damage, headshots, and shots come from combat
 // (ctx.combatStats) so nothing is counted twice.
-import { RESPAWN, RESULTS, SCORING, SPAWNS, secToTicks } from '@game/shared';
+import { RESPAWN, RESULTS, SCORING, secToTicks } from '@game/shared';
 import type { MapSpawn, PlayerId, PlayerMatchStats } from '@game/shared';
+import { selectSpawn } from '../spawn';
 import type { GameMode, GameModeContext, KillInfo, MatchEndResult } from './GameMode';
 
 interface StatRow {
@@ -88,26 +89,11 @@ export class FfaMode implements GameMode {
   }
 
   /**
-   * Placeholder until track D's spawn/ module: prefers spawns far from the nearest living enemy,
-   * picking randomly among the best SPAWNS.pickAmongBest. No line-of-sight check yet.
+   * Doc 10 (track D's spawn/): farthest from the nearest living enemy, not in an enemy's line of
+   * sight, never within 10 m if avoidable; random among the best SPAWNS.pickAmongBest.
    */
   selectSpawn(ctx: GameModeContext, id: PlayerId): MapSpawn {
-    const spawns = ctx.map.spawns;
-    if (spawns.length === 0) throw new Error(`map ${ctx.map.id} has no spawns`);
-    const enemies = [...ctx.entities.values()].filter((e) => e.alive && e.id !== id);
-    const scored = spawns.map((s) => {
-      let nearest = Number.POSITIVE_INFINITY;
-      for (const e of enemies) {
-        nearest = Math.min(
-          nearest,
-          Math.hypot(e.pos.x - s.pos[0], e.pos.y - s.pos[1], e.pos.z - s.pos[2]),
-        );
-      }
-      return { s, nearest };
-    });
-    scored.sort((a, b) => b.nearest - a.nearest);
-    const pool = enemies.length === 0 ? scored : scored.slice(0, SPAWNS.pickAmongBest);
-    return pool[Math.min(pool.length - 1, Math.floor(ctx.random() * pool.length))]!.s;
+    return selectSpawn(ctx.map, id, ctx.entities, ctx.hasLineOfSight, ctx.random);
   }
 
   respawnDelayTicks(_ctx: GameModeContext, _id: PlayerId): number {

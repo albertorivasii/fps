@@ -4,7 +4,8 @@ import { applyDamage, damageAtRange, falloffMult, regenShield } from './damage';
 import { createPlayerState, spawnPlayer } from './state';
 import type { PlayerState } from './types';
 
-const fresh = (): PlayerState => spawnPlayer(createPlayerState(1, 'ar'), { x: 0, y: 0, z: 0 }, 0, 0);
+const fresh = (): PlayerState =>
+  spawnPlayer(createPlayerState(1, 'ar'), { x: 0, y: 0, z: 0 }, 0, 0);
 
 describe('damageAtRange (doc 08 falloff)', () => {
   it('AR: 100% to 30 m, 70% at 60 m, linear between, flat beyond', () => {
@@ -38,7 +39,13 @@ describe('applyDamage', () => {
     const r = applyDamage(p, { base: 30, weapon: 'pistol', tick: 5 }, false);
     expect(p.shield).toBe(0);
     expect(p.health).toBe(80);
-    expect(r).toEqual({ dealt: 30, shieldDealt: 10, healthDealt: 20, killed: false, shieldBroken: true });
+    expect(r).toEqual({
+      dealt: 30,
+      shieldDealt: 10,
+      healthDealt: 20,
+      killed: false,
+      shieldBroken: true,
+    });
     expect(p.lastDamageTick).toBe(5);
   });
 
@@ -75,11 +82,17 @@ describe('applyDamage', () => {
     ['smg', 10, 7],
     ['pistol', 7, 5],
   ] as const)('%s kills in %i body / %i head shots at full damage', (w, body, head) => {
-    for (const [n, hs] of [[body, false], [head, true]] as const) {
+    for (const [n, hs] of [
+      [body, false],
+      [head, true],
+    ] as const) {
       const p = fresh();
-      for (let i = 0; i < n - 1; i++) applyDamage(p, { base: WEAPONS[w].bodyDamage, weapon: w, tick: i }, hs);
+      for (let i = 0; i < n - 1; i++)
+        applyDamage(p, { base: WEAPONS[w].bodyDamage, weapon: w, tick: i }, hs);
       expect(p.alive).toBe(true);
-      expect(applyDamage(p, { base: WEAPONS[w].bodyDamage, weapon: w, tick: n }, hs).killed).toBe(true);
+      expect(applyDamage(p, { base: WEAPONS[w].bodyDamage, weapon: w, tick: n }, hs).killed).toBe(
+        true,
+      );
     }
   });
 

@@ -48,13 +48,19 @@ export function hitboxesAt(pos: V3, stance: Stance): Hitboxes {
   };
 }
 
-export const hitboxesOf = (s: Pick<PlayerState, 'pos' | 'stance'>): Hitboxes => hitboxesAt(s.pos, s.stance);
+export const hitboxesOf = (s: Pick<PlayerState, 'pos' | 'stance'>): Hitboxes =>
+  hitboxesAt(s.pos, s.stance);
 
 /**
  * First hitbox a ray (unit `dir`) hits within `maxDist`, or null. Headshot = the head sphere is hit first
  * (doc 08). Compare `dist` against the world raycast to decide whether a wall blocks the shot.
  */
-export function raycastHitboxes(origin: V3, dir: V3, hb: Hitboxes, maxDist: number): HitboxHit | null {
+export function raycastHitboxes(
+  origin: V3,
+  dir: V3,
+  hb: Hitboxes,
+  maxDist: number,
+): HitboxHit | null {
   const head = raySphere(origin, dir, hb.headCenter, hb.headRadius);
   const body = rayCapsule(origin, dir, hb.bodyA, hb.bodyB, hb.bodyRadius);
   const headOk = head !== null && head <= maxDist;
@@ -75,7 +81,11 @@ export function meleeSweepHits(
   rangeM: number = MELEE.rangeM,
   sweepRadiusM: number = MELEE.sweepRadiusM,
 ): number | null {
-  const end = { x: origin.x + dir.x * rangeM, y: origin.y + dir.y * rangeM, z: origin.z + dir.z * rangeM };
+  const end = {
+    x: origin.x + dir.x * rangeM,
+    y: origin.y + dir.y * rangeM,
+    z: origin.z + dir.z * rangeM,
+  };
   const headR = hb.headRadius + sweepRadiusM;
   const bodyR = hb.bodyRadius + sweepRadiusM;
   const touchesHead = pointSegmentDistSq(hb.headCenter, origin, end) <= headR * headR;

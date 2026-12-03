@@ -7,7 +7,9 @@ export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 
 /** Moves `current` toward `target` by at most `maxDelta`. */
 export const moveToward = (current: number, target: number, maxDelta: number): number =>
-  Math.abs(target - current) <= maxDelta ? target : current + Math.sign(target - current) * maxDelta;
+  Math.abs(target - current) <= maxDelta
+    ? target
+    : current + Math.sign(target - current) * maxDelta;
 
 const dot = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): number =>
   ax * bx + ay * by + az * bz;
@@ -86,9 +88,15 @@ export function pointSegmentDistSq(p: V3, a: V3, b: V3): number {
 
 /** Squared distance between segments `p1`-`q1` and `p2`-`q2` (Ericson, Real-Time Collision Detection 5.1.9). */
 export function segmentSegmentDistSq(p1: V3, q1: V3, p2: V3, q2: V3): number {
-  const d1x = q1.x - p1.x, d1y = q1.y - p1.y, d1z = q1.z - p1.z;
-  const d2x = q2.x - p2.x, d2y = q2.y - p2.y, d2z = q2.z - p2.z;
-  const rx = p1.x - p2.x, ry = p1.y - p2.y, rz = p1.z - p2.z;
+  const d1x = q1.x - p1.x,
+    d1y = q1.y - p1.y,
+    d1z = q1.z - p1.z;
+  const d2x = q2.x - p2.x,
+    d2y = q2.y - p2.y,
+    d2z = q2.z - p2.z;
+  const rx = p1.x - p2.x,
+    ry = p1.y - p2.y,
+    rz = p1.z - p2.z;
   const a = dot(d1x, d1y, d1z, d1x, d1y, d1z);
   const e = dot(d2x, d2y, d2z, d2x, d2y, d2z);
   const f = dot(d2x, d2y, d2z, rx, ry, rz);

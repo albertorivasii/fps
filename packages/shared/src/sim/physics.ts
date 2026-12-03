@@ -155,7 +155,12 @@ export function createPhysicsWorld(map: MapData): PhysicsWorld {
 
   const ladders = map.ladders.map((ladder): LadderVolume => {
     const facing = facingVector(ladder.facing);
-    return { ladder, facing, side: { x: -facing.z, y: 0, z: facing.x }, top: ladder.base[1] + ladder.height };
+    return {
+      ladder,
+      facing,
+      side: { x: -facing.z, y: 0, z: facing.x },
+      top: ladder.base[1] + ladder.height,
+    };
   });
 
   return { map, rapier: world, controller, capsules, ladders };
@@ -177,9 +182,20 @@ export function disposePhysicsWorld(w: PhysicsWorld): void {
  * First map-geometry hit along a ray (unit `dir`) within `maxDist`, or null. A ray starting inside
  * geometry hits at distance 0. Use for hitscan blocking, spawn line of sight, and mantle probes.
  */
-export function raycastWorld(w: PhysicsWorld, origin: V3, dir: V3, maxDist: number): WorldHit | null {
+export function raycastWorld(
+  w: PhysicsWorld,
+  origin: V3,
+  dir: V3,
+  maxDist: number,
+): WorldHit | null {
   const ray = new RAPIER.Ray(origin, dir);
-  const hit = w.rapier.castRayAndGetNormal(ray, maxDist, true, WORLD_QUERY_FLAGS, WORLD_QUERY_GROUPS);
+  const hit = w.rapier.castRayAndGetNormal(
+    ray,
+    maxDist,
+    true,
+    WORLD_QUERY_FLAGS,
+    WORLD_QUERY_GROUPS,
+  );
   if (!hit) return null;
   const t = hit.timeOfImpact;
   return {
@@ -205,8 +221,13 @@ const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 export function capsuleBlocked(w: PhysicsWorld, feet: V3, stance: Stance): boolean {
   const shape = w.capsules[stance].shape;
   return (
-    w.rapier.intersectionWithShape(capsuleCenter(feet, stance), IDENTITY, shape, WORLD_QUERY_FLAGS, WORLD_QUERY_GROUPS) !==
-    null
+    w.rapier.intersectionWithShape(
+      capsuleCenter(feet, stance),
+      IDENTITY,
+      shape,
+      WORLD_QUERY_FLAGS,
+      WORLD_QUERY_GROUPS,
+    ) !== null
   );
 }
 

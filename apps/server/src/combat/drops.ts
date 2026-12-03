@@ -1,0 +1,196 @@
+// Weapon drops and pickups (doc 09, D24). Server-authoritative; clients see drops via snapshots.
+import {
+  AMMO,
+  DROPS,
+  WEAPONS,
+  hasButton,
+  raycastWorld,
+  secToTicks,
+  Button,
+  SWAP_TICKS,
+} from '@game/shared';
+import type {
+  AmmoState,
+  ClassId,
+  DropId,
+  PhysicsWorld,
+  PlayerState,
+  SnapshotDrop,
+  V3,
+} from '@game/shared';
+
+export const DROP_DESPAWN_TICKS = secToTicks(DROPS.despawnSec);
+
+export interface Drop {
+  id: DropId;
+  cls: ClassId;
+  pos: V3;
+  /** Primary ammo carried by the drop. */
+  ammo: AmmoState;
+  /** Pistol rounds carried by the drop (1 mag), takeable by anyone. */
+  pistolRounds: number;
+  createdTick: number;
+}
+
+const reserveCap = (cls: ClassId | 'pistol'): number => WEAPONS[cls].magSize * AMMO.reserveCapMags;
+
+/** Drop position snapped to the ground below `pos` (doc 09). */
+export function groundBelow(world: PhysicsWorld, pos: V3): V3 {
+  const from = { x: pos.x, y: pos.y + 0.5, z: pos.z };
+  const hit = raycastWorld(world, from, { x: 0, y: -1, z: 0 }, 60);
+  return { x: pos.x, y: hit ? hit.point.y : pos.y, z: pos.z };
+}
+
+/** Moves up to `max` rounds out of `from` (reserve first, then the mag). Returns the amount moved. */
+function takeRounds(from: AmmoState, max: number): number {
+  const n = Math.max(0, Math.min(max, from.mag + from.reserve));
+  const fromReserve = Math.min(n, from.reserve);
+  from.reserve -= fromReserve;
+  from.mag -= n - fromReserve;
+  return n;
+}
+
+export interface PickupEvents {
+  /** Player swapped primaries with a drop (hold E). */
+  swapped: { playerId: number; from: ClassId; to: ClassId }[];
+}
+
+export class DropManager {
+  private drops: Drop[] = [];
+  private nextId = 1;
+  /** Per player: drop being held E on, and for how many ticks. */
+  private readonly holds = new Map<number, { dropId: DropId; ticks: number }>();
+
+  list(): readonly Drop[] {
+    return this.drops;
+  }
+
+  clear(): void {
+    this.drops = [];
+    this.holds.clear();
+  }
+
+  forget(playerId: number): void {
+    this.holds.delete(playerId);
+  }
+
+  snapshot(): SnapshotDrop[] {
+    return this.drops.map((d) => ({ id: d.id, cls: d.cls, pos: { ...d.pos } }));
+  }
+
+  private allocId(): DropId {
+    const used = new Set(this.drops.map((d) => d.id));
+    for (let i = 0; i < 0xffff; i++) {
+      const id = this.nextId;
+      this.nextId = id >= 0xffff ? 1 : id + 1;
+      if (!used.has(id)) return id;
+    }
+    throw new Error('no free drop id');
+  }
+
+  /** Adds a drop, evicting the oldest past the cap of 12. */
+  add(cls: ClassId, pos: V3, ammo: AmmoState, pistolRounds: number, tick: number): Drop {
+    const d: Drop = {
+      id: this.allocId(),
+      cls,
+      pos,
+      ammo: { ...ammo },
+      pistolRounds,
+      createdTick: tick,
+    };
+    this.drops.push(d);
+    while (this.drops.length > DROPS.maxDrops) this.drops.shift();
+    return d;
+  }
+
+  /**
+   * The dead player's primary drops where they died, with the ammo it had (at least 1 mag), plus
+   * 1 pistol mag (doc 09).
+   */
+  dropOnDeath(world: PhysicsWorld, victim: PlayerState, tick: number): Drop {
+    const w = victim.weapon;
+    const cls = w.primary;
+    const ammo = { ...w.primaryAmmo };
+    if (ammo.mag + ammo.reserve === 0) {
+      ammo.mag = WEAPONS[cls].magSize * DROPS.minMagsWhenEmpty;
+    }
+    const pistol = WEAPONS.pistol.magSize * DROPS.pistolMagsPerDrop;
+    return this.add(cls, groundBelow(world, victim.pos), ammo, pistol, tick);
+  }
+
+  /** Despawns drops older than 30 s. */
+  expire(tick: number): void {
+    this.drops = this.drops.filter((d) => tick - d.createdTick < DROP_DESPAWN_TICKS);
+  }
+
+  private inRange(p: PlayerState, d: Drop): boolean {
+    return (
+      Math.hypot(p.pos.x - d.pos.x, p.pos.z - d.pos.z) <= DROPS.pickupRadiusM &&
+      Math.abs(p.pos.y - d.pos.y) <= 1.2
+    );
+  }
+
+  /**
+   * One tick of pickups for every living player (doc 09 table):
+   * - walking over a same-class drop takes its ammo up to the reserve cap; it disappears when emptied;
+   * - walking over any drop takes its pistol mag up to the cap;
+   * - holding E (Interact) for 18 ticks on a different-class drop swaps primaries for this life.
+   * `buttons` is the player's latest input buttons (`state.prevButtons` after stepPlayer).
+   */
+  update(players: Iterable<PlayerState>, tick: number): PickupEvents {
+    const ev: PickupEvents = { swapped: [] };
+    for (const p of players) {
+      if (!p.alive) {
+        this.holds.delete(p.id);
+        continue;
+      }
+      const w = p.weapon;
+      let swapCandidate: Drop | null = null;
+      for (const d of this.drops) {
+        if (!this.inRange(p, d)) continue;
+        // Pistol mag: anyone.
+        const pistolRoom = reserveCap('pistol') - w.pistolAmmo.reserve;
+        if (d.pistolRounds > 0 && pistolRoom > 0) {
+          const n = Math.min(d.pistolRounds, pistolRoom);
+          w.pistolAmmo.reserve += n;
+          d.pistolRounds -= n;
+        }
+        if (d.cls === w.primary) {
+          const room = reserveCap(w.primary) - w.primaryAmmo.reserve;
+          if (room > 0) w.primaryAmmo.reserve += takeRounds(d.ammo, room);
+        } else if (!swapCandidate) {
+          swapCandidate = d;
+        }
+      }
+      this.drops = this.drops.filter((d) => d.ammo.mag + d.ammo.reserve > 0);
+
+      // Hold E to swap.
+      const holding = hasButton(p.prevButtons, Button.Interact) && swapCandidate !== null;
+      if (!holding || !swapCandidate) {
+        this.holds.delete(p.id);
+        continue;
+      }
+      const h = this.holds.get(p.id);
+      const ticks = h && h.dropId === swapCandidate.id ? h.ticks + 1 : 1;
+      if (ticks < DROPS.interactHoldTicks) {
+        this.holds.set(p.id, { dropId: swapCandidate.id, ticks });
+        continue;
+      }
+      this.holds.delete(p.id);
+      const target = swapCandidate;
+      const fromCls = w.primary;
+      const mine = { ...w.primaryAmmo };
+      // Take the drop's gun and ammo; leave ours in its place.
+      this.drops = this.drops.filter((d) => d !== target);
+      if (mine.mag + mine.reserve > 0) this.add(fromCls, { ...target.pos }, mine, 0, tick);
+      w.primary = target.cls;
+      w.primaryAmmo = { ...target.ammo };
+      w.active = 'primary';
+      w.reloadEndTick = null;
+      w.swapEndTick = tick + SWAP_TICKS;
+      w.burstCount = 0;
+      ev.swapped.push({ playerId: p.id, from: fromCls, to: target.cls });
+    }
+    return ev;
+  }
+}

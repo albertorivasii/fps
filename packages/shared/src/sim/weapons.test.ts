@@ -18,10 +18,23 @@ import {
 
 const spawn = (cls: ClassId = 'ar', id = 1): PlayerState =>
   spawnPlayer(createPlayerState(id, cls), { x: 0, y: 0, z: 0 }, 0, 0);
-const cmd = (buttons = 0): InputCmd => ({ seq: 0, renderTick: 0, buttons, yaw: 0, pitch: 0, moveX: 0, moveZ: 0 });
+const cmd = (buttons = 0): InputCmd => ({
+  seq: 0,
+  renderTick: 0,
+  buttons,
+  yaw: 0,
+  pitch: 0,
+  moveX: 0,
+  moveZ: 0,
+});
 
 /** Runs ticks [from, to) with the same buttons; returns every result. */
-function run(p: PlayerState, from: number, to: number, buttons: number | ((t: number) => number)): WeaponStepResult[] {
+function run(
+  p: PlayerState,
+  from: number,
+  to: number,
+  buttons: number | ((t: number) => number),
+): WeaponStepResult[] {
   const out: WeaponStepResult[] = [];
   for (let t = from; t < to; t++) {
     const c = cmd(typeof buttons === 'number' ? buttons : buttons(t));
@@ -149,7 +162,12 @@ describe('swap, sprint-out, ladder, mantle', () => {
     p.ladder = 0;
     expect(shotCount(run(p, 0, 10, Button.Fire))).toBe(0);
     p.ladder = -1;
-    p.mantle = { startTick: 10, endTick: 31, from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 1, z: -1 } };
+    p.mantle = {
+      startTick: 10,
+      endTick: 31,
+      from: { x: 0, y: 0, z: 0 },
+      to: { x: 0, y: 1, z: -1 },
+    };
     expect(shotCount(run(p, 10, 20, Button.Fire))).toBe(0);
   });
 

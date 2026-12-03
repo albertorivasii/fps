@@ -10,6 +10,7 @@ import type { Env } from '../env';
 import { createStaticHandler } from '../static';
 import { Room } from '../room/room';
 import type { RoomHooks } from '../room/room';
+import { Combat, composeHooks } from '../combat';
 import type { PlayerConn } from '../room/registry';
 import { clientIp } from './clientIp';
 import { evaluateJoin } from './handshake';
@@ -54,6 +55,8 @@ const toFrame = (data: RawData, isBinary: boolean): string | Uint8Array => {
 };
 
 export function createGameServer(env: Env, { log, hooks }: GameServerOptions): GameServer {
+  // Track D: hits, kills, drops, regen. Kills are reported to the match (scoring, respawns).
+  const combat = new Combat({ onKill: (r, k) => r.match.recordKill(k) });
   const room = new Room({
     maxPlayers: env.maxPlayers,
     minPlayersToStart: env.minPlayersToStart,
@@ -65,7 +68,8 @@ export function createGameServer(env: Env, { log, hooks }: GameServerOptions): G
     snapshotRate: env.snapshotRate,
     autoStart: env.devAutoStart,
     log,
-    hooks,
+    hooks: hooks ? composeHooks(combat.hooks, hooks) : combat.hooks,
+    combat,
   });
   const joinLimiter = new JoinRateLimiter();
   const checkInvite = createInviteChecker(env.inviteCode);
