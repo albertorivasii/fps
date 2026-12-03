@@ -50,3 +50,49 @@ Tower, Wadi, Rocks, Market, Well, Mudbrick, Roof, Garage, Catwalk, Pump House, N
 - **Ways up:** the mudbrick roof can be reached by an interior ladder through a hatch, or by an exterior crate mantle chain (0 → 1.2 → 2.4 → 3.5 m). Every platform still has a way up if any single ladder is removed.
 - **No prop collision:** all props are `collide: 'none'`, so collision comes only from brushes.
 - **Materials:** `sand`, `rock`, `adobe_wall`, `concrete`, `rusted_metal`, `wood_crate`, `wood`, `canvas`.
+
+## Polish pass (track I2)
+**Status: built, not yet checked in a browser.** The brushes, ramps, ladders, spawns, lanes and bounds are exactly as track G built them (a test pins a checksum of them). Everything below is render-only.
+
+**How it works.** The map builder dresses each brush from its tags, material and size (`apps/client/src/render/mapDetail.ts`), and draws props as procedural models (`props.ts`). All of it merges into the per-material meshes, so the cost is triangles, not draw calls. A dressed brush stays inside its collision box, give or take a few centimetres of trim, and its top stays where you stand.
+
+| Tag or material on a brush | Drawn as |
+|---|---|
+| `floor` | ground tessellated every 2.5 m with baked large-scale tone variation; sand floors show rock on their vertical sides (the wadi bank) |
+| `wall`, `parapet`, `gate` | coping on tops that nothing sits on, a dark plinth at the ground, and casings around every door and window gap (teal doors and wood windows in adobe, rusted steel in concrete) |
+| `perimeter` | pilasters along the inside face; a rock perimeter becomes a cliff with raised strata and a broken crest |
+| `door` | a wall segment drawn as a closed plank gate (the South Gate) |
+| `platform`, `roof`, `catwalk` (thin) | a darker fascia along every open edge |
+| `rocks`, `rubble` | chamfered boulders |
+| `truck`, `car`, `bus`, `vehicle` | a vehicle with wheels and windows along the box's long axis |
+| `drums` | a grid of oil drums |
+| `pump`, `machine`, `generator` | a finned housing on a concrete plinth with side pipes |
+| `pipe` | a flanged round pipe |
+| `stall`, `bench`, `desk`, `counter`, `table` | a counter with an overhanging top |
+| `awning` | striped canvas with a valance, and a 5 cm pole under each corner that nothing holds up |
+| `well` | a round stone ring with dark water |
+| `tower`, `scaffold` (thin posts) | girts and X-bracing between the legs, all above head height |
+| material contains `crate`, or `container_*` | framed boxes, stacked when the brush is tall |
+
+Every brush also gets a baked dark-to-light gradient up its sides, a slight per-object tint, and a soft contact shadow on whatever surface it rises from.
+
+**Props.** 84 props, all `collide: 'none'`. `MapProp.scale` (optional, render-only) sizes them.
+- *Stand-ins:* the water tank on the tower draws in place of its square collision box; a pumpjack sits on each of the two yard pumps.
+- *Floor finishes* (`patch:<material>`, flat, 2 cm): a concrete slab through the garage, pump yard and pump house, packed earth inside the mudbrick building, an apron round the well. `tracks` are soft tyre ruts on the north and south roads.
+- *Against walls:* barrels, a tyre stack, jerrycans, sandbags. Anything with a footprint hugs a wall, because props don't collide.
+- *Step-over litter:* pallets, tyres, planks, rubble, oil stains.
+- *Above head height:* a lamp over each door, three rooftop aerials.
+- *Skyline, outside the walls:* three oil derricks, four storage tanks, utility poles, and eight mesas in the haze. These are drawn without shadows and are left out of the AABB that fits the sun's shadow map.
+
+A test fails if a prop taller than 0.3 m with a footprint is placed away from a wall, or within 1.5 m of a spawn.
+
+**Fog:** near 60 → 45 m, far 140 → 160 m, so the far perimeter wall picks up some haze (about 13% at 60 m) and the mesas fade out behind it.
+
+**Cost:** 32.6k triangles and 20 draw calls for the whole map (was 3.4k and 10). `buildMap(map, materials, { detail: 'low' })` drops the trim, frames and battens: 21.9k triangles, same draw calls.
+
+**Where the picture and the collision differ** (all small, all deliberate):
+- Rocks are chamfered, and the tank, pipes, drums and well are round inside square boxes. The corners of those boxes still block shots and movement without being drawn: up to about 0.45 m on the diagonal for the 2.2 m tank and the well, 0.25 m for pipes and rocks.
+- The car's bonnet is drawn about 0.3 m below the top of its box.
+- Awning poles, tower bracing, aerials and every prop are not solid.
+
+**Known layout issue (not changed here):** brush 22 is a full-height wall across the "collapsed wall" gap at midfield, so the rock ramp from the wadi at z = 0 ends at a wall and that connector is closed. Opening it is a gameplay change for the map's owner.
