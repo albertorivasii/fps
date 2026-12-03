@@ -1,5 +1,6 @@
 // Downloads every source asset in sources.json into .cache/ (gitignored) and checks its license.
-// Re-running skips anything already downloaded. Usage: node fetch.mjs
+// Re-running skips anything already downloaded. Usage: node fetch.mjs [--names=a,b]
+// With --names only those assets' files are downloaded; the credit metadata is still written for all.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +11,11 @@ const cache = path.join(here, '.cache');
 const sources = JSON.parse(fs.readFileSync(path.join(here, 'sources.json'), 'utf8'));
 // Generic client name: no project or personal details go to third-party servers.
 const UA = { 'User-Agent': 'asset-pipeline/1.0' };
+const names = process.argv
+  .find((a) => a.startsWith('--names='))
+  ?.slice(8)
+  .split(',');
+const wanted = (name) => !names || names.includes(name);
 
 async function get(url, as = 'buffer') {
   const res = await fetch(url, { headers: UA, redirect: 'follow' });
@@ -44,10 +50,11 @@ async function fetchAmbientCg(name, { id }) {
   const zip = downloads.find((d) => d.attribute === '2K-JPG');
   if (!zip) throw new Error(`ambientCG: ${id} has no 2K-JPG download`);
   const zipFile = path.join(dir, `${id}_2K-JPG.zip`);
-  if (await download(zip.downloadLink, zipFile)) {
-    // macOS/Linux unzip; extracts only the image files into the asset's own folder.
+  if (wanted(name) && (await download(zip.downloadLink, zipFile))) {
+    // unzip (macOS/Linux, or Git Bash on Windows); extracts only the image files into the asset's folder.
     execFileSync('unzip', ['-o', '-q', zipFile, '*.jpg', '-d', path.join(dir, 'src')]);
   }
+  fs.mkdirSync(dir, { recursive: true });
   writeMeta(dir, {
     name,
     id,
@@ -64,8 +71,11 @@ async function fetchPolyHaven(name, { id }) {
   const dir = path.join(cache, 'hdris', name);
   const info = await get(`https://api.polyhaven.com/info/${id}`, 'json');
   const files = await get(`https://api.polyhaven.com/files/${id}`, 'json');
-  await download(files.hdri['1k'].hdr.url, path.join(dir, `${id}_1k.hdr`));
-  await download(files.tonemapped.url, path.join(dir, `${id}_tonemapped.jpg`));
+  if (wanted(name)) {
+    await download(files.hdri['1k'].hdr.url, path.join(dir, `${id}_1k.hdr`));
+    await download(files.tonemapped.url, path.join(dir, `${id}_tonemapped.jpg`));
+  }
+  fs.mkdirSync(dir, { recursive: true });
   writeMeta(dir, {
     name,
     id,
@@ -85,7 +95,8 @@ async function fetchModel(name, m) {
   const licence = /"Licence":"([^"]+)"/.exec(page)?.[1];
   if (licence !== 'CC0 1.0')
     throw new Error(`${name}: expected CC0 1.0 on ${m.page}, found ${licence}`);
-  await download(m.url, path.join(dir, 'source.glb'));
+  if (wanted(name)) await download(m.url, path.join(dir, 'source.glb'));
+  fs.mkdirSync(dir, { recursive: true });
   writeMeta(dir, { name, title: m.title, page: m.page, author: m.author, license: licence });
   console.log(`model ${name} <- ${m.page} (${licence})`);
 }

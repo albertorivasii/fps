@@ -6,6 +6,161 @@ import type { MapEnvironment } from '@game/shared';
 import { loadHdr, loadKtx2, loadManifest, skyYaw } from './assets';
 import type { GraphicsPreset } from './presets';
 
+/**
+ * The look that goes with an environment id (`env.hdri` in map JSON). The map JSON carries the sun's
+ * direction and strength and the fog; everything else that sets the mood lives here.
+ */
+export interface EnvLook {
+  /** Color of the sun light and of the sun on the gradient sky. */
+  sunColor: string;
+  /** Gradient sky (shown until the HDRI loads, and when there is none): the fog color blends to this overhead. */
+  zenith: string;
+  /** How far the zenith moves from the fog color toward `zenith` (0..1). */
+  zenithMix: number;
+  /** Gradient-sky sun disc and glow strength. 0 hides the sun (overcast). */
+  sunDisc: number;
+  sunGlow: number;
+  /** Gradient-sky warm band along the horizon under a low sun. */
+  horizonGlow: number;
+  /** Hemisphere fill light intensity. */
+  hemi: number;
+  /** `scene.environmentIntensity` with the gradient sky, then with the HDRI. */
+  iblGradient: number;
+  iblHdri: number;
+  /** Shadow edge blur in texels (PCF). Overcast light gets wide, soft edges. */
+  shadowRadius: number;
+  /** Move the HDRI's sun to the map sun's elevation (see `skyWarp`). Off when the sky has no clear sun. */
+  matchSunElevation: boolean;
+}
+
+export const ENV_LOOKS: Record<string, EnvLook> = {
+  // Poly Haven "goegap": clear midday desert.
+  desert_noon: {
+    sunColor: '#fff4e0',
+    zenith: '#3f78c4',
+    zenithMix: 0.7,
+    sunDisc: 4,
+    sunGlow: 0.25,
+    horizonGlow: 0,
+    hemi: 0.35,
+    iblGradient: 0.8,
+    iblHdri: 1,
+    shadowRadius: 1,
+    matchSunElevation: true,
+  },
+  // Poly Haven "overcast_soil_puresky": flat grey daylight. Most of the light is the sky, the sun only
+  // hints at a direction, and shadows are soft.
+  overcast_city: {
+    sunColor: '#e9eef5',
+    zenith: '#8e98a3',
+    zenithMix: 0.6,
+    sunDisc: 0,
+    sunGlow: 0.06,
+    horizonGlow: 0,
+    hemi: 0.55,
+    iblGradient: 1,
+    iblHdri: 1,
+    shadowRadius: 2.5,
+    matchSunElevation: false,
+  },
+  // Poly Haven "industrial_sunset_02_puresky": low orange sun under a cooling blue sky. Its sun sits
+  // 2.3° above the horizon, far below any playable map sun (Drydock: 27°), which is more than a clean
+  // stretch can cover, so the sky keeps its shape and only the bearing is matched.
+  harbor_sunset: {
+    sunColor: '#ffb070',
+    zenith: '#2f4f86',
+    zenithMix: 0.85,
+    sunDisc: 5,
+    sunGlow: 0.6,
+    horizonGlow: 0.5,
+    hemi: 0.3,
+    iblGradient: 0.7,
+    iblHdri: 1.1,
+    shadowRadius: 1.5,
+    matchSunElevation: false,
+  },
+};
+
+/** Unknown ids get the clear-day look, which is what every map had before looks existed. */
+export function envLookFor(id: string): EnvLook {
+  return ENV_LOOKS[id] ?? ENV_LOOKS.desert_noon!;
+}
+
+const HALF_PI = Math.PI / 2;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Elevation above the horizon, in radians, of a direction (any length) pointing toward the sun. */
+export function elevationOf(d: readonly number[]): number {
+  return Math.atan2(d[1]!, Math.hypot(d[0]!, d[2]!));
+}
+
+/**
+ * Vertical stretch of the sky that puts an HDRI's sun at the map sun's elevation. `skyYaw` already turns the
+ * image to the right bearing; this fixes the height, so the visible sun sits where the shadows say it is.
+ * The horizon and the zenith stay put and elevations in between map piecewise-linearly: looking up at
+ * `view` shows the image's `image` elevation.
+ */
+export interface SkyWarp {
+  view: number;
+  image: number;
+}
+
+/** Most the sky may be stretched or squeezed on either side of the sun before it looks smeared. */
+const MAX_SKY_STRETCH = 2;
+
+/**
+ * Warp for a map sun and an HDRI sun at these elevations (radians). When they are too far apart to line up
+ * within `MAX_SKY_STRETCH`, the image's sun moves as far toward the map's as that allows.
+ */
+export function skyWarp(mapSunEl: number, hdriSunEl: number): SkyWarp {
+  const view = clamp(mapSunEl, 0.05, HALF_PI - 0.05);
+  const above = HALF_PI - view;
+  const lo = Math.max(view / MAX_SKY_STRETCH, HALF_PI - MAX_SKY_STRETCH * above);
+  const hi = Math.min(view * MAX_SKY_STRETCH, HALF_PI - above / MAX_SKY_STRETCH);
+  return { view, image: clamp(hdriSunEl, lo, hi) };
+}
+
+/** Image elevation to sample for a view elevation (radians). Below the horizon nothing moves. */
+export function warpElevation(e: number, w: SkyWarp): number {
+  if (e <= 0) return e;
+  if (e < w.view) return (e * w.image) / w.view;
+  return w.image + ((e - w.view) * (HALF_PI - w.image)) / (HALF_PI - w.view);
+}
+
+/**
+ * Applies a sky warp to equirect pixel rows (row 0 = top, `channels` values per pixel), so image-based
+ * light comes from the same sky the backdrop shows. `decode`/`encode` convert stored values to and from
+ * linear floats (half floats for HDR data); rows are blended linearly.
+ */
+export function warpEquirectRows<T extends Uint16Array | Float32Array>(
+  data: T,
+  width: number,
+  height: number,
+  w: SkyWarp,
+  decode: (v: number) => number = (v) => v,
+  encode: (v: number) => number = (v) => v,
+): T {
+  const out = data.slice() as T;
+  const stride = data.length / height;
+  if (stride !== Math.floor(stride) || stride % width !== 0) return out;
+  for (let r = 0; r < height; r++) {
+    const e = (0.5 - (r + 0.5) / height) * Math.PI;
+    if (e <= 0) break; // rows below the horizon are unchanged
+    const src = clamp((0.5 - warpElevation(e, w) / Math.PI) * height - 0.5, 0, height - 1);
+    const r0 = Math.floor(src);
+    const r1 = Math.min(height - 1, r0 + 1);
+    const t = src - r0;
+    const o = r * stride;
+    const a = r0 * stride;
+    const b = r1 * stride;
+    for (let i = 0; i < stride; i++) {
+      const va = decode(data[a + i]!);
+      out[o + i] = encode(va + (decode(data[b + i]!) - va) * t);
+    }
+  }
+  return out;
+}
+
 export interface ShadowFit {
   /** Light position; the light looks at `target`. */
   position: THREE.Vector3;
@@ -77,13 +232,16 @@ uniform vec3 horizon;
 uniform vec3 ground;
 uniform vec3 sunDir;
 uniform vec3 sunColor;
+uniform vec3 sunShape; // disc strength, glow strength, horizon glow strength
 varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
   vec3 col = h > 0.0 ? mix(horizon, zenith, pow(h, 0.6)) : mix(horizon, ground, min(1.0, -h * 4.0));
   float s = max(dot(d, sunDir), 0.0);
-  col += sunColor * (pow(s, 600.0) * 4.0 + pow(s, 12.0) * 0.25);
+  col += sunColor * (pow(s, 600.0) * sunShape.x + pow(s, 12.0) * sunShape.y);
+  // Low sun: a warm band along the horizon on the sun's side.
+  col += sunColor * sunShape.z * s * s * exp(-abs(h) * 6.0);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -95,12 +253,20 @@ const BACKDROP_FRAG = /* glsl */ `
 uniform sampler2D map;
 uniform mat3 rot;
 uniform float intensity;
+uniform vec2 warp; // SkyWarp: (view elevation, image elevation), same mapping as warpElevation()
 varying vec3 vDir;
 #define PI 3.141592653589793
+#define HALF_PI 1.5707963267948966
 void main() {
   vec3 d = rot * normalize(vDir);
   float u = atan(d.z, d.x) / (2.0 * PI) + 0.5;
-  float v = asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5;
+  float e = asin(clamp(d.y, -1.0, 1.0));
+  if (e > 0.0) {
+    e = e < warp.x
+      ? e * warp.y / warp.x
+      : warp.y + (e - warp.x) * (HALF_PI - warp.y) / (HALF_PI - warp.x);
+  }
+  float v = e / PI + 0.5;
   // Mip selection without a seam where u wraps from 1 to 0.
   float u2 = fract(u + 0.5);
   vec2 dx = vec2(dFdx(u), dFdx(v));
@@ -138,10 +304,11 @@ export function setupEnvironment(
 
   const sunDir = new THREE.Vector3(...env.sun.dir).normalize(); // direction light travels
   const toSun = sunDir.clone().negate();
-  const sunColor = new THREE.Color('#fff4e0');
+  const look = envLookFor(env.hdri);
+  const sunColor = new THREE.Color(look.sunColor);
 
   // Gradient sky dome: shown until (or unless) the HDRI backdrop loads.
-  const zenith = fogColor.clone().lerp(new THREE.Color('#3f78c4'), 0.7);
+  const zenith = fogColor.clone().lerp(new THREE.Color(look.zenith), look.zenithMix);
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(1, 32, 16),
     new THREE.ShaderMaterial({
@@ -153,6 +320,7 @@ export function setupEnvironment(
         ground: { value: fogColor.clone().multiplyScalar(0.7) },
         sunDir: { value: toSun },
         sunColor: { value: sunColor },
+        sunShape: { value: new THREE.Vector3(look.sunDisc, look.sunGlow, look.horizonGlow) },
       },
       side: THREE.BackSide,
       depthWrite: false,
@@ -176,11 +344,11 @@ export function setupEnvironment(
   envScene.add(envSky);
   let envRT = pmrem.fromScene(envScene, 0.04);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.8;
+  scene.environmentIntensity = look.iblGradient;
   (envSky.material as THREE.Material).dispose();
 
-  // Ground bounce: a warm hemisphere from the fog/ground color.
-  const hemi = new THREE.HemisphereLight(zenith, fogColor.clone().multiplyScalar(0.6), 0.35);
+  // Ground bounce: a hemisphere from the sky and the fog/ground color.
+  const hemi = new THREE.HemisphereLight(zenith, fogColor.clone().multiplyScalar(0.6), look.hemi);
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(sunColor, env.sun.intensity);
@@ -202,6 +370,7 @@ export function setupEnvironment(
   cam.updateProjectionMatrix();
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = look.shadowRadius;
   sun.shadow.autoUpdate = true;
   scene.add(sun, sun.target);
 
@@ -216,7 +385,8 @@ export function setupEnvironment(
   applyPreset(preset);
 
   // HDRI: image-based light from the real sky (the HDR), backdrop from its 2K tonemapped image. Both are
-  // turned so the HDRI's sun sits at the same bearing as the map's sun.
+  // turned so the HDRI's sun sits at the same bearing as the map's sun, and stretched vertically so it
+  // sits at the same elevation too (`skyWarp`).
   let disposed = false;
   let backdrop: THREE.Texture | null = null;
   const ready = (async () => {
@@ -229,6 +399,26 @@ export function setupEnvironment(
       return;
     }
     const yaw = skyYaw(art.sunDir, toSun);
+    const mapSunEl = elevationOf(toSun.toArray());
+    const warp = look.matchSunElevation
+      ? skyWarp(mapSunEl, elevationOf(art.sunDir))
+      : { view: mapSunEl, image: mapSunEl }; // identity
+    const img = hdr.image as { data: Uint16Array | Float32Array; width: number; height: number };
+    // HDRLoader data is top row first (flipY) RGBA, half floats unless the loader was told otherwise.
+    if (warp.view !== warp.image && hdr.flipY) {
+      img.data =
+        img.data instanceof Uint16Array
+          ? warpEquirectRows(
+              img.data,
+              img.width,
+              img.height,
+              warp,
+              THREE.DataUtils.fromHalfFloat,
+              THREE.DataUtils.toHalfFloat,
+            )
+          : warpEquirectRows(img.data, img.width, img.height, warp);
+      hdr.needsUpdate = true;
+    }
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     const rt = pmrem.fromEquirectangular(hdr);
     hdr.dispose();
@@ -236,8 +426,9 @@ export function setupEnvironment(
     envRT = rt;
     scene.environment = rt.texture;
     scene.environmentRotation.set(0, yaw, 0);
-    // The PMREM blur spreads the HDR's sun over the sky; at 1.0 shaded walls read like midday shade.
-    scene.environmentIntensity = 1;
+    // The PMREM blur spreads the HDR's sun over the sky; at 1.0 the desert's shaded walls read like midday
+    // shade. Dimmer skies are raised to keep shade readable (`EnvLook.iblHdri`).
+    scene.environmentIntensity = look.iblHdri;
     skyTex.colorSpace = THREE.SRGBColorSpace;
     skyTex.wrapS = THREE.RepeatWrapping;
     backdrop = skyTex;
@@ -247,7 +438,12 @@ export function setupEnvironment(
     sky.material = new THREE.ShaderMaterial({
       vertexShader: SKY_VERT,
       fragmentShader: BACKDROP_FRAG,
-      uniforms: { map: { value: skyTex }, rot: { value: rot }, intensity: { value: 1 } },
+      uniforms: {
+        map: { value: skyTex },
+        rot: { value: rot },
+        intensity: { value: 1 },
+        warp: { value: new THREE.Vector2(warp.view, warp.image) },
+      },
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,

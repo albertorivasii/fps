@@ -10,6 +10,8 @@ export interface MaterialSpec {
   color: string;
   roughness: number;
   metalness: number;
+  /** Strength of sky reflections (default 1). */
+  envMapIntensity?: number;
 }
 
 /** Known names. Unknown names get a stable color from their hash (see `specFor`). */
@@ -19,7 +21,9 @@ export const MATERIAL_SPECS: Record<string, MaterialSpec> = {
   concrete_wall: { color: '#b4afa6', roughness: 0.92, metalness: 0 },
   crate_wood: { color: '#8a6a43', roughness: 0.8, metalness: 0 },
   wood: { color: '#7d5e3c', roughness: 0.8, metalness: 0 },
-  metal: { color: '#7c8085', roughness: 0.45, metalness: 0.8 },
+  wood_crate: { color: '#8a6a43', roughness: 0.8, metalness: 0 },
+  metal: { color: '#66707a', roughness: 0.5, metalness: 0.8 },
+  rusted_metal: { color: '#8a5a3b', roughness: 0.7, metalness: 0.5 },
   // desert outpost (doc maps/desert-outpost: sand, adobe, rusted metal, canvas, teal doors)
   sand: { color: '#d7bd8c', roughness: 0.97, metalness: 0 },
   sand_dark: { color: '#bb9d6c', roughness: 0.97, metalness: 0 },
@@ -31,6 +35,26 @@ export const MATERIAL_SPECS: Record<string, MaterialSpec> = {
   corrugated_metal: { color: '#8f7a68', roughness: 0.6, metalness: 0.6 },
   canvas: { color: '#c7b08a', roughness: 0.9, metalness: 0 },
   teal_paint: { color: '#2f8c8a', roughness: 0.6, metalness: 0 },
+  // downtown crossroads (doc maps/downtown-crossroads: wet asphalt, brick and glass, a grey-blue palette
+  // with taxi-yellow and barrier-orange landmarks)
+  asphalt: { color: '#56585b', roughness: 0.92, metalness: 0 },
+  asphalt_wet: { color: '#2e3033', roughness: 0.28, metalness: 0 },
+  sidewalk: { color: '#9a968d', roughness: 0.88, metalness: 0 },
+  brick: { color: '#8b4a39', roughness: 0.9, metalness: 0 },
+  plaster: { color: '#c4c6c1', roughness: 0.9, metalness: 0 },
+  // Opaque and mirror-like: reads as glass under any sky, with no blending or draw-order work.
+  storefront_glass: { color: '#6d868f', roughness: 0.05, metalness: 0.92, envMapIntensity: 1.15 },
+  taxi_yellow: { color: '#e3b008', roughness: 0.38, metalness: 0 },
+  barrier_orange: { color: '#e0601c', roughness: 0.6, metalness: 0 },
+  // drydock (doc maps/drydock: wet concrete, rust, painted containers, a ship hull)
+  concrete_wet: { color: '#5f5d59', roughness: 0.32, metalness: 0 },
+  container: { color: '#9aa0a4', roughness: 0.55, metalness: 0.15 },
+  container_red: { color: '#a8342a', roughness: 0.55, metalness: 0.15 },
+  container_blue: { color: '#2c62a6', roughness: 0.55, metalness: 0.15 },
+  container_green: { color: '#34804e', roughness: 0.55, metalness: 0.15 },
+  container_yellow: { color: '#d6a81e', roughness: 0.55, metalness: 0.15 },
+  ship_hull: { color: '#2b3540', roughness: 0.6, metalness: 0.5 },
+  steel_grating: { color: '#4a4e53', roughness: 0.55, metalness: 0.8 },
   // ladders (built by the map builder, not from JSON)
   ladder: { color: '#5a5f63', roughness: 0.5, metalness: 0.7 },
 };
@@ -42,7 +66,24 @@ export interface TexturedSpec {
   tileM: number;
   /** Multiplies the albedo (white = as authored). */
   tint?: string;
+  /** Scales the tint, for sets whose albedo is darker than the paint they stand in for (default 1). */
+  gain?: number;
+  /** Multiplies the set's roughness map (default 1). Wet variants go well below 1. */
+  roughness?: number;
+  /** Multiplies the set's metalness map (default 1). Painted metal sits near 0. */
+  metalness?: number;
+  /** Normal-map strength (default 1). */
+  normalScale?: number;
 }
+
+/**
+ * Map materials that are meant to stay untextured. Everything else a map uses must have a texture set
+ * (art.test.ts checks this), so a new name can't ship as a hashed placeholder color by accident.
+ */
+export const FLAT_BY_DESIGN: ReadonlySet<string> = new Set(['storefront_glass', 'ladder']);
+
+/** Container paint: tints of the one neutral-grey corrugated set (sources.json `neutral`). */
+const CONTAINER = { set: 'container', tileM: 3, metalness: 0.15, gain: 1.3 } as const;
 
 /** Map material name -> texture set. Names without an entry (or prefix entry) stay flat-colored. */
 export const TEXTURED: Record<string, TexturedSpec> = {
@@ -61,6 +102,41 @@ export const TEXTURED: Record<string, TexturedSpec> = {
   crate_wood: { set: 'wood_crate', tileM: 1.2 },
   wood: { set: 'wood', tileM: 1.5 },
   canvas: { set: 'canvas', tileM: 1 },
+  // downtown crossroads
+  // The set's roughness map is glossier than dry road should be, hence the boost.
+  asphalt: { set: 'asphalt', tileM: 3, tint: '#d0d1d3', roughness: 1.5 },
+  // Wet = the same set, darker and glossy, with the grain partly filled in.
+  asphalt_wet: { set: 'asphalt', tileM: 3, tint: '#989ba0', roughness: 0.5, normalScale: 0.6 },
+  sidewalk: { set: 'sidewalk', tileM: 2.5, tint: '#e6e8ea' },
+  brick: { set: 'brick', tileM: 1.3 },
+  plaster: { set: 'plaster', tileM: 3, roughness: 1.4 },
+  metal: { set: 'metal', tileM: 2.5 },
+  // Paint: the plaster set's soft mottling under a strong tint, flattened and glossier.
+  taxi_yellow: {
+    set: 'plaster',
+    tileM: 2,
+    tint: '#ffc400',
+    gain: 1.45,
+    roughness: 0.45,
+    normalScale: 0.25,
+  },
+  barrier_orange: {
+    set: 'plaster',
+    tileM: 2,
+    tint: '#ff6a14',
+    gain: 1.45,
+    roughness: 1,
+    normalScale: 0.4,
+  },
+  // drydock
+  concrete_wet: { set: 'concrete', tileM: 2, tint: '#9a9da1', roughness: 0.4, normalScale: 0.7 },
+  container: { ...CONTAINER },
+  container_red: { ...CONTAINER, tint: '#b5362b' },
+  container_blue: { ...CONTAINER, tint: '#2b63ad' },
+  container_green: { ...CONTAINER, tint: '#35874f' },
+  container_yellow: { ...CONTAINER, tint: '#e0ac1c' },
+  ship_hull: { set: 'metal', tileM: 5, tint: '#6f7f92' },
+  steel_grating: { set: 'steel_grating', tileM: 1 },
 };
 
 export function texturedFor(name: string): TexturedSpec | undefined {
@@ -109,6 +185,7 @@ export class MaterialLibrary {
         color: new THREE.Color(spec.color),
         roughness: spec.roughness,
         metalness: spec.metalness,
+        envMapIntensity: spec.envMapIntensity ?? 1,
       });
       this.cache.set(name, m);
       if (this.art) void this.texture(name, m);
@@ -176,9 +253,11 @@ export class MaterialLibrary {
     m.aoMap = orm; // R
     m.roughnessMap = orm; // G
     m.metalnessMap = orm; // B
-    m.color.set(spec.tint ?? '#ffffff');
-    m.roughness = 1;
-    m.metalness = 1;
+    m.color.set(spec.tint ?? '#ffffff').multiplyScalar(spec.gain ?? 1);
+    // With the ORM map bound these multiply its G and B channels.
+    m.roughness = spec.roughness ?? 1;
+    m.metalness = spec.metalness ?? 1;
+    m.normalScale.setScalar(spec.normalScale ?? 1);
     m.needsUpdate = true;
   }
 

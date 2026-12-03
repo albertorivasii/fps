@@ -1,5 +1,6 @@
 // Converts the downloaded sources in .cache/ into runtime assets in apps/client/public/assets/ and
-// regenerates CREDITS.md. Run `node fetch.mjs` first. Usage: node build.mjs [--only=textures|env|models]
+// regenerates CREDITS.md. Run `node fetch.mjs` first.
+// Usage: node build.mjs [--only=textures|env|models] [--names=a,b]
 //
 // Output layout and naming convention (see README.md):
 //   textures/<material>/<material>_<1k|2k>_<albedo|normal|orm>.ktx2
@@ -24,6 +25,12 @@ const cache = path.join(here, '.cache');
 const out = path.join(repo, 'apps/client/public/assets');
 const sources = JSON.parse(fs.readFileSync(path.join(here, 'sources.json'), 'utf8'));
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+// --names=a,b builds just those assets, so adding a set doesn't rewrite the binaries already in git (D95).
+const names = process.argv
+  .find((a) => a.startsWith('--names='))
+  ?.slice(8)
+  .split(',');
+const wanted = (name) => !names || names.includes(name);
 const SIZES = { '2k': 2048, '1k': 1024 };
 
 const manifestFile = path.join(out, 'manifest.json');
@@ -109,27 +116,48 @@ async function buildMaterial(name, src) {
     throw new Error(`${name}: missing Color/NormalGL/Roughness in ${dir}`);
   const ao = findMap(dir, 'AmbientOcclusion');
   const metal = findMap(dir, 'Metalness');
+  // `opaque`: a see-through set (grating) is baked solid, its holes as rough black non-metal, so it needs
+  // no alpha test or blending.
+  const opacity = src.opaque ? findMap(dir, 'Opacity') : null;
+  if (src.opaque && !opacity) throw new Error(`${name}: "opaque" needs an Opacity map in ${dir}`);
   const entry = { source: src.id, files: {} };
 
   for (const [res, size] of Object.entries(SIZES)) {
+    const n = size * size;
+    const mask = opacity ? await grey(opacity, size) : null;
     // Albedo (optionally multiplied by a tint, e.g. canvas).
     let albedo = sharp(color).resize(size, size).removeAlpha();
     if (src.tint) {
       const [r, g, b] = hexToRgb(src.tint);
       albedo = albedo.linear([r / 255, g / 255, b / 255], [0, 0, 0]);
     }
+    if (src.neutral) {
+      // `neutral`: grey albedo scaled to this mean brightness (0..1), so one set can be tinted to any
+      // paint colour at runtime (`tint` in TEXTURED) while keeping its dirt and wear.
+      const { channels } = await sharp(color).resize(size, size).greyscale().stats();
+      albedo = albedo
+        .greyscale()
+        .linear((src.neutral * 255) / channels[0].mean, 0)
+        .toColourspace('srgb');
+    }
+    if (mask) {
+      const rgb = await albedo.raw().toBuffer();
+      for (let i = 0; i < n; i++)
+        for (let c = 0; c < 3; c++) rgb[i * 3 + c] = (rgb[i * 3 + c] * mask[i]) / 255;
+      albedo = sharp(rgb, { raw: { width: size, height: size, channels: 3 } });
+    }
     const albedoPng = await albedo.png().toBuffer();
     const normalPng = await sharp(normal).resize(size, size).removeAlpha().png().toBuffer();
     // ORM: R = ambient occlusion (white if none), G = roughness, B = metalness (black if none).
-    const n = size * size;
     const r = ao ? await grey(ao, size) : Buffer.alloc(n, 255);
     const g = await grey(rough, size);
     const b = metal ? await grey(metal, size) : Buffer.alloc(n, 0);
     const orm = Buffer.alloc(n * 3);
     for (let i = 0; i < n; i++) {
-      orm[i * 3] = r[i];
-      orm[i * 3 + 1] = g[i];
-      orm[i * 3 + 2] = b[i];
+      const o = mask ? mask[i] / 255 : 1;
+      orm[i * 3] = r[i] * o;
+      orm[i * 3 + 1] = g[i] * o + 255 * (1 - o);
+      orm[i * 3 + 2] = b[i] * o;
     }
     const ormPng = await sharp(orm, { raw: { width: size, height: size, channels: 3 } })
       .png()
@@ -372,11 +400,11 @@ CC0 1.0 needs no attribution. It is listed anyway so every asset can be traced t
 // ------------------------------------------------------------------------------------------------
 
 if (!only || only === 'textures')
-  for (const [n, s] of Object.entries(sources.materials)) await buildMaterial(n, s);
+  for (const [n, s] of Object.entries(sources.materials)) if (wanted(n)) await buildMaterial(n, s);
 if (!only || only === 'env')
-  for (const [n, s] of Object.entries(sources.hdris)) await buildEnv(n, s);
+  for (const [n, s] of Object.entries(sources.hdris)) if (wanted(n)) await buildEnv(n, s);
 if (!only || only === 'models')
-  for (const [n, m] of Object.entries(sources.models)) await buildModel(n, m);
+  for (const [n, m] of Object.entries(sources.models)) if (wanted(n)) await buildModel(n, m);
 writeCredits();
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n');
