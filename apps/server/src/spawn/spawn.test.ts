@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   BODY,
   DEG2RAD,
+  MAP_IDS,
   createPlayerState,
   createWorld,
   decodeServerMessage,
@@ -71,7 +72,7 @@ describe('selectSpawn', () => {
   });
 
   it('works on every real map', () => {
-    for (const id of ['test-box', 'desert-outpost'] as const) {
+    for (const id of MAP_IDS) {
       const map = maps[id];
       const s = selectSpawn(
         map,
