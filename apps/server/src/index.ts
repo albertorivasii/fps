@@ -2,18 +2,20 @@
 import { WS_PATH, initPhysics } from '@game/shared';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EnvError, dotEnvPath, loadDotEnvFile, loadEnv } from './env';
+import { EnvError, dotEnvPath, findRepoRoot, loadDotEnvFile, loadEnv } from './env';
 import type { Env } from './env';
 import { createLogger } from './net/log';
 import { createGameServer } from './net/server';
 
 async function main(): Promise<void> {
   // Outside Docker, read the repo-root .env (real environment variables still win).
-  const dotEnv = dotEnvPath(path.dirname(fileURLToPath(import.meta.url)));
+  const entryDir = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = findRepoRoot(entryDir);
+  const dotEnv = dotEnvPath(entryDir);
   const dotEnvLoaded = loadDotEnvFile(dotEnv);
   let env: Env;
   try {
-    env = loadEnv();
+    env = loadEnv(process.env, process.cwd(), repoRoot);
   } catch (err) {
     if (err instanceof EnvError) {
       console.error(err.message);
