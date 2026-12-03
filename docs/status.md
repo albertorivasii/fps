@@ -23,6 +23,7 @@ Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The se
 | Track | Worker session | Was previously | Worktree / branch | State |
 |---|---|---|---|---|
 | N Client netcode | `worker-node-1` | `work-game-66` | `../work-game-n` / `track/n-netcode` | About 500 lines of uncommitted WIP in `net/`. Resuming |
+| I Art pass (Desert Outpost) | `worker-node-2` | `work-game-6b` | `../work-game-i` / `track/i-art` | Started 2026-12-02 |
 | F UI/HUD | `worker-node-3` | `work-game-0e` | `../work-game-f` / `track/f-ui` | Started 2026-12-02 |
 
 Seams the workers agree among themselves: N↔F (UI view-model), D↔E (kill, spawn and stats wiring), N↔D (hitConfirm, damaged and drops events).
