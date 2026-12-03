@@ -225,6 +225,21 @@ describe('screens', () => {
       joinError: 'Connection lost (1006).',
     });
   });
+
+  it('a JoinRejected reason survives the socket close that follows it (playtest)', () => {
+    const s = initialState();
+    s.connection = 'connecting';
+    applyMessage(s, { t: 'joinRejected', reason: 'bad_code' }, 0);
+    const friendly = s.joinError;
+    expect(friendly).not.toBe('bad_code');
+    applyDisconnect(s, 'Join rejected: bad_code (4003)');
+    expect(buildView(s, 0, opts)).toMatchObject({ screen: 'join', joinError: friendly });
+    // A plain failure to connect still shows the close reason.
+    const t = initialState();
+    t.connection = 'connecting';
+    applyDisconnect(t, 'Could not connect (1006).');
+    expect(t.joinError).toBe('Could not connect (1006).');
+  });
 });
 
 describe('HUD', () => {
