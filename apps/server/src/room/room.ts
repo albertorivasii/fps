@@ -6,6 +6,7 @@ import {
   DEFAULT_CLASS,
   DISCONNECT_TIMEOUT_MS,
   MAX_INPUTS_PER_TICK,
+  MAX_SNAPSHOT_SHOTS,
   TICK_MS,
   TICK_RATE,
   clonePlayerState,
@@ -27,7 +28,9 @@ import type {
   PhysicsWorld,
   PlayerId,
   ServerJsonMessage,
+  ShotFired,
   SnapshotDrop,
+  SnapshotShot,
   WeaponStepResult,
 } from '@game/shared';
 import { MatchController } from '../match/MatchController';
@@ -40,7 +43,7 @@ import type { LoopTimers } from './loop';
 import { InputQueue } from './inputQueue';
 import { PlayerRegistry } from './registry';
 import type { PlayerConn, RoomPlayer } from './registry';
-import { buildSnapshot } from './snapshot';
+import { buildSnapshot, toSnapshotShot } from './snapshot';
 
 /** Above this many unsent bytes a client misses snapshots (the next one supersedes them). */
 export const SNAPSHOT_SKIP_BUFFERED_BYTES = 64 * 1024;
@@ -101,6 +104,8 @@ export class Room {
   tick = 0;
   private readonly now: () => number;
   private readonly snapshotEvery: number;
+  /** Shots since the last snapshot broadcast (v5 remote tracers). */
+  private pendingShots: SnapshotShot[] = [];
 
   constructor(readonly opts: RoomOptions) {
     this.log = opts.log ?? silentLogger;
@@ -277,8 +282,19 @@ export class Room {
     if (tick % TICK_RATE === 0) this.checkTimeouts();
   }
 
+  /**
+   * Records a fired shot for other players' tracers (v5, D94). `hitDist` = distance to the player
+   * it hit, or null. Combat calls this once per resolved shot.
+   */
+  recordShot(shooterId: PlayerId, shot: ShotFired, hitDist: number | null): void {
+    if (this.pendingShots.length < MAX_SNAPSHOT_SHOTS)
+      this.pendingShots.push(toSnapshotShot(shooterId, shot, hitDist));
+  }
+
   private broadcastSnapshots(tick: number): void {
     const drops = this.opts.hooks?.drops?.(this) ?? [];
+    const shots = this.pendingShots;
+    this.pendingShots = [];
     const states = [...this.players.values()].map((p) => p.state);
     for (const p of [...this.players.values()]) {
       const buffered = p.conn.bufferedAmount;
@@ -287,7 +303,7 @@ export class Room {
         continue;
       }
       if (buffered > SNAPSHOT_SKIP_BUFFERED_BYTES) continue;
-      const snap = buildSnapshot(tick, p.id, p.inputs.lastProcessedSeq, states, drops);
+      const snap = buildSnapshot(tick, p.id, p.inputs.lastProcessedSeq, states, drops, shots);
       p.conn.send(encodeSnapshot(snap));
     }
   }

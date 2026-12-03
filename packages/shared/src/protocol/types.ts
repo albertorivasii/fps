@@ -4,7 +4,7 @@ import type { ClassId, KillWeapon, WeaponId } from '../config/weapons';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 4; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87)
+export const PROTOCOL_VERSION = 5; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94)
 
 /** First byte of every binary frame. JSON frames are text and carry a string `t` instead. */
 export const BinaryMsgType = {
@@ -126,11 +126,27 @@ export interface SnapshotDrop {
   pos: V3;
 }
 
+/**
+ * A shot another player fired since the previous snapshot (v5, D94), for remote tracers.
+ * The receiver's own shots are never included (they're predicted locally).
+ */
+export interface SnapshotShot {
+  shooterId: PlayerId; // u8
+  weapon: WeaponId; // u8
+  /** Shot direction after spread/recoil, radians (i16 quantized on the wire). */
+  yaw: number;
+  pitch: number;
+  /** Distance (m) to the player the shot hit, or null if it hit no player (u16 decimeters, 0 = null). */
+  hitDist: number | null;
+}
+
 export interface Snapshot {
   tick: number;
   lastProcessedSeq: number;
   players: SnapshotPlayer[];
   drops: SnapshotDrop[];
+  /** Other players' shots since the last snapshot. Omitted (decodes as absent) when empty. */
+  shots?: SnapshotShot[];
 }
 
 // ---------------------------------------------------------------------------------------------

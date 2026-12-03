@@ -9,6 +9,7 @@ import {
   SNAPSHOT_HEADER_BYTES,
   SNAPSHOT_OWN_EXTRA_BYTES,
   SNAPSHOT_PLAYER_BYTES,
+  SNAPSHOT_SHOT_BYTES,
   decodeClientMessage,
   decodeInput,
   decodeServerMessage,
@@ -35,8 +36,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 4 (v2 Kick, v3 own-entry f64 pos/vel, v4 Scoreboard)', () =>
-    expect(PROTOCOL_VERSION).toBe(4));
+  it('is 5 (v5: snapshot shots)', () => expect(PROTOCOL_VERSION).toBe(5));
 });
 
 describe('Input', () => {
@@ -151,7 +151,8 @@ describe('Snapshot', () => {
       SNAPSHOT_HEADER_BYTES +
         2 * SNAPSHOT_PLAYER_BYTES +
         SNAPSHOT_OWN_EXTRA_BYTES +
-        2 * SNAPSHOT_DROP_BYTES,
+        2 * SNAPSHOT_DROP_BYTES +
+        1, // v5 shot count
     );
     expect(decodeSnapshot(bytes)).toEqual(snap);
   });
@@ -171,6 +172,34 @@ describe('Snapshot', () => {
     expect(remote!.pos).toEqual({ x: f(0.1), y: f(1 / 3), z: f(-12.345678901234) });
     expect(remote!.vel.x).toBe(f(Math.PI));
     expect(remote!.pos.x).not.toBe(0.1);
+  });
+
+  it('round-trips shots (v5) with quantized angles and decimeter hit distance', () => {
+    const s: Snapshot = {
+      ...snap,
+      shots: [
+        { shooterId: 4, weapon: 'smg', yaw: 2.5, pitch: -0.3, hitDist: 12.34 },
+        { shooterId: 1, weapon: 'sniper', yaw: -3.1, pitch: 1.4, hitDist: null },
+        { shooterId: 4, weapon: 'smg', yaw: 3.5, pitch: 0, hitDist: 6553.5 }, // yaw wraps
+      ],
+    };
+    const bytes = encodeSnapshot(s);
+    const shots = decodeSnapshot(bytes).shots!;
+    expect(shots).toHaveLength(3);
+    expect(shots[0]!.shooterId).toBe(4);
+    expect(shots[0]!.weapon).toBe('smg');
+    expect(shots[0]!.yaw).toBeCloseTo(2.5, 3);
+    expect(shots[0]!.pitch).toBeCloseTo(-0.3, 3);
+    expect(shots[0]!.hitDist).toBeCloseTo(12.3, 5);
+    expect(shots[1]!.hitDist).toBeNull();
+    expect(shots[1]!.yaw).toBeCloseTo(-3.1, 3);
+    expect(shots[1]!.pitch).toBeCloseTo(1.4, 3);
+    expect(shots[2]!.yaw).toBeCloseTo(3.5 - 2 * Math.PI, 3);
+    expect(bytes.byteLength).toBe(encodeSnapshot(snap).byteLength + 3 * SNAPSHOT_SHOT_BYTES);
+  });
+
+  it('omits shots when there are none (decodes as absent)', () => {
+    expect(decodeSnapshot(encodeSnapshot({ ...snap, shots: [] })).shots).toBeUndefined();
   });
 
   it('decodes through decodeServerMessage with t = snapshot', () => {

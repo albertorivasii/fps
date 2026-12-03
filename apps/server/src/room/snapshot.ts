@@ -1,6 +1,12 @@
 // PlayerState -> Snapshot entries (doc 04). Pure, so the layout rules are unit-tested here.
 import { heldWeapon } from '@game/shared';
-import type { PlayerState, SnapshotDrop, SnapshotPlayer, Snapshot } from '@game/shared';
+import type {
+  PlayerState,
+  Snapshot,
+  SnapshotDrop,
+  SnapshotPlayer,
+  SnapshotShot,
+} from '@game/shared';
 
 export function toSnapshotPlayer(s: PlayerState, tick: number, own: boolean): SnapshotPlayer {
   const w = s.weapon;
@@ -35,7 +41,8 @@ export function toSnapshotPlayer(s: PlayerState, tick: number, own: boolean): Sn
 
 /**
  * Builds the snapshot for one receiver: every player, with `own` extras only on the receiver's
- * entry, and the receiver's own lastProcessedSeq.
+ * entry, the receiver's own lastProcessedSeq, and other players' shots (v5; the receiver's own
+ * shots are predicted locally, so they're left out).
  */
 export function buildSnapshot(
   tick: number,
@@ -43,8 +50,28 @@ export function buildSnapshot(
   lastProcessedSeq: number,
   states: Iterable<PlayerState>,
   drops: SnapshotDrop[],
+  shots: readonly SnapshotShot[] = [],
 ): Snapshot {
   const players: SnapshotPlayer[] = [];
   for (const s of states) players.push(toSnapshotPlayer(s, tick, s.id === receiverId));
-  return { tick, lastProcessedSeq, players, drops };
+  const snap: Snapshot = { tick, lastProcessedSeq, players, drops };
+  const others = shots.filter((sh) => sh.shooterId !== receiverId);
+  if (others.length > 0) snap.shots = others;
+  return snap;
+}
+
+/** A fired shot as a snapshot entry: direction as yaw/pitch (same convention as viewDir). */
+export function toSnapshotShot(
+  shooterId: number,
+  shot: { weapon: SnapshotShot['weapon']; dir: { x: number; y: number; z: number } },
+  hitDist: number | null,
+): SnapshotShot {
+  const d = shot.dir;
+  return {
+    shooterId,
+    weapon: shot.weapon,
+    yaw: Math.atan2(-d.x, -d.z),
+    pitch: Math.asin(Math.max(-1, Math.min(1, d.y))),
+    hitDist,
+  };
 }

@@ -60,7 +60,7 @@ export class ShotEffects {
   }
 
   /** Muzzle point for a shot from `origin` looking along `dir` (world space). */
-  private muzzle(shot: ShotFired): THREE.Vector3 {
+  private muzzle(shot: Pick<ShotFired, 'origin' | 'dir'>): THREE.Vector3 {
     const d = new THREE.Vector3(shot.dir.x, shot.dir.y, shot.dir.z);
     const right = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)).normalize();
     return new THREE.Vector3(shot.origin.x, shot.origin.y, shot.origin.z)
@@ -69,12 +69,20 @@ export class ShotEffects {
       .addScaledVector(new THREE.Vector3(0, 1, 0), -MUZZLE_DOWN);
   }
 
-  /** A shot predicted for the first time (never for replays). */
-  shot(shot: ShotFired, now: number): void {
+  /**
+   * A local shot predicted for the first time (never for replays), or a remote player's shot from
+   * a snapshot (v5). `playerHitDist` = where the server says it hit a player; otherwise the tracer
+   * runs to the first wall. Remote shots skip the flash (one shared flash is for our own gun).
+   */
+  shot(
+    shot: Pick<ShotFired, 'origin' | 'dir'>,
+    now: number,
+    opts: { playerHitDist?: number | null; flash?: boolean } = {},
+  ): void {
     const from = this.muzzle(shot);
     const range = TRACER_RANGE_M;
     const hit = raycastWorld(this.world, shot.origin, shot.dir, range);
-    const dist = hit ? hit.dist : range;
+    const dist = Math.min(hit ? hit.dist : range, opts.playerHitDist ?? Infinity);
     const to = new THREE.Vector3(shot.origin.x, shot.origin.y, shot.origin.z).addScaledVector(
       new THREE.Vector3(shot.dir.x, shot.dir.y, shot.dir.z),
       dist,
@@ -94,6 +102,7 @@ export class ShotEffects {
     t.line.visible = true;
     this.tracers.push(t);
 
+    if (opts.flash === false) return;
     this.flash.position.copy(from);
     this.flash.material.rotation = Math.random() * Math.PI;
     this.flashLight.position.copy(from);
