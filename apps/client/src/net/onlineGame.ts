@@ -291,7 +291,9 @@ export class OnlineGame {
 
     const scene = new THREE.Scene();
     const materials = new MaterialLibrary();
-    const built = buildMap(map, materials);
+    const built = buildMap(map, materials, {
+      detail: this.gr.preset.id === 'low' ? 'low' : 'full',
+    });
     scene.add(built.root);
     // Art (track I) streams in after the map is up: flat colors / box guns / capsules until then.
     void materials.loadTextures(this.gr.three, this.gr.preset.textureSize);

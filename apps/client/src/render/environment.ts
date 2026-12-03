@@ -75,7 +75,7 @@ export const ENV_LOOKS: Record<string, EnvLook> = {
     horizonGlow: 0.5,
     hemi: 0.3,
     iblGradient: 0.7,
-    iblHdri: 1.1,
+    iblHdri: 0.55,
     shadowRadius: 1.5,
     matchSunElevation: false,
   },

@@ -1,6 +1,6 @@
 # Status board
 
-**Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-02.
+**Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-03.
 
 ## Where we are
 **The game is playable end to end in the browser** (as of 2026-12-02, main after the N merge): join, lobby, match, combat, scoreboard, results. 374 tests green. Remaining for the MVP: browser playtest run 2 (client visuals + lag), the art pass (I, in progress), balance (Q12, recoil), a Docker build on the homelab, and deploy.
@@ -28,21 +28,27 @@
 | C fix | Spawn above the KCC skin, grounded no-push | D82 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
-## In progress (session 3, M7 + polish, user go-ahead 2026-12-02)
+## Session 4 (2026-12-03): merged on `main`, not pushed
 
-| Task | Worker | Branch | State |
-|---|---|---|---|
-| Map 2: Downtown Crossroads (`downtown-crossroads.json` + registry) | `worker-node-1` | `track/g-downtown` | Building |
-| Map 3: Drydock (`drydock.json` + registry) | `worker-node-3` | `track/g-drydock` | Building |
-| Polish (I2): materials for maps 2–3, FP arms, crouch pose, gun wrist/pitch, sky/sun match, preset texture reload | `worker-node-2` | `track/i2-polish` | Building |
+The session-3 worktrees and `track/*` branches listed here before no longer existed and nothing from them was committed, so all of this was rebuilt from `main` by five subagents.
 
-**Browser slot queue:** whoever asks first. One at a time, 640x360, preset=low, kill Chrome after. **Seams:** `maps/index.ts` is touched by both map branches, so the second to merge rebases. Map docs name the material ids that `worker-node-2` must supply. Map workers can use placeholder materials until those land.
+| Branch | What | Notes |
+|---|---|---|
+| `track/i2-viewmodel` | Per-weapon ADS on the sight line, procedural FP arms, iron sights for AR/SMG, kick/reload/swap/sway | D106–D109. Poses checked in browser screenshots; motion only unit-tested |
+| `track/g-downtown` | Map 2 Downtown Crossroads, registered | D110, D112 |
+| `track/g-drydock` | Map 3 Drydock, registered | D111, D112 |
+| `track/i2-materials` | 16 material ids, `overcast_city` and `harbor_sunset`, desert sun elevation match | D113–D115 |
+| `track/i2-map-polish` | Desert Outpost polish (generic, tag-driven, applies to all maps) | D116–D117 |
 
-**Agreed material ids (2026-12-02, all three workers confirmed):**
-- **Downtown:** asphalt, asphalt_wet, sidewalk, brick, storefront_glass, metal, plaster, taxi_yellow, barrier_orange. Reused: concrete, rusted_metal, wood, wood_crate. HDRI `overcast_city`.
-- **Drydock:** concrete_wet, container_red/blue/green/yellow, ship_hull, steel_grating. Reused: concrete, rusted_metal, wood, wood_crate. HDRI `harbor_sunset`.
+**State:** 486 tests pass. 3 fail in `apps/server/src/env.test.ts` on Windows only (they expect POSIX paths); `prettier --check` needs `--end-of-line auto` on a CRLF checkout. Root scripts call bare `pnpm`; without it on PATH use `corepack pnpm -r <script>`. All three maps were loaded in the offline sandbox in headless Chrome (low preset) with no console errors.
 
-**Worktrees:** `work-game-n` (g-downtown), `work-game-e` (g-drydock), `../work-game-i2` (i2-polish). All three are working; each re-confirmed its task after compaction.
+**Open:**
+- Nobody has played the new maps or watched the viewmodel in motion. Kick, sway and reload amounts need tuning by feel.
+- Short lanes on Downtown and Drydock exceed the 15 m target on diagonals (20–27 m).
+- Drydock: the HDRI sun sits on the horizon while shadows come from 27°, and the scene reads cool/blue. Decide: keep, or swap the sky.
+- Desert Outpost: brush 22 closes the "collapsed wall" connector at midfield (pre-existing); the well's cross-board is a solid collision slab.
+- Still unchecked from I2: crouch pose, gun follows wrist/pitch on avatars, preset change reloads textures.
+- Agent worktrees remain under `.claude/worktrees/` and can be removed.
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.

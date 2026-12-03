@@ -141,9 +141,9 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 **Read:** 10 + the map's doc
 - [x] Map validator (rules from 10) + tests
 - [x] `desert-outpost.json` (MVP map, highest priority)
-- [ ] `downtown-crossroads.json`
-- [ ] `drydock.json`
-- [ ] Each map: ≥ 12 spawns, passes the validator, about 75/25 ground/platform split, lane sightline ranges checked in the `/?debug=map` view
+- [x] `downtown-crossroads.json`
+- [x] `drydock.json`
+- [x] Each map: ≥ 12 spawns, passes the validator, about 75/25 ground/platform split, lane sightline ranges checked in the `/?debug=map` view
 
 ## (H) Deploy
 **Owns:** `Dockerfile`, `docker-compose.yml`, `.env.example`, `deploy/`
@@ -164,12 +164,13 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (I2) Polish (session 3, after the MVP)
 **Owns:** `apps/client/public/assets/`, `CREDITS.md`, `apps/client/src/render/`
 **Read:** 12, map docs
-- [ ] Materials for Downtown and Drydock (CC0, KTX2 ETC1S). Commit new binaries once per set (D95)
-- [ ] First-person arms on the viewmodel
+- [x] Materials for Downtown and Drydock (CC0, KTX2 ETC1S). Commit new binaries once per set (D95)
+- [x] First-person arms on the viewmodel
 - [ ] Real crouch pose instead of the squash (a CC0 clip, or a procedural bone pose)
 - [ ] Held gun follows the wrist's rotation and aim pitch
-- [ ] Sky and sun: match the HDRI sun elevation to the map sun (47° vs 67°); a sky per map
+- [x] Sky and sun: match the HDRI sun elevation to the map sun (47° vs 67°); a sky per map
 - [ ] Preset change reloads textures at the new size
+- [x] Desert Outpost polish: procedural props, brush dressing, baked shading, backdrop (D116–D117)
 
 ---
 

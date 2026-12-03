@@ -68,27 +68,36 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   const gr = createRenderer(opts.container, opts.preset);
   const scene = new THREE.Scene();
   const materials = new MaterialLibrary();
-  const built = buildMap(map, materials);
+  const built = buildMap(map, materials, { detail: gr.preset.id === 'low' ? 'low' : 'full' });
   scene.add(built.root);
   const lighting = setupEnvironment(scene, gr.three, map.environment, built.aabb, gr.preset);
   // Art (track I) streams in after the first frame; flat colors and box guns until then.
   void materials.loadTextures(gr.three, gr.preset.textureSize);
+
+  // Dev: `?spawn=N` starts at spawn N (P still cycles), to look around a map without pointer lock.
+  let spawnIndex = Math.max(
+    0,
+    Math.floor(Number(new URLSearchParams(location.search).get('spawn')) || 0),
+  );
 
   // Reference dummies on every other spawn, to judge scale and sightlines.
   const avatars = new PlayerAvatars();
   scene.add(avatars.group);
   void avatars.loadModels(gr.three);
   avatars.sync(
-    map.spawns.slice(1).map((sp, i) => ({
-      id: i + 1,
-      x: sp.pos[0],
-      y: sp.pos[1],
-      z: sp.pos[2],
-      yaw: sp.yaw * DEG2RAD,
-      pitch: 0,
-      crouching: i % 3 === 2,
-      alive: true,
-    })),
+    map.spawns
+      .map((sp, i) => ({ sp, i }))
+      .filter(({ i }) => i !== spawnIndex % Math.max(1, map.spawns.length))
+      .map(({ sp, i }) => ({
+        id: i + 1,
+        x: sp.pos[0],
+        y: sp.pos[1],
+        z: sp.pos[2],
+        yaw: sp.yaw * DEG2RAD,
+        pitch: 0,
+        crouching: i % 3 === 2,
+        alive: true,
+      })),
   );
 
   const fp = new FirstPersonCamera();
@@ -111,7 +120,6 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   // Player.
   let cls: ClassId = opts.cls;
   const player = createPlayerState(0, cls);
-  let spawnIndex = 0;
   const input = new InputState();
   const respawn = () => {
     const sp = map.spawns[spawnIndex % Math.max(1, map.spawns.length)];
