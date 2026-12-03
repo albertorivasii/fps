@@ -56,7 +56,14 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
   },
   {
-    files: ['apps/server/**/*.ts', '*.js', '*.ts', 'apps/*/*.ts', 'apps/*/*.js'],
+    files: [
+      'apps/server/**/*.ts',
+      '*.js',
+      '*.ts',
+      'apps/*/*.ts',
+      'apps/*/*.js',
+      'scripts/**/*.mjs',
+    ],
     languageOptions: { globals: { ...globals.node } },
   },
   prettier,
