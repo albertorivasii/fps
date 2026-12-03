@@ -52,3 +52,32 @@ ADS works well in the browser. It feels clunky when the transition is slow or th
 ## Hit detection
 - Hitscan raycast against the lag-compensated hitboxes (head sphere, body capsule) and static world collision. The first thing hit stops the shot. No wallbang in v1.
 - Headshot = the ray hits the head sphere first.
+
+## Measured time-to-kill (2026-12-02, main 83d08de)
+
+These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real sim and real combat on test-box, with the shooter scoped (ADS) and standing still and the target standing still at full HP (100 shield + 100 health). Regenerate with `TTK_OUT=<file> pnpm --filter @game/server exec vitest run src/match/ttk.test.ts`.
+- **Controlled** = the shooter's aim cancels recoil perfectly.
+- **No control** = the shooter holds the mouse still while recoil climbs.
+- Each cell is the median / worst of 12 trials. "No kill" = no kill within 10 s.
+
+| Weapon | Range | Zone | Ideal | Controlled | No control |
+|---|---|---|---|---|---|
+| Sniper | 5–50 m | body/head | 1 shot | instant (after the 0.35 s ADS) | instant |
+| AR | 5 m | body / head | 0.70 / 0.50 s | 0.70 / 0.50 s | 0.80 s / 5.42 s |
+| AR | 15 m | body / head | 0.70 / 0.50 s | 0.70 / 0.50 s | 5.62 s / no kill |
+| AR | 30 m | body / head | 0.70 / 0.50 s | 0.70 / 1.30 s | no kill |
+| AR | 50 m | body / head | 0.90 / 0.60 s | 1.20 / 2.80 s | no kill |
+| SMG | 5 m | body / head | 0.60 / 0.40 s | 0.60 / 0.40 s | 0.60 s / 4.12 s |
+| SMG | 15 m | body / head | 0.67 / 0.47 s | 0.67 / 1.60 s | 8.03 s / no kill |
+| SMG | 30 m | body / head | 1.07 / 0.73 s | 4.32 / 8.43 s | no kill |
+| SMG | 50 m | body / head | 1.07 / 0.73 s | 8.83 s / no kill | no kill |
+| Pistol | 5 m | body / head | 0.90 / 0.60 s | 0.90 / 0.60 s | same as controlled |
+| Pistol | 15 m | body / head | 0.90 / 0.60 s | 0.90 / 0.60 s | same as controlled |
+| Pistol | 30 m | body / head | 1.35 / 0.90 s | 1.35 / 4.05 s | same as controlled |
+| Pistol | 50 m | body / head | 1.65 / 1.05 s | 3.90 / 7.95 s | same as controlled |
+
+**Findings** (awaiting decisions, see Q12 and Q15–Q17):
+- **The sniper beats every gun at close range.** A scoped body shot kills about 0.35 s after starting to aim, which is faster than the SMG at 5 m (0.60 s).
+- **Without recoil control, the AR and SMG can't land headshots or kill beyond 15 m.** Recoil never recovers during sustained fire.
+- **The SMG is weak past 15 m.** Its 0.9° ADS spread makes it nearly useless there.
+- **Semi-auto and bolt clicks made during the cooldown are lost** (D54), so the pistol can feel unresponsive.
