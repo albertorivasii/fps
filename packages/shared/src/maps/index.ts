@@ -2,6 +2,7 @@
 import type { MapData } from './schema';
 import desertOutpost from './desert-outpost.json';
 import testBox from './test-box.json';
+import drydock from './drydock.json';
 
 export * from './schema';
 
@@ -9,6 +10,7 @@ const asMap = (json: unknown): MapData => json as MapData;
 
 export const maps = {
   'test-box': asMap(testBox),
+  drydock: asMap(drydock),
   'desert-outpost': asMap(desertOutpost),
 } as const satisfies Record<string, MapData>;
 
