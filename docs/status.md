@@ -3,7 +3,7 @@
 **Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-02.
 
 ## Where we are
-**The game is playable end to end in the browser** (as of 2026-12-02, main after the N merge): join, lobby, match, combat, scoreboard, results. 367 tests green. Remaining for the MVP: browser playtest run 2 (client visuals + lag), the art pass (I, in progress), balance (Q12, recoil), a Docker build on the homelab, and deploy.
+**The game is playable end to end in the browser** (as of 2026-12-02, main after the N merge): join, lobby, match, combat, scoreboard, results. 373 tests green. Remaining for the MVP: browser playtest run 2 (client visuals + lag), the art pass (I, in progress), balance (Q12, recoil), a Docker build on the homelab, and deploy.
 
 ## Merged on `main`
 
@@ -24,6 +24,7 @@
 | v5 | Remote shot tracers (protocol v5) | D99 |
 | TTK + tuning | Measured TTK test; sniper quickscope nerf, click buffer, SMG spread, AR/SMG recoil recovery | D100–D101 |
 | Polish | F-2 death panel fix; server reads the repo-root `.env`; CLIENT_DIST resolves from the repo root | D103–D104 |
+| N-1 | Adaptive interpolation delay (100–200 ms) | D105 |
 | C fix | Spawn above the KCC skin, grounded no-push | D82 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
@@ -31,7 +32,6 @@
 
 | Task | Worker | State |
 |---|---|---|
-| N-1: remote interpolation EXTRAP under jitter | `worker-node-1` | Investigating |
 
 **MVP status:** feature-complete and playtested (browser runs 1 and 2 plus the Node full-match test). The deploy has been verified without Docker. **What's left is the user's step:** `docker compose up -d --build` on the homelab, `deploy/smoke.sh`, then the reverse proxy for game.domain.com (doc 05).
 

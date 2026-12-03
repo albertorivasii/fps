@@ -9,7 +9,7 @@
 | Server simulation tick | 60 Hz (16.67 ms) | `TICK_RATE` |
 | Snapshot send rate | 30 Hz (every 2nd tick) | `SNAPSHOT_RATE` |
 | Client input send rate | 60 Hz. Each packet also repeats the last 2 inputs to cover loss | — |
-| Interpolation delay (remote players) | 100 ms (≈3 snapshots) | `INTERP_DELAY_MS` |
+| Interpolation delay (remote players) | **Adaptive 100–200 ms** (D105): max(100, lateness mean + 2σ + 1 snapshot interval) | `INTERP_DELAY_MS` (floor) + `INTERP_DELAY_*` |
 | Lag-comp history kept | 1 s of hitbox positions per player | — |
 | Max rewind | 200 ms. Shots from clients with higher latency are judged at 200 ms | `MAX_REWIND_MS` |
 | Disconnect timeout | 10 s with no packets | — |
@@ -20,7 +20,7 @@
 1. Sample input (move keys, yaw/pitch, buttons) into an `InputCmd` tagged with an increasing `seq`.
 2. Apply it locally with `shared/sim/movement` (prediction). The camera follows the predicted position.
 3. Send it to the server, then keep it in a pending buffer until the server acknowledges it.
-4. Render other players by interpolating between the two snapshots around `now - 100 ms`.
+4. Render other players by interpolating between the two snapshots around `now - delay`, where the delay adapts between 100 and 200 ms to measured snapshot lateness (D105).
 
 **Server, every tick (60 Hz):**
 1. For each player, consume queued inputs in `seq` order (at most 2 per tick, to stop speed hacks from input floods).
