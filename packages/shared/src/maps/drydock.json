@@ -8,7 +8,7 @@
   "environment": {
     "hdri": "harbor_sunset",
     "sun": {
-      "dir": [0.4, -0.45, -0.8],
+      "dir": [0.4, -0.325, -0.8],
       "intensity": 2.6
     },
     "fog": {
