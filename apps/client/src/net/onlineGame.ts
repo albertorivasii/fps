@@ -347,7 +347,7 @@ export class OnlineGame {
     const net = this.opts.net;
     const pred = this.predictor;
     // Lag compensation: the tick remote players are actually shown at.
-    const renderTick = Math.max(0, Math.floor(this.interp?.tick ?? net.clock.renderTick(now)));
+    const renderTick = Math.max(0, Math.floor(this.interp?.tick ?? net.renderTick(now)));
     const cmd: InputCmd = this.input.sample(++this.seq, renderTick);
     // The server sees yaw/pitch as f32; predict with exactly those values.
     cmd.yaw = Math.fround(cmd.yaw);
@@ -373,8 +373,9 @@ export class OnlineGame {
     this.last = now;
     this.time += dt;
     net.clock.update(now);
+    net.interpDelay.update(now);
 
-    if (net.clock.synced) this.interp = net.snapshots.sample(net.clock.renderTick(now));
+    if (net.clock.synced) this.interp = net.snapshots.sample(net.renderTick(now));
     this.drawRemoteShots(now);
 
     this.acc += dt;
@@ -489,7 +490,7 @@ export class OnlineGame {
       this.opts.hud.textContent =
         `${view.map.name} | ${this.fps.fps.toFixed(0)} fps | ${calls} draws | ` +
         `ping ${net.pingMs?.toFixed(0) ?? '?'} ms | pending ${pred.pendingCount} | ` +
-        `corrections ${this.corrections} (max ${this.maxCorrection.toFixed(2)} m) | buffer ${net.snapshots.size}${i?.extrapolated ? ' EXTRAP' : ''} | ` +
+        `corrections ${this.corrections} (max ${this.maxCorrection.toFixed(2)} m) | interp ${net.interpDelay.delayMs.toFixed(0)} ms (late ${net.interpDelay.latenessMs.toFixed(0)})${i?.extrapolated ? ' EXTRAP' : ''} | ` +
         `tick ${net.clock.serverTick(now).toFixed(0)}`;
     }
   };
