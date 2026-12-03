@@ -132,6 +132,12 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
     input.setLook(yaw, 0);
   };
   respawn();
+  // Dev: `?at=x,y,z,yawDeg` stands the player at a point, to look at one place without pointer lock.
+  const at = new URLSearchParams(location.search).get('at')?.split(',').map(Number);
+  if (at && at.length === 4 && at.every(Number.isFinite)) {
+    spawnPlayer(player, v3(at[0]!, at[1]!, at[2]!), at[3]! * DEG2RAD, 0);
+    input.setLook(at[3]! * DEG2RAD, 0);
+  }
 
   // Dev: `?vm=<weapon>:<adsT>` (e.g. `vm=ar:1`) pins the viewmodel's weapon and ADS progress, so poses
   // can be checked (and screenshotted headlessly) without pointer lock.
