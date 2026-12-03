@@ -4,7 +4,7 @@
 
 > Changing anything in this file is a cross-track change. Bump `PROTOCOL_VERSION`, update this doc and the codec tests in the same commit, and add a row to `decisions.md`.
 
-`PROTOCOL_VERSION = 2` (v2 added Kick/Kicked, D68)
+`PROTOCOL_VERSION = 3` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81)
 
 ## Client → Server
 
@@ -34,7 +34,7 @@
 | `Kicked` | JSON | — | Sent to the kicked player, then the socket closes with 4006 |
 | `Pong` | binary | `clientTime f64`, `serverTick u32` | |
 
-**Snapshot player entry:** `id u8`, `flags u8` (alive, crouching, sprinting, ads, reloading, onLadder, spawnProtected), `pos f32×3`, `vel f32×3`, `yaw f32`, `pitch f32`, `weapon u8`, `cls u8`. About 38 bytes. **Only your own entry** adds `health u8`, `shield u8`, `mag u8`, `reserve u16`, `pistolMag u8`, `pistolReserve u16`.
+**Snapshot player entry:** `id u8`, `flags u8` (alive, crouching, sprinting, ads, reloading, onLadder, spawnProtected), `pos f32×3`, `vel f32×3`, `yaw f32`, `pitch f32`, `weapon u8`, `cls u8`. About 38 bytes. **Only your own entry** sends `pos` and `vel` as **f64** instead of f32 (v3), and adds `health u8`, `shield u8`, `mag u8`, `reserve u16`, `pistolMag u8`, `pistolReserve u16`.
 
 **Snapshot drop entry:** `id u16`, `cls u8`, `pos f32×3`.
 
