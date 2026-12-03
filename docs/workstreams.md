@@ -110,12 +110,12 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 ## (N) Client netcode
 **Owns:** `apps/client/src/net/`
 **Needs:** A, B, C · **Read:** 03, 04
-- [ ] Socket wrapper, join flow, decode/encode via shared protocol
-- [ ] Prediction + pending input buffer + reconciliation with smoothing
-- [ ] Snapshot buffer + 100 ms interpolation for remote players and drops
-- [ ] Clock sync (ping/pong → server tick estimate), `renderTick` on inputs
-- [ ] Dev latency/jitter simulator flag
-- [ ] Local effects: muzzle flash and tracer immediately, hit marker only on `hitConfirm`
+- [x] Socket wrapper, join flow, decode/encode via shared protocol
+- [x] Prediction + pending input buffer + reconciliation with smoothing
+- [x] Snapshot buffer + 100 ms interpolation for remote players and drops
+- [x] Clock sync (ping/pong → server tick estimate), `renderTick` on inputs
+- [x] Dev latency/jitter simulator flag
+- [x] Local effects: muzzle flash and tracer immediately, hit marker only on `hitConfirm`
 
 ## (E) Match flow
 **Owns:** `apps/server/src/match/`, `FfaMode`

@@ -3,7 +3,7 @@
 **Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-02.
 
 ## Where we are
-Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The server is complete for the MVP.** UI (F) is merged but unwired. Remaining: client netcode (N), which wires everything into main.ts, then the art pass (I). The protocol is now **v4**. typecheck, 331 tests, lint and build are all green on main. The MVP (M6) still needs phase 3, then integration and playtesting, the art pass, and a Docker deploy.
+**The game is playable end to end in the browser** (as of 2026-12-02, main after the N merge): join, lobby, match, combat, scoreboard, results. 350 tests green. Remaining for the MVP: browser playtest run 2 (client visuals + lag), the art pass (I, in progress), balance (Q12, recoil), a Docker build on the homelab, and deploy.
 
 ## Merged on `main`
 
@@ -18,6 +18,7 @@ Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The se
 | D | Combat: lag-comp hitscan, melee, kills, drops/pickups, spawn selection, stats, wired into the server | D75–D80 |
 | F | UI/HUD: join, lobby, HUD, scoreboard, death, results, settings, scope (built, **not yet wired** into main.ts) | D83–D86 |
 | E2 | Protocol v4 scoreboard message, server-measured ping, UI uses it | D87 |
+| N | Client netcode: prediction/reconcile, interpolation, clock sync, lag sim, `?maxfps`. **Game wired end to end** (main.ts → UI) | D89–D92 |
 | C fix | Spawn above the KCC skin, grounded no-push | D82 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
@@ -25,7 +26,6 @@ Phases 1 and 2 are merged on `main`, plus phase 3's server side (E, D). **The se
 
 | Track | Worker session | Was previously | Worktree / branch | State |
 |---|---|---|---|---|
-| N Client netcode | `worker-node-1` | `work-game-66` | `../work-game-n` / `track/n-netcode` | Socket, NetClient and OnlineGame (prediction, interpolation, effects) are done. Wiring main.ts to the UI, then a 2-tab test with ?lag=100&jitter=20. ETA about 1 h (as of 2026-12-02) |
 | I Art pass (Desert Outpost) | `worker-node-2` | `work-game-6b` | `../work-game-i` / `track/i-art` | Started 2026-12-02 |
 
 Seams the workers agree among themselves: N↔F (UI view-model), D↔E (kill, spawn and stats wiring), N↔D (hitConfirm, damaged and drops events).
