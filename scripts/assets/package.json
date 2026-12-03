@@ -1,0 +1,19 @@
+{
+  "name": "@game/assets-pipeline",
+  "private": true,
+  "type": "module",
+  "description": "Downloads CC0 source assets and converts them to KTX2 textures and meshopt glTF for apps/client/public/assets. Not part of the pnpm workspace; install with `corepack pnpm install --ignore-workspace` here.",
+  "scripts": {
+    "fetch": "node fetch.mjs",
+    "build": "node build.mjs",
+    "all": "node fetch.mjs && node build.mjs"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "ktx2-encoder": "^0.6.0",
+    "meshoptimizer": "^0.25.0",
+    "sharp": "^0.35.6"
+  }
+}

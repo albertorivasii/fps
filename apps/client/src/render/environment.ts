@@ -1,7 +1,9 @@
-// Map lighting: gradient sky (placeholder for the HDRI), image-based ambient light, one shadowed sun
-// fitted tightly to the map AABB, and distance fog (doc 12).
+// Map lighting: sky, image-based ambient light, one shadowed sun fitted tightly to the map AABB, and
+// distance fog (doc 12). A gradient sky lights the map at once; when the map's `env.hdri` is in the asset
+// manifest (track I) its HDRI then replaces the IBL and its backdrop replaces the gradient dome.
 import * as THREE from 'three';
 import type { MapEnvironment } from '@game/shared';
+import { loadHdr, loadKtx2, loadManifest, skyYaw } from './assets';
 import type { GraphicsPreset } from './presets';
 
 export interface ShadowFit {
@@ -92,6 +94,8 @@ export interface MapLighting {
   sky: THREE.Mesh;
   fit: ShadowFit;
   applyPreset(p: GraphicsPreset): void;
+  /** Resolves once the HDRI (if any) is in use; `scene.environment` may have changed by then. */
+  ready: Promise<void>;
   dispose(): void;
 }
 
@@ -111,7 +115,7 @@ export function setupEnvironment(
   const toSun = sunDir.clone().negate();
   const sunColor = new THREE.Color('#fff4e0');
 
-  // Sky dome. TODO(track I): load the `env.hdri` HDRI/KTX2 and use it for both the background and IBL.
+  // Gradient sky dome: shown until (or unless) the HDRI backdrop loads.
   const zenith = fogColor.clone().lerp(new THREE.Color('#3f78c4'), 0.7);
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(1, 32, 16),
@@ -145,11 +149,10 @@ export function setupEnvironment(
   envSky.onBeforeRender = () => {};
   envSky.scale.setScalar(10);
   envScene.add(envSky);
-  const envRT = pmrem.fromScene(envScene, 0.04);
+  let envRT = pmrem.fromScene(envScene, 0.04);
   scene.environment = envRT.texture;
   scene.environmentIntensity = 0.8;
   (envSky.material as THREE.Material).dispose();
-  pmrem.dispose();
 
   // Ground bounce: a warm hemisphere from the fog/ground color.
   const hemi = new THREE.HemisphereLight(zenith, fogColor.clone().multiplyScalar(0.6), 0.35);
@@ -187,16 +190,55 @@ export function setupEnvironment(
   };
   applyPreset(preset);
 
+  // HDRI: image-based light from the real sky (the HDR), backdrop from its 2K tonemapped image. Both are
+  // turned so the HDRI's sun sits at the same bearing as the map's sun.
+  let disposed = false;
+  let backdrop: THREE.Texture | null = null;
+  const ready = (async () => {
+    const art = (await loadManifest())?.env[env.hdri];
+    if (!art || disposed) return;
+    const [hdr, skyTex] = await Promise.all([loadHdr(art.ibl), loadKtx2(renderer, art.sky)]);
+    if (disposed) {
+      hdr.dispose();
+      skyTex.dispose();
+      return;
+    }
+    const yaw = skyYaw(art.sunDir, toSun);
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    const rt = pmrem.fromEquirectangular(hdr);
+    hdr.dispose();
+    envRT.dispose();
+    envRT = rt;
+    scene.environment = rt.texture;
+    scene.environmentRotation.set(0, yaw, 0);
+    // The HDR includes the sun; most of its energy goes to the direct light already, so keep the IBL soft.
+    scene.environmentIntensity = 0.6;
+    skyTex.mapping = THREE.EquirectangularReflectionMapping;
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    backdrop = skyTex;
+    scene.background = skyTex;
+    scene.backgroundRotation.set(0, yaw, 0);
+    sky.visible = false;
+    hemi.intensity = 0.15;
+  })().catch((err: unknown) => {
+    console.warn(`HDRI ${env.hdri} failed to load; keeping the gradient sky`, err);
+  });
+
   return {
     sun,
     sky,
     fit,
     applyPreset,
+    ready,
     dispose() {
+      disposed = true;
       scene.remove(sky, hemi, sun, sun.target);
       sky.geometry.dispose();
       (sky.material as THREE.Material).dispose();
       envRT.dispose();
+      pmrem.dispose();
+      backdrop?.dispose();
+      scene.background = null;
       sun.shadow.map?.dispose();
       scene.environment = null;
       scene.fog = null;

@@ -1,8 +1,10 @@
-// Placeholder first-person viewmodel: a box gun per weapon, drawn in its own pass after the world
-// (depth cleared) so it never clips into walls. The art pass (track I) swaps in real arms + guns.
+// First-person viewmodel, drawn in its own pass after the world (depth cleared) so it never clips into
+// walls. Each weapon starts as a box placeholder; `loadModels` swaps in the CC0 gun models from the asset
+// manifest (track I: meters, muzzle toward -z, grip at the origin). No arms yet.
 import * as THREE from 'three';
 import { WEAPONS } from '@game/shared';
 import type { WeaponId } from '@game/shared';
+import { loadManifest, loadModel } from './assets';
 import { easeAds } from './fpCamera';
 
 /** Gun body size (x, y, z in meters) per weapon. */
@@ -67,6 +69,25 @@ export class Viewmodel {
       new THREE.HemisphereLight(0xdfe8f5, 0x6b5a45, 1.2),
       this.light,
       this.light.target,
+    );
+  }
+
+  /** Replaces the box guns with the art models when they're available. Safe to call once. */
+  async loadModels(renderer: THREE.WebGLRenderer): Promise<void> {
+    const manifest = await loadManifest();
+    if (!manifest) return;
+    await Promise.all(
+      [...this.guns].map(async ([id, group]) => {
+        const art = manifest.models[id];
+        if (!art || art.kind !== 'weapon') return;
+        try {
+          const model = (await loadModel(renderer, art.file)).scene.clone();
+          for (const child of [...group.children]) child.visible = false;
+          group.add(model);
+        } catch (err) {
+          console.warn(`viewmodel ${id} failed to load`, err);
+        }
+      }),
     );
   }
 

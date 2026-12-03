@@ -1,7 +1,10 @@
-// Placeholder PBR materials, keyed by the `material` names used in map JSON.
-// The art pass (track I) replaces these with textured MeshStandardMaterials. Brush UVs are already
-// world-space box UVs (1 UV unit = 1 m), so tiling textures drop in without touching the map builder.
+// PBR materials, keyed by the `material` names used in map JSON. Every material starts as a flat color
+// (instant, and the fallback when art is missing); `MaterialLibrary.loadTextures` then upgrades the same
+// material objects in place with the KTX2 sets from the asset manifest (track I). Brush UVs are
+// world-space box UVs (1 UV unit = 1 m), so the map builder doesn't change.
 import * as THREE from 'three';
+import { loadKtx2, loadManifest, resFor } from './assets';
+import type { ArtManifest } from './assets';
 
 export interface MaterialSpec {
   color: string;
@@ -32,6 +35,38 @@ export const MATERIAL_SPECS: Record<string, MaterialSpec> = {
   ladder: { color: '#5a5f63', roughness: 0.5, metalness: 0.7 },
 };
 
+export interface TexturedSpec {
+  /** Texture set in the asset manifest (scripts/assets/sources.json `materials`). */
+  set: string;
+  /** Meters covered by one repeat of the texture. */
+  tileM: number;
+  /** Multiplies the albedo (white = as authored). */
+  tint?: string;
+}
+
+/** Map material name -> texture set. Names without an entry (or prefix entry) stay flat-colored. */
+export const TEXTURED: Record<string, TexturedSpec> = {
+  sand: { set: 'sand', tileM: 3 },
+  sand_dark: { set: 'sand', tileM: 3, tint: '#d9c9b0' },
+  rock: { set: 'rock', tileM: 2.5 },
+  adobe_wall: { set: 'adobe_wall', tileM: 2 },
+  adobe: { set: 'adobe_wall', tileM: 2 },
+  mudbrick: { set: 'adobe_wall', tileM: 2, tint: '#e0cbb0' },
+  concrete: { set: 'concrete', tileM: 2 },
+  concrete_wall: { set: 'concrete', tileM: 2 },
+  rusted_metal: { set: 'rusted_metal', tileM: 1.5 },
+  metal_rusted: { set: 'rusted_metal', tileM: 1.5 },
+  corrugated_metal: { set: 'rusted_metal', tileM: 1.5 },
+  wood_crate: { set: 'wood_crate', tileM: 1.2 },
+  crate_wood: { set: 'wood_crate', tileM: 1.2 },
+  wood: { set: 'wood', tileM: 1.5 },
+  canvas: { set: 'canvas', tileM: 1 },
+};
+
+export function texturedFor(name: string): TexturedSpec | undefined {
+  return TEXTURED[name] ?? TEXTURED[name.split('_')[0] ?? ''];
+}
+
 function hashString(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) {
@@ -52,8 +87,18 @@ export function specFor(name: string): MaterialSpec {
   return { color: `#${color.getHexString()}`, roughness: 0.85, metalness: 0 };
 }
 
+interface TextureSet {
+  albedo: THREE.Texture;
+  normal: THREE.Texture;
+  orm: THREE.Texture;
+}
+
 export class MaterialLibrary {
   private cache = new Map<string, THREE.MeshStandardMaterial>();
+  private sets = new Map<string, Promise<TextureSet | null>>();
+  private art: { renderer: THREE.WebGLRenderer; manifest: ArtManifest; res: '1k' | '2k' } | null =
+    null;
+  private disposed = false;
 
   get(name: string): THREE.MeshStandardMaterial {
     let m = this.cache.get(name);
@@ -66,12 +111,89 @@ export class MaterialLibrary {
         metalness: spec.metalness,
       });
       this.cache.set(name, m);
+      if (this.art) void this.texture(name, m);
     }
     return m;
   }
 
+  /**
+   * Loads textures for every material (now and later) at the preset's size. Resolves when the current
+   * ones are done; materials keep their flat color if the art is missing or fails to load.
+   */
+  async loadTextures(renderer: THREE.WebGLRenderer, textureSize: number): Promise<void> {
+    const manifest = await loadManifest();
+    if (!manifest || this.disposed) return;
+    this.art = { renderer, manifest, res: resFor(textureSize) };
+    await Promise.all([...this.cache].map(([name, m]) => this.texture(name, m)));
+  }
+
+  private loadSet(set: string): Promise<TextureSet | null> {
+    let p = this.sets.get(set);
+    if (!p) {
+      const art = this.art!;
+      const files = art.manifest.materials[set]?.files[art.res];
+      p = files
+        ? Promise.all([
+            loadKtx2(art.renderer, files.albedo),
+            loadKtx2(art.renderer, files.normal),
+            loadKtx2(art.renderer, files.orm),
+          ]).then(
+            ([albedo, normal, orm]) => {
+              albedo.colorSpace = THREE.SRGBColorSpace;
+              const aniso = Math.min(8, art.renderer.capabilities.getMaxAnisotropy());
+              for (const t of [albedo, normal, orm]) {
+                t.wrapS = t.wrapT = THREE.RepeatWrapping;
+                t.anisotropy = aniso;
+              }
+              return { albedo, normal, orm };
+            },
+            (err: unknown) => {
+              console.warn(`textures for ${set} failed to load`, err);
+              return null;
+            },
+          )
+        : Promise.resolve(null);
+      this.sets.set(set, p);
+    }
+    return p;
+  }
+
+  private async texture(name: string, m: THREE.MeshStandardMaterial): Promise<void> {
+    const spec = texturedFor(name);
+    if (!spec) return;
+    const set = await this.loadSet(spec.set);
+    if (!set || this.disposed) return;
+    // Each material gets its own texture objects (sharing GPU data) so repeats can differ.
+    const repeat = 1 / spec.tileM;
+    const use = (t: THREE.Texture) => {
+      const c = t.clone();
+      c.repeat.set(repeat, repeat);
+      return c;
+    };
+    m.map = use(set.albedo);
+    m.normalMap = use(set.normal);
+    const orm = use(set.orm);
+    m.aoMap = orm; // R
+    m.roughnessMap = orm; // G
+    m.metalnessMap = orm; // B
+    m.color.set(spec.tint ?? '#ffffff');
+    m.roughness = 1;
+    m.metalness = 1;
+    m.needsUpdate = true;
+  }
+
   dispose(): void {
-    for (const m of this.cache.values()) m.dispose();
+    this.disposed = true;
+    for (const m of this.cache.values()) {
+      for (const t of [m.map, m.normalMap, m.aoMap]) t?.dispose();
+      m.dispose();
+    }
     this.cache.clear();
+    for (const p of this.sets.values()) {
+      void p.then((s) => {
+        if (s) for (const t of Object.values(s)) t.dispose();
+      });
+    }
+    this.sets.clear();
   }
 }
