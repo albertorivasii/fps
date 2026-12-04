@@ -29,7 +29,7 @@ import type {
   SnapshotPlayer,
   SnapshotShot,
 } from '@game/shared';
-import { InputState, attachInput, createPointerLock } from '../input';
+import { InputState, RecoilView, attachInput, createPointerLock } from '../input';
 import type { InputSettings, PointerLock } from '../input';
 import { setupEnvironment } from '../render/environment';
 import type { MapLighting } from '../render/environment';
@@ -96,6 +96,8 @@ export class OnlineGame {
   private artRequested = false;
   private readonly drops = new DropsView();
   private readonly smoother = new CorrectionSmoother();
+  /** Recoil shown on the camera, so the crosshair is where the shots go. */
+  private readonly recoil = new RecoilView();
   private readonly fps = new FpsCounter();
   private readonly lock: PointerLock;
   private readonly cleanups: (() => void)[] = [];
@@ -269,6 +271,7 @@ export class OnlineGame {
     pred.reset(s, this.lastAck);
     this.smoother.clear();
     this.input.setLook(yaw, 0);
+    this.recoil.reset();
     this.prevPos = { ...s.pos };
     this.deadCam = null;
   }
@@ -366,6 +369,7 @@ export class OnlineGame {
     this.lastPredTick = tick;
     this.prevPos = { ...pred.state.pos };
     const res = pred.predict(cmd, tick);
+    this.recoil.step(pred.state, this.input);
     for (const shot of res.shots) this.effects?.shot(shot, now, { adsT: pred.state.weapon.adsT });
   }
 
@@ -444,6 +448,7 @@ export class OnlineGame {
     const adsT = alive ? s.weapon.adsT : 0;
     const alpha = this.acc * 60;
     const o = this.smoother.offset;
+    const look = alive ? this.recoil.view(this.input, alpha) : this.input;
     const camPos = alive
       ? {
           x: this.prevPos.x + (s.pos.x - this.prevPos.x) * alpha + o.x,
@@ -454,8 +459,8 @@ export class OnlineGame {
     this.fp.update(
       {
         ...camPos,
-        yaw: this.input.yaw,
-        pitch: this.input.pitch,
+        yaw: look.yaw,
+        pitch: look.pitch,
         crouching: alive && s.stance === 'crouch',
         adsT,
         zoom,
@@ -481,8 +486,8 @@ export class OnlineGame {
           grounded: s.grounded,
           sprinting: s.sprinting,
           time: this.time,
-          yaw: this.input.yaw,
-          pitch: this.input.pitch,
+          yaw: look.yaw,
+          pitch: look.pitch,
           shotIndex: s.weapon.shotIndex,
           reloading: s.weapon.reloadEndTick !== null,
         },

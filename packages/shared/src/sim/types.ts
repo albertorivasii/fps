@@ -50,6 +50,19 @@ export interface WeaponState {
   /** Current recoil offset added to the view (radians). Recovers toward 0. */
   recoilPitch: number;
   recoilYaw: number;
+  /**
+   * Part of `recoilPitch` the player has already cancelled by pulling the view down (radians,
+   * 0..recoilPitch). Recovery stops there, so the view never drops below where it was held.
+   */
+  recoilComp: number;
+  /**
+   * Set on the tick recoil settles with `recoilComp` left over: the next step removes this much from
+   * `recoilPitch`, and the client adds the same to its look pitch right after predicting this step,
+   * so the view stays put and the offset returns to 0 (radians, 0 = nothing pending).
+   */
+  recoilFold: number;
+  /** `PlayerState.pitch` at the previous weapon step (measures the player's own pitch movement). */
+  lastPitch: number;
 }
 
 export interface PlayerState {

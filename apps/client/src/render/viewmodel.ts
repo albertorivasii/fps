@@ -30,6 +30,12 @@ const RAISE_SEC = 0.3;
 /** ADS progress past which a scoped weapon's viewmodel gives way to the scope overlay (track F). */
 const SCOPE_OVERLAY_ADS_T = 0.85;
 const TAU = Math.PI * 2;
+/**
+ * Share of the cosmetic muzzle rise removed when fully aimed. The camera now shows the real recoil,
+ * so an aimed gun must not also tip its sights off the screen centre (was 0.7: about 0.4 degrees of
+ * sight rise in a held AR burst, twice a shot's real kick).
+ */
+const KICK_RISE_ADS_DAMP = 0.92;
 
 export interface ViewmodelState {
   weapon: WeaponId;
@@ -230,7 +236,7 @@ export class Viewmodel {
       lowered * 0.3;
     p.z += this.kick * rig.kickBack * (1 - ads * 0.45);
     r.x +=
-      this.kick * rig.kickRise * (1 - ads * 0.7) -
+      this.kick * rig.kickRise * (1 - ads * KICK_RISE_ADS_DAMP) -
       swayY * 0.03 -
       sprint * 0.22 +
       reload * 0.3 -

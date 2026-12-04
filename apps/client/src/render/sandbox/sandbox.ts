@@ -21,7 +21,7 @@ import {
   v3,
 } from '@game/shared';
 import type { ClassId, MapData, WeaponId } from '@game/shared';
-import { InputState, attachInput, createPointerLock } from '../../input';
+import { InputState, RecoilView, attachInput, createPointerLock } from '../../input';
 import { setupEnvironment } from '../environment';
 import { FirstPersonCamera, zoomLookScale } from '../fpCamera';
 import { FpsCounter } from '../fpsCounter';
@@ -187,6 +187,8 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   let seq = 0;
   let acc = 0;
   let prev = clonePlayerState(player);
+  // Recoil shown on the camera, so the crosshair is where the shots go.
+  const recoil = new RecoilView();
   // Dev: `?slow=0.1` runs the sandbox (sim and viewmodel) at a fraction of real time, so short
   // animations can be looked at frame by frame in a slow headless browser.
   const slow = Number(new URLSearchParams(location.search).get('slow'));
@@ -223,6 +225,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       player.prevButtons = cmd.buttons;
     } else {
       stepPlayer(player, cmd, world, tick);
+      recoil.step(player, input);
       if (player.pos.y < built.aabb.min.y - 20) respawn(); // fell out of the map
     }
     tick++;
@@ -242,6 +245,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
     const weapon = vmForce?.weapon ?? heldWeapon(player);
     const zoom = WEAPONS[weapon].adsZoom;
     const adsT = vmForce?.adsT ?? player.weapon.adsT;
+    const look = noclip ? input : recoil.view(input, alpha);
 
     fp.update(
       {
@@ -249,8 +253,8 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         y: prev.pos.y + (player.pos.y - prev.pos.y) * alpha,
         z: prev.pos.z + (player.pos.z - prev.pos.z) * alpha,
         // Look uses the latest mouse input, not the last tick: no added latency.
-        yaw: input.yaw,
-        pitch: input.pitch,
+        yaw: look.yaw,
+        pitch: look.pitch,
         crouching: player.stance === 'crouch',
         adsT,
         zoom,
@@ -282,8 +286,8 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         grounded: player.grounded,
         sprinting: player.sprinting,
         time,
-        yaw: input.yaw,
-        pitch: input.pitch,
+        yaw: look.yaw,
+        pitch: look.pitch,
         shotIndex: player.weapon.shotIndex,
         reloading: player.weapon.reloadEndTick !== null,
       },

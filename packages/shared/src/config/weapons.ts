@@ -56,6 +56,10 @@ export interface WeaponStats {
    * climbs slower than the raw kick. 0 = no recovery until you stop firing.
    */
   recoilRecoverWhileFiringFrac: number;
+  /** Spread multiplier while walking. Omitted = `SPREAD.movingMult`. */
+  spreadMovingMult?: number;
+  /** Sustained-fire spread growth per consecutive shot. Omitted = `SPREAD.perShotGrowth`. */
+  spreadPerShotGrowth?: number;
 }
 
 export const WEAPONS = {
@@ -95,13 +99,15 @@ export const WEAPONS = {
     adsSec: 0.22,
     adsZoom: 1.3,
     scopeOverlay: false,
-    hipSpreadDeg: 3.0,
-    adsSpreadDeg: 0.4,
+    hipSpreadDeg: 1.8, // S5 accuracy pass (was 3.0)
+    adsSpreadDeg: 0.1, // was 0.4
     moveSpeedMult: 1.0,
-    recoilKickDeg: 0.6,
-    recoilWobbleDeg: 0.25,
+    recoilKickDeg: 0.2, // was 0.6 (net climb was 0.35 per shot after the in-fire recovery)
+    recoilWobbleDeg: 0.04, // was 0.25
     recoilRecoverDegPerSec: 10,
-    recoilRecoverWhileFiringFrac: 0.25,
+    recoilRecoverWhileFiringFrac: 0, // was 0.25: the climb is now just the kick
+    spreadMovingMult: 1, // walking and strafing cost no accuracy
+    spreadPerShotGrowth: 0, // no bloom: recoil is the only thing to control
   },
   smg: {
     name: 'SMG',
@@ -117,13 +123,15 @@ export const WEAPONS = {
     adsSec: 0.15,
     adsZoom: 1.15,
     scopeOverlay: false,
-    hipSpreadDeg: 2.5,
-    adsSpreadDeg: 0.65, // D101b (was 0.9)
+    hipSpreadDeg: 1.3, // S5 accuracy pass (was 2.5)
+    adsSpreadDeg: 0.3, // was 0.65 (D101b)
     moveSpeedMult: 1.05,
-    recoilKickDeg: 0.45,
-    recoilWobbleDeg: 0.35,
+    recoilKickDeg: 0.17, // was 0.45 (net climb was 0.25 per shot after the in-fire recovery)
+    recoilWobbleDeg: 0.07, // was 0.35
     recoilRecoverDegPerSec: 12,
-    recoilRecoverWhileFiringFrac: 0.25,
+    recoilRecoverWhileFiringFrac: 0, // was 0.25: the climb is now just the kick
+    spreadMovingMult: 1, // walking and strafing cost no accuracy
+    spreadPerShotGrowth: 0, // no bloom: recoil is the only thing to control
   },
   pistol: {
     name: 'Pistol',
@@ -180,9 +188,13 @@ export const HANDLING = {
  */
 export const SPREAD = {
   crouchMult: 0.75,
+  /** Default; a weapon's `spreadMovingMult` overrides it (AR and SMG: 1). */
   movingMult: 1.5, // proposed
   airborneMult: 2.5, // proposed
-  /** Extra spread per consecutive shot, as a fraction of base spread (proposed). */
+  /**
+   * Extra spread per consecutive shot, as a fraction of base spread (proposed). Default; a weapon's
+   * `spreadPerShotGrowth` overrides it (AR and SMG: 0).
+   */
   perShotGrowth: 0.08,
   /** Cap on the sustained-fire growth multiplier (proposed). */
   maxShotGrowthMult: 1.6,

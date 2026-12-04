@@ -30,6 +30,9 @@ export function createWeaponState(primary: ClassId): WeaponState {
     fireBufferUntilTick: -1,
     recoilPitch: 0,
     recoilYaw: 0,
+    recoilComp: 0,
+    recoilFold: 0,
+    lastPitch: 0,
   };
 }
 

@@ -21,8 +21,10 @@ Targets are 200 HP (100 shield + 100 health).
 | Reload time | 2.8 s | 2.3 s | 1.9 s | 1.5 s |
 | ADS time | 0.35 s | 0.22 s | 0.15 s | 0.12 s |
 | ADS zoom (FOV ÷) | 4× scope overlay | 1.3× | 1.15× | 1.1× |
-| Hipfire spread | 8° (useless unscoped) | 3.0° | 2.5° | 2.0° |
-| ADS spread | 0° | 0.4° | 0.9° | 0.6° |
+| Hipfire spread | 8° (useless unscoped) | 1.8° | 1.3° | 2.0° |
+| ADS spread | 0° | 0.1° | 0.3° | 0.6° |
+| Recoil climb per shot | 4° | 0.20° (2.0°/s) | 0.17° (2.55°/s) | 1.2° |
+| Recoil side wobble per shot (max) | 0.5° | 0.04° | 0.07° | 0.3° |
 | Move speed × | 0.92 | 1.00 | 1.05 | 1.05 |
 
 **Design check:** the SMG beats the AR inside about 12 m (600 vs 700 ms). Past about 20 m, SMG falloff means it needs 13+ shots, so the AR wins. The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.35 s ADS lose to anyone who closes the distance.
@@ -46,14 +48,38 @@ ADS works well in the browser. It feels clunky when the transition is slow or th
 
 ## Recoil and spread
 - **Spread:** a random cone angle per shot from the seeded RNG (see [03](03-netcode.md)), so client and server agree.
-- **Recoil:** a fixed vertical kick per shot plus a small seeded horizontal wobble. It recovers back toward the original aim at a fixed rate once you stop firing. The same pattern every time, so it can be learned.
-- Spread grows while you're moving, jumping, or have fired several shots in a row, and shrinks when you're crouched or ADS.
+- **Recoil:** a fixed vertical kick per shot plus a small seeded horizontal wobble. The sim adds it to the aim of every shot (`aimAngles`), and **the camera shows the same offset** (`viewRecoil`, client `input/recoilView.ts`), so the crosshair and the sights are always where the next bullet goes. Pulling the mouse down cancels it.
+- **Recovery:** once you stop firing the view comes back down at `recoilRecoverDegPerSec`, but only by the part you did not pull down against (`WeaponState.recoilComp`). The part you did cancel is folded into your look pitch (`recoilFold`: the sim drops it from the offset and the client adds it to the look input on the same tick), so the view never sinks below where you held it. A client that ignores the fold gets plain recovery to zero.
+- **AR and SMG (accuracy pass):** recoil is the only thing to control. Aimed spread is close to nil (0.1° / 0.3°), walking and strafing cost no accuracy (`spreadMovingMult: 1`), and holding the trigger does not widen the cone (`spreadPerShotGrowth: 0`). The climb is a steady 2.0°/s (AR) or 2.55°/s (SMG) with almost no side wobble; a light, even pull-down holds a whole magazine on a body at 20 m. They no longer recover while firing (`recoilRecoverWhileFiringFrac: 0`): the climb is just the kick. Hipfire is a fixed 1.8° / 1.3° cone.
+- **Other guns** (and the defaults for any new one): spread grows ×1.5 while moving and by 8% per consecutive shot up to ×1.6 (`SPREAD`). Every gun: ×2.5 in the air, ×0.75 crouched.
+- The viewmodel's own muzzle rise is cosmetic and is cut by 92% when aimed, so the sights stay on the screen centre.
+
+## Measured accuracy (AR and SMG)
+
+From `apps/server/src/combat/accuracy.test.ts`: the share of one held magazine that lands on a standing player (real hitboxes, aim at the chest), through the real weapon sim. **Pull-down** = a steady pull at the gun's average climb rate, wrong by −30% to +30% (five players). **No control** = the mouse is held still. Mean of 24 spread seeds. Regenerate with `ACCURACY_OUT=<file> pnpm --filter @game/server exec vitest run src/combat/accuracy.test.ts`. The test pins the bands: aimed with pull-down ≥ 93% at 20 m, aimed with no control 20–50% at 20 m, strafing within 3 points of standing, hipfire ≥ 90% at 10 m.
+
+| Weapon | Range | Aim | Pull-down, standing | Pull-down, strafing | No control, standing | No control, strafing |
+|---|---|---|---|---|---|---|
+| Assault Rifle | 10 m | ADS | 100% | 100% | 65% | 65% |
+| Assault Rifle | 20 m | ADS | 99% | 99% | 33% | 33% |
+| Assault Rifle | 35 m | ADS | 89% | 89% | 20% | 20% |
+| Assault Rifle | 10 m | hip | 96% | 96% | 43% | 43% |
+| Assault Rifle | 20 m | hip | 47% | 47% | 13% | 13% |
+| Assault Rifle | 35 m | hip | 21% | 21% | 5% | 5% |
+| SMG | 10 m | ADS | 100% | 100% | 71% | 71% |
+| SMG | 20 m | ADS | 98% | 98% | 34% | 34% |
+| SMG | 35 m | ADS | 85% | 85% | 19% | 19% |
+| SMG | 10 m | hip | 99% | 99% | 56% | 56% |
+| SMG | 20 m | hip | 67% | 67% | 19% | 19% |
+| SMG | 35 m | hip | 33% | 33% | 7% | 7% |
+
+Before this pass the same test gave, aimed at 20 m: AR 85% standing / 80% strafing with pull-down and 18% with no control; SMG 82% / 59% and 18%. Hipfire with pull-down at 10 m was 37% (AR) and 47% (SMG). Those pull-down numbers were also out of reach in play, because the camera did not show the recoil.
 
 ## Hit detection
 - Hitscan raycast against the lag-compensated hitboxes (head sphere, body capsule) and static world collision. The first thing hit stops the shot. No wallbang in v1.
 - Headshot = the ray hits the head sphere first.
 
-## Measured time-to-kill (after tuning D100/D101, 2026-12-02)
+## Measured time-to-kill (AR and SMG rows after the accuracy pass, 2026-12-04)
 
 These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real sim and real combat on test-box, with the shooter scoped (ADS) and standing still and the target standing still at full HP (100 shield + 100 health). Regenerate with `TTK_OUT=<file> pnpm --filter @game/server exec vitest run src/match/ttk.test.ts`.
 - **Controlled** = aim cancels recoil perfectly.
@@ -64,20 +90,22 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 |---|---|---|---|---|---|
 | Sniper | 5–30 m | body / head | 1 shot | instant (after the 0.5 s ADS) | instant |
 | Sniper | 50 m | body / head | 1 shot | instant / 1.10 (4.40) | same |
-| AR | 5 m | body / head | 0.70 / 0.50 | 0.70 / 0.50 | 0.70 / 0.50 (5.32) |
-| AR | 15 m | body / head | 0.70 / 0.50 | 0.70 / 0.50 | 0.80 (5.42) / no kill |
-| AR | 30 m | body / head | 0.70 / 0.50 | 0.70 / 1.30 (2.10) | no kill |
-| AR | 50 m | body / head | 0.90 / 0.60 | 1.20 (1.90) / 2.80 (6.82) | no kill |
-| SMG | 5 m | body / head | 0.60 / 0.40 | 0.60 / 0.40 | 0.60 / 0.40 (0.53) |
-| SMG | 15 m | body / head | 0.67 / 0.47 | 0.67 / 0.93 (1.53) | 4.05 / no kill |
-| SMG | 30 m | body / head | 1.07 / 0.73 | 1.53 (4.12) / 5.25 | no kill |
-| SMG | 50 m | body / head | 1.07 / 0.73 | 4.72 (5.85) / 9.37 | no kill |
+| AR | 5 m | body / head | 0.70 / 0.50 | 0.70 / 0.50 | 0.70 / 0.50 |
+| AR | 15 m | body / head | 0.70 / 0.50 | 0.70 / 0.50 | 0.70 (0.80) / 5.42 (no kill) |
+| AR | 30 m | body / head | 0.70 / 0.50 | 0.70 / 0.50 | 0.60 (5.32) / no kill |
+| AR | 50 m | body / head | 0.90 / 0.60 | 0.90 / 0.60 | no kill |
+| SMG | 5 m | body / head | 0.60 / 0.40 | 0.60 / 0.40 | 0.60 / 0.40 |
+| SMG | 15 m | body / head | 0.67 / 0.47 | 0.67 / 0.47 | 0.67 (0.73) / 4.18 (8.03) |
+| SMG | 30 m | body / head | 1.07 / 0.73 | 1.07 / 0.73 | 4.52 (8.30) / no kill |
+| SMG | 50 m | body / head | 1.07 / 0.73 | 1.07 / 1.80 (4.18) | no kill |
 | Pistol | 5–15 m | body / head | 0.90 / 0.60 | 0.90 / 0.60 | same |
 | Pistol | 30 m | body / head | 1.35 / 0.90 | 1.35 / 4.05 (7.80) | same |
 | Pistol | 50 m | body / head | 1.65 / 1.05 | 3.90 (4.50) / 7.95 | same |
 
-**What changed with tuning:**
+**What changed with the accuracy pass (2026-12-04):** with perfect control the AR and SMG now kill at the ideal time at every range except SMG headshots at 50 m; range is limited by damage falloff, not by spread. With no control, a first body kill still works to about 15 m (AR to about 30 m, where the climb carries shots into the head); past that the climb leaves the target.
+
+**What changed with tuning (D100/D101):**
 - **Sniper:** it keeps the body one-shot, but scoping in now takes 0.5 s, so close-range quickscopes no longer beat the SMG (0.60 s). Scoped spread is 0.3°, so 50 m headshots sometimes need a second shot.
-- **SMG:** ADS spread is 0.65°. 30 m body kills went from 4.32 s to 1.53 s. It's still clearly short-range.
-- **AR recoil:** it recovers 25% while firing (`recoilRecoverWhileFiringFrac`). A 15 m body kill without recoil control went from 5.62 s to 0.80 s. Controlled AR numbers are unchanged.
+- **SMG:** ADS spread went 0.9° → 0.65° (now 0.3°, see above).
+- **AR recoil:** it recovered 25% while firing (`recoilRecoverWhileFiringFrac`; now 0, with a smaller kick instead).
 - **Semi-auto and bolt:** a click up to 100 ms before ready fires on the ready tick (`HANDLING.fireBufferSec`). Pistol tapping reaches the full 400 RPM.
