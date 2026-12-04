@@ -5,9 +5,22 @@
 export const CLASS_IDS = ['sniper', 'ar', 'smg'] as const;
 export type ClassId = (typeof CLASS_IDS)[number];
 
-/** Every gun. Wire index (`Snapshot.weapon`) = position in this array. */
-export const WEAPON_IDS = ['sniper', 'ar', 'smg', 'pistol'] as const;
+/** Every gun. Wire index (`Snapshot.weapon`) = position in this array. New guns go at the end. */
+export const WEAPON_IDS = ['sniper', 'ar', 'smg', 'pistol', 'shotgun'] as const;
 export type WeaponId = (typeof WEAPON_IDS)[number];
+
+/**
+ * Map-pickup weapons: carried in the extra "special" slot next to the class primary and the pistol,
+ * never a spawn loadout. Only the Super Shotgun so far.
+ */
+export const SPECIAL_WEAPON_IDS = ['shotgun'] as const;
+export type SpecialWeaponId = (typeof SPECIAL_WEAPON_IDS)[number];
+/** The gun the special slot holds. */
+export const SPECIAL_WEAPON: SpecialWeaponId = 'shotgun';
+
+/** What a weapon drop can be. Wire index (`Snapshot.drops[].cls`) = position in this array. */
+export const DROP_WEAPON_IDS = [...CLASS_IDS, ...SPECIAL_WEAPON_IDS] as const;
+export type DropWeaponId = (typeof DROP_WEAPON_IDS)[number];
 
 /** What can appear as the cause of a kill. */
 export type KillWeapon = WeaponId | 'melee';
@@ -26,7 +39,7 @@ export interface Falloff {
 
 export interface WeaponStats {
   name: string;
-  role: 'long' | 'medium' | 'short' | 'sidearm';
+  role: 'long' | 'medium' | 'short' | 'sidearm' | 'power';
   fireMode: FireMode;
   /** Minimum seconds between shots (semi: max rate). */
   fireIntervalSec: number;
@@ -56,6 +69,17 @@ export interface WeaponStats {
    * climbs slower than the raw kick. 0 = no recovery until you stop firing.
    */
   recoilRecoverWhileFiringFrac: number;
+  /**
+   * Shotguns only. One trigger pull fires this many hitscan pellets inside the spread cone
+   * (`sim/shotgun.ts`). `bodyDamage`, `headMultiplier` and `falloff` then apply per pellet, and the
+   * cone is fixed: `hipSpreadDeg` → `adsSpreadDeg` by ADS only, no movement or burst growth.
+   * Absent = a normal single-ray gun.
+   */
+  pellets?: number;
+  /** Rounds one trigger pull takes from the magazine (both barrels = 2). Default 1. */
+  roundsPerShot?: number;
+  /** Start reloading on its own as soon as the magazine is empty (break-action). Default false. */
+  autoReload?: boolean;
 }
 
 export const WEAPONS = {
@@ -147,6 +171,35 @@ export const WEAPONS = {
     recoilRecoverDegPerSec: 10,
     recoilRecoverWhileFiringFrac: 0,
   },
+  // Super Shotgun: a map pickup (see PICKUPS), not a class. Double barrel: one pull fires both shells
+  // as a single 20-pellet blast, then it breaks open to reload. Tuned against 150 HP (50 shield + 100
+  // health): a blast centred on the chest always kills out to 5 m, does about two thirds of that at
+  // 8 m and is a scratch past 15 m (doc 08 has the measured table).
+  shotgun: {
+    name: 'Super Shotgun',
+    role: 'power',
+    fireMode: 'semi',
+    fireIntervalSec: 0.6, // also how long the empty gun stays in hand after the last blast
+    bodyDamage: 16, // per pellet; 20 pellets = 320 point blank
+    headMultiplier: 1.0, // pellets get no headshot bonus
+    falloff: { startM: 5, endM: 15, minMult: 0.3 }, // per pellet
+    magSize: 2,
+    spareMags: 1, // the pickup is loaded + 1 spare mag = 2 blasts
+    reloadSec: 1.5,
+    adsSec: 0.2,
+    adsZoom: 1.0, // no zoom; aiming only tightens the cone a little
+    scopeOverlay: false,
+    hipSpreadDeg: 6.0, // the pellet cone (max deviation), fixed
+    adsSpreadDeg: 5.0,
+    moveSpeedMult: 1.0,
+    recoilKickDeg: 5,
+    recoilWobbleDeg: 0.8,
+    recoilRecoverDegPerSec: 14,
+    recoilRecoverWhileFiringFrac: 0,
+    pellets: 20,
+    roundsPerShot: 2,
+    autoReload: true,
+  },
 } as const satisfies Record<WeaponId, WeaponStats>;
 
 /** Melee (doc 08, D17). Usable with any weapon held. No headshot multiplier, no lunge. */
@@ -215,3 +268,19 @@ export const DROPS = {
 } as const;
 
 export const weaponStats = (id: WeaponId): WeaponStats => WEAPONS[id];
+
+/**
+ * Map weapon pickups (doc 09): arena-style items at fixed points from the map JSON (`weaponPickups`).
+ * Present at match start, taken by walking over them, back `respawnSec` after being taken.
+ */
+export const PICKUPS = {
+  /** Walk-over range: horizontal radius and vertical tolerance from the feet (same as drops). */
+  radiusM: 1.0,
+  heightM: 1.2,
+  /** Snapshots carry pickup presence as a u8 bitmask, so a map can hold at most this many. */
+  maxPerMap: 8,
+  shotgun: { respawnSec: 90 },
+} as const satisfies { radiusM: number; heightM: number; maxPerMap: number } & Record<
+  SpecialWeaponId,
+  { respawnSec: number }
+>;

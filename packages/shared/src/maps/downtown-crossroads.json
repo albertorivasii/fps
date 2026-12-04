@@ -2406,5 +2406,6 @@
     "long": "x<-17",
     "medium": "-17<=x<=10",
     "short": "x>10"
-  }
+  },
+  "weaponPickups": [{ "weapon": "shotgun", "pos": [1.5, 0, 4.5] }]
 }

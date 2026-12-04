@@ -81,3 +81,42 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 - **SMG:** ADS spread is 0.65°. 30 m body kills went from 4.32 s to 1.53 s. It's still clearly short-range.
 - **AR recoil:** it recovers 25% while firing (`recoilRecoverWhileFiringFrac`). A 15 m body kill without recoil control went from 5.62 s to 0.80 s. Controlled AR numbers are unchanged.
 - **Semi-auto and bolt:** a click up to 100 ms before ready fires on the ready tick (`HANDLING.fireBufferSec`). Pistol tapping reaches the full 400 RPM.
+
+## Super Shotgun (map pickup)
+
+A fifth gun that no class owns: it is picked up on the map (see [09](09-ammo-and-pickups.md)) and sits in a third **special** slot next to the primary and the pistol. It is a separate entry in `WEAPONS` with its own optional fields (`pellets`, `roundsPerShot`, `autoReload`); the other four weapons don't set them and behave as before.
+
+| Stat | Value |
+|---|---|
+| Pellets per blast | 20, each its own hitscan ray (lag-compensated like any shot) |
+| Damage per pellet | 16 (320 if every pellet lands) |
+| Cone | 6° half-angle from the hip, 5° aimed. Fixed: moving, jumping, crouching and firing don't change it |
+| Falloff | full damage to 5 m, falling in a line to ×0.3 at 15 m and beyond |
+| Headshots | none: multiplier 1.0, and a blast is never reported as a headshot |
+| Shells | 2 in the gun, one pull fires both. 1 spare pair. So **2 blasts** per pickup |
+| Reload | 1.5 s break-open, starts by itself after each blast. Cancelled by a swap like any reload |
+| Fire interval | 0.6 s (only matters as the time the empty gun stays in hand before it is removed) |
+| ADS | 0.2 s, no zoom (×1.0) |
+| View kick | 5° up per blast, 0.8° random yaw, recovers at 14°/s |
+| Move speed | ×1.00 |
+
+**Pellet pattern.** The pellets are laid out on a jittered sunflower spiral inside the cone, so every blast fills the cone evenly instead of clumping. The pattern is seeded from `hash(playerId, shotIndex)` plus the pellet index (`sim/shotgun.ts`), so the client's tracers and the server's rays are the same rays.
+
+**Damage by range** (measured: blast aimed at the chest of a standing player, 2,400 seeds per range):
+
+| Range | Mean | Lowest | Highest | Result against a full-HP player |
+|---|---|---|---|---|
+| 3 m | 320 | 304 | 320 | dead |
+| 4 m | 270 | 240 | — | dead |
+| 5 m | 208 | 160 | — | dead (every sampled blast ≥ 150) |
+| 6 m | 161 | — | — | dead about 9 times in 10 |
+| 7 m | 126 | — | — | usually survives |
+| 8 m | 98 | 64 | 141 | survives |
+| 10 m | 56 | — | — | |
+| 12 m | 31 | — | — | |
+| 15 m | 12 | — | 25 | chip damage |
+| 25 m | 4 | — | 14 | chip damage |
+
+The kill line is tuned against **150** total HP (shields are being cut to 50). The tests read the limit from `TOTAL_HP` and cap it at 150, so they hold before and after that change. With today's 200 HP the guaranteed kill ends at about 4 m.
+
+**Feedback.** One blast counts as one shot fired and, if any pellet lands, one hit, for accuracy stats. Each victim gets one `damaged` event and the shooter one `hitConfirm` per victim with the summed damage: never one message per pellet.

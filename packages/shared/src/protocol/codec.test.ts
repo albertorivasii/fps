@@ -36,7 +36,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 5 (v5: snapshot shots)', () => expect(PROTOCOL_VERSION).toBe(5));
+  it('is 6 (v6: Super Shotgun)', () => expect(PROTOCOL_VERSION).toBe(6));
 });
 
 describe('Input', () => {
@@ -152,7 +152,8 @@ describe('Snapshot', () => {
         2 * SNAPSHOT_PLAYER_BYTES +
         SNAPSHOT_OWN_EXTRA_BYTES +
         2 * SNAPSHOT_DROP_BYTES +
-        1, // v5 shot count
+        1 + // v5 shot count
+        1, // v6 pickup bits
     );
     expect(decodeSnapshot(bytes)).toEqual(snap);
   });
@@ -196,6 +197,54 @@ describe('Snapshot', () => {
     expect(shots[1]!.pitch).toBeCloseTo(1.4, 3);
     expect(shots[2]!.yaw).toBeCloseTo(3.5 - 2 * Math.PI, 3);
     expect(bytes.byteLength).toBe(encodeSnapshot(snap).byteLength + 3 * SNAPSHOT_SHOT_BYTES);
+  });
+
+  it('round-trips the Super Shotgun (v6): held weapon, special ammo, a shotgun drop, pickup bits', () => {
+    const s: Snapshot = {
+      ...snap,
+      players: [
+        {
+          ...snap.players[0]!,
+          weapon: 'shotgun',
+          own: { ...snap.players[0]!.own!, special: { mag: 2, reserve: 2 } },
+        },
+        { ...snap.players[1]!, weapon: 'shotgun' },
+      ],
+      drops: [...snap.drops, { id: 7, cls: 'shotgun', pos: { x: 1, y: 0, z: f(2.5) } }],
+      shots: [{ shooterId: 4, weapon: 'shotgun', yaw: 0, pitch: 0, hitDist: null }],
+      pickups: 0b101,
+    };
+    const bytes = encodeSnapshot(s);
+    expect(decodeSnapshot(bytes)).toEqual(s);
+    // Same size as without a special gun: the two special bytes and the pickup byte are always sent.
+    expect(bytes.byteLength).toBe(
+      encodeSnapshot(snap).byteLength + SNAPSHOT_DROP_BYTES + SNAPSHOT_SHOT_BYTES,
+    );
+    expect(bytes[bytes.byteLength - 1]).toBe(0b101);
+  });
+
+  it('tells "no special gun" from an empty one, and "no pickups present" decodes as absent', () => {
+    const own = snap.players[0]!.own!;
+    const withEmpty: Snapshot = {
+      ...snap,
+      players: [{ ...snap.players[0]!, own: { ...own, special: { mag: 0, reserve: 0 } } }],
+    };
+    expect(decodeSnapshot(encodeSnapshot(withEmpty)).players[0]!.own!.special).toEqual({
+      mag: 0,
+      reserve: 0,
+    });
+    const none = decodeSnapshot(encodeSnapshot(snap));
+    expect(none.players[0]!.own!.special).toBeUndefined();
+    expect('special' in none.players[0]!.own!).toBe(false);
+    expect(none.pickups).toBeUndefined();
+    expect(decodeSnapshot(encodeSnapshot({ ...snap, pickups: 0 })).pickups).toBeUndefined();
+    expect(decodeSnapshot(encodeSnapshot({ ...snap, pickups: 0xff })).pickups).toBe(0xff);
+  });
+
+  it('rejects a drop weapon index past the table', () => {
+    const bytes = encodeSnapshot({ ...snap, players: [], drops: [snap.drops[0]!] });
+    bytes[SNAPSHOT_HEADER_BYTES + 2] = 9; // drop entry: u16 id, then the weapon byte
+    expect(() => decodeSnapshot(bytes)).toThrow(ProtocolError);
   });
 
   it('omits shots when there are none (decodes as absent)', () => {

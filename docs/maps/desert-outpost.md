@@ -112,3 +112,6 @@ A test fails if a prop taller than 0.3 m with a footprint is placed away from a 
 - Lines over 40 m anywhere on the map: 99,122 pairs before, 97,885 after. The fragment blocks more than the two openings add.
 - Through the old wall segment: 1,359 pairs can now see each other (0 before), 318 of them over 40 m. These are shallow diagonals from far up or down the wadi, the longest 65 m.
 - Through the old well board: 7,419 pairs (17 before), 137 of them over 40 m, the longest 51 m; the long ones also thread a window and a door.
+
+## Super Shotgun pickup
+At `[0, 0, 10]`: the market courtyard, on open ground between the south wall of the mudbrick building and the well. It is near the middle of the map and 8 m or more from every spawn.

@@ -34,6 +34,11 @@ export interface MapSpawn {
   yaw: number;
   lane: Lane;
 } // pos on the walking surface; yaw in degrees, 0 = facing -z
+export interface MapWeaponPickup {
+  /** The gun lying here. Only the Super Shotgun so far (config `SPECIAL_WEAPON_IDS`). */
+  weapon: 'shotgun';
+  pos: Vec3;
+} // pos on the walking surface. Never collides; the sim's world ignores it (server pickup logic only)
 export interface MapEnvironment {
   hdri: string;
   sun: { dir: Vec3; intensity: number };
@@ -50,4 +55,9 @@ export interface MapData {
   props: MapProp[];
   spawns: MapSpawn[];
   lanes: Record<Lane, string>;
+  /**
+   * Fixed weapon pickups (doc 09), at most `PICKUPS.maxPerMap`. Their index is their wire id: bit i of
+   * `Snapshot.pickups`. Optional: a map without the field has none.
+   */
+  weaponPickups?: MapWeaponPickup[];
 }
