@@ -1,6 +1,6 @@
 # Status board
 
-**Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-02.
+**Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-03.
 
 ## Where we are
 **The game is playable end to end in the browser** (as of 2026-12-02, main after the N merge): join, lobby, match, combat, scoreboard, results. 374 tests green. Remaining for the MVP: browser playtest run 2 (client visuals + lag), the art pass (I, in progress), balance (Q12, recoil), a Docker build on the homelab, and deploy.
@@ -28,21 +28,31 @@
 | C fix | Spawn above the KCC skin, grounded no-push | D82 |
 | E | Match flow: phases, host, settings, spawning, scoring, results, protocol v2 Kick, DEV_AUTOSTART | D68–D74 |
 
-## In progress (session 3, M7 + polish, user go-ahead 2026-12-02)
+## Session 4 (2026-12-03): merged on `main`, not pushed
 
-| Task | Worker | Branch | State |
-|---|---|---|---|
-| Map 2: Downtown Crossroads (`downtown-crossroads.json` + registry) | `worker-node-1` | `track/g-downtown` | Building |
-| Map 3: Drydock (`drydock.json` + registry) | `worker-node-3` | `track/g-drydock` | Building |
-| Polish (I2): materials for maps 2–3, FP arms, crouch pose, gun wrist/pitch, sky/sun match, preset texture reload | `worker-node-2` | `track/i2-polish` | Building |
+The session-3 worktrees and `track/*` branches listed here before no longer existed and nothing from them was committed, so all of this was rebuilt from `main` by five subagents.
 
-**Browser slot queue:** whoever asks first. One at a time, 640x360, preset=low, kill Chrome after. **Seams:** `maps/index.ts` is touched by both map branches, so the second to merge rebases. Map docs name the material ids that `worker-node-2` must supply. Map workers can use placeholder materials until those land.
+| Branch | What | Notes |
+|---|---|---|
+| `track/i2-viewmodel` | Per-weapon ADS on the sight line, procedural FP arms, iron sights for AR/SMG, kick/reload/swap/sway | D106–D109. Poses checked in browser screenshots; motion only unit-tested |
+| `track/g-downtown` | Map 2 Downtown Crossroads, registered | D110, D112 |
+| `track/g-drydock` | Map 3 Drydock, registered | D111, D112 |
+| `track/i2-materials` | 16 material ids, `overcast_city` and `harbor_sunset`, desert sun elevation match | D113–D115 |
+| `track/i2-map-polish` | Desert Outpost polish (generic, tag-driven, applies to all maps) | D116–D117 |
 
-**Agreed material ids (2026-12-02, all three workers confirmed):**
-- **Downtown:** asphalt, asphalt_wet, sidewalk, brick, storefront_glass, metal, plaster, taxi_yellow, barrier_orange. Reused: concrete, rusted_metal, wood, wood_crate. HDRI `overcast_city`.
-- **Drydock:** concrete_wet, container_red/blue/green/yellow, ship_hull, steel_grating. Reused: concrete, rusted_metal, wood, wood_crate. HDRI `harbor_sunset`.
+**Follow-up round (same day):** Drydock sky replaced and sun lowered to 20° (D119); short lanes on both new maps brought inside target with sightline tests (D120); Desert Outpost midfield connector opened and well fixed (D121); wall-facing spawns re-aimed (D122).
 
-**Worktrees:** `work-game-n` (g-downtown), `work-game-e` (g-drydock), `../work-game-i2` (i2-polish). All three are working; each re-confirmed its task after compaction.
+**Third round (same day):** props, backdrops and brush styles for Downtown and Drydock (D127–D128); texture reload on preset change (D124); avatar crouch pose and gun in hand (D125–D126).
+
+**State:** 613 tests pass; typecheck, ESLint, Prettier and build green on Windows. All three maps were checked in the offline sandbox in headless Chrome (low preset) with no console errors. A real-socket match ran on Downtown and on Drydock with three Node clients and one headless browser client: HUD, timer, 0 prediction corrections, ~30 Hz snapshots.
+
+**Open:**
+- No human has played the new maps or judged feel. Viewmodel kick, reload dip and swap lower/raise were seen in slow motion (`?slow=0.08`) and look right; amounts are untuned by feel. Avatar crouch-walk and the sniper/SMG/pistol holds are checked numerically only.
+- Texture reload on preset change was tried in the sandbox (Low → Medium → High → Low, no untextured frame, no errors); GPU memory after the swap was not measured.
+- Prop tints were checked in the browser (planter, dumpster, hull waterline, skyline windows all read correctly on Low); the planter greenery is muted.
+- **Push blocked:** `git push origin main` returns 403 (the local GitHub account has no write access to the remote).
+- Docker build still never run (no Docker on the dev machine).
+- Agent worktrees remain under `.claude/worktrees/` and can be removed.
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.

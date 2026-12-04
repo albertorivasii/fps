@@ -26,6 +26,8 @@ export interface MapProp {
   pos: Vec3;
   yaw: number;
   collide: 'none' | 'box';
+  /** Render-only size multiplier (uniform, or per axis in the prop's local frame). Default 1. */
+  scale?: number | Vec3;
 }
 export interface MapSpawn {
   pos: Vec3;

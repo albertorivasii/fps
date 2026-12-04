@@ -1,12 +1,14 @@
 // Third-person players. Track N feeds interpolated snapshot data in via `PlayerAvatars.sync` and calls
 // `update(dt)` each frame. Each avatar starts as a placeholder (capsule body, head sphere, colored armband,
 // visor showing facing); once `loadModels` finishes it becomes the CC0 rigged soldier (track I) with
-// idle/walk/run/strafe/death clips, a player-colored uniform tint and the held gun.
+// idle/walk/run/strafe/death clips, a player-colored uniform tint and the held gun. Crouching and aiming
+// are posed on top of the clips by avatarPose.ts.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { BODY, HITBOX } from '@game/shared';
 import type { WeaponId } from '@game/shared';
 import { loadManifest, loadModel } from './assets';
+import { AvatarPose } from './avatarPose';
 
 export interface AvatarState {
   id: number;
@@ -25,13 +27,13 @@ export interface AvatarState {
 }
 
 /** The loaded art the avatars share. */
-interface SoldierArt {
+export interface SoldierArt {
   scene: THREE.Object3D;
   clips: Map<string, THREE.AnimationClip>;
   guns: Map<WeaponId, THREE.Object3D>;
 }
 
-/** Clip names in the soldier model (Quaternius SWAT). It has no crouch clip; crouch is faked by scaling. */
+/** Clip names in the soldier model (Quaternius SWAT). It has no crouch clip; avatarPose.ts poses it. */
 const CLIP = {
   idle: 'Idle_Gun',
   walk: 'Walk',
@@ -60,13 +62,14 @@ export function pickMove(vx: number, vz: number, yaw: number): { move: Move; spe
   return { move: speed < 3 ? 'walk' : 'run', speed };
 }
 
-class Soldier {
+export class Soldier {
   readonly root: THREE.Object3D;
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private current: THREE.AnimationAction | null = null;
-  private readonly wrist: THREE.Object3D | null;
-  private readonly gunHolder = new THREE.Group();
+  readonly pose: AvatarPose;
+  /** Holds the gun model: origin at the grip, -z along the barrel. Driven by the right hand bone. */
+  readonly gunHolder = new THREE.Group();
   private gunId: WeaponId | null = null;
   private readonly materials: THREE.Material[] = [];
   dead = false;
@@ -95,9 +98,11 @@ class Soldier {
       death.setLoop(THREE.LoopOnce, 1);
       death.clampWhenFinished = true;
     }
-    this.wrist = this.root.getObjectByName('WristR') ?? null;
     this.root.add(this.gunHolder);
     this.play(CLIP.idle, 0);
+    // Evaluate the idle pose once so the pose layer can measure the limbs.
+    this.mixer.update(0);
+    this.pose = new AvatarPose(this.root);
   }
 
   private play(name: string, fade = 0.15): THREE.AnimationAction | null {
@@ -117,7 +122,17 @@ class Soldier {
     if (gun) this.gunHolder.add(gun.clone());
   }
 
-  update(alive: boolean, vx: number, vz: number, yaw: number, dt: number): void {
+  /** `snap` skips the crouch blend (first frame, respawn). */
+  update(
+    alive: boolean,
+    vx: number,
+    vz: number,
+    yaw: number,
+    pitch: number,
+    crouching: boolean,
+    dt: number,
+    snap = false,
+  ): void {
     if (!alive) {
       if (!this.dead) this.play(CLIP.death, 0.1);
       this.dead = true;
@@ -130,14 +145,16 @@ class Soldier {
         action.timeScale = THREE.MathUtils.clamp(speed / base, 0.6, 1.5);
       } else if (action) action.timeScale = 1;
     }
+    this.pose.reset();
     this.mixer.update(dt);
-    this.gunHolder.visible = alive;
-    // Gun at the right wrist, pointing where the player faces (independent of the rig's bone axes).
-    if (this.wrist) {
-      this.root.updateMatrixWorld(true);
-      const p = this.wrist.getWorldPosition(new THREE.Vector3());
-      this.gunHolder.position.copy(this.root.worldToLocal(p));
-    }
+    this.gunHolder.visible = alive && this.pose.ok;
+    // The death clip plays untouched; alive, crouch and aim go on top of the clip.
+    if (!alive || !this.pose.ok) return;
+    this.pose.apply({ crouching, pitch, weapon: this.gunId ?? 'ar' }, snap ? 0 : dt);
+    // The gun rides on the right hand (world pose from the pose layer, stored relative to the soldier).
+    const rootQ = this.root.getWorldQuaternion(new THREE.Quaternion());
+    this.gunHolder.position.copy(this.root.worldToLocal(this.pose.gunPos.clone()));
+    this.gunHolder.quaternion.copy(rootQ.invert().multiply(this.pose.gunQuat));
   }
 
   dispose(): void {
@@ -158,6 +175,8 @@ class Avatar {
   private lastPos = new THREE.Vector3();
   private vel = new THREE.Vector2();
   private hasPos = false;
+  /** False until the soldier has been posed once: the first pose snaps instead of blending in. */
+  private posed = false;
   private readonly body: THREE.Mesh;
   private readonly head: THREE.Mesh;
   private readonly band: THREE.Mesh;
@@ -207,8 +226,6 @@ class Avatar {
     this.root.position.set(s.x, s.y, s.z);
     this.root.rotation.y = s.yaw;
     if (this.soldier) {
-      // No crouch clip in the model: squash to the crouch height.
-      this.soldier.root.scale.set(1, s.crouching ? BODY.crouchHeight / BODY.standHeight : 1, 1);
       this.soldier.setWeapon(s.weapon ?? 'ar');
       return;
     }
@@ -238,7 +255,17 @@ class Avatar {
     }
     this.lastPos.copy(p);
     this.hasPos = true;
-    this.soldier?.update(s.alive, this.vel.x, this.vel.y, s.yaw, dt);
+    this.soldier?.update(
+      s.alive,
+      this.vel.x,
+      this.vel.y,
+      s.yaw,
+      s.pitch,
+      s.crouching,
+      dt,
+      !this.posed,
+    );
+    this.posed = this.soldier !== null;
   }
 
   dispose(): void {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import desertOutpost from './desert-outpost.json';
+import downtownCrossroads from './downtown-crossroads.json';
 import type { Lane, MapBrush, MapData, MapLadder, MapSpawn, Vec3 } from './schema';
 import { validateMap } from './validate';
 
@@ -310,5 +311,55 @@ describe('desert-outpost.json', () => {
     expect(v.stats.maxSpawnWalkSeconds).toBeLessThanOrEqual(12);
     expect(v.stats.platforms.every((p) => p.reachable && p.ladders >= 1)).toBe(true);
     expect(v.warnings).toEqual([]);
+  });
+});
+
+describe('downtown-crossroads.json', () => {
+  const map = downtownCrossroads as unknown as MapData;
+  const v = validateMap(map);
+
+  it('passes with no errors', () => {
+    expect(v.errors).toEqual([]);
+    expect(v.ok).toBe(true);
+  });
+
+  it('meets the doc 10 targets', () => {
+    expect(v.stats.spawns).toBeGreaterThanOrEqual(12);
+    expect(v.stats.spawns).toBeLessThanOrEqual(16);
+    expect(Math.min(...Object.values(v.stats.spawnsPerLane))).toBeGreaterThanOrEqual(4);
+    expect(v.stats.platformShare).toBeGreaterThanOrEqual(0.2);
+    expect(v.stats.platformShare).toBeLessThanOrEqual(0.3);
+    expect(v.stats.maxSpawnWalkSeconds).toBeLessThanOrEqual(12);
+    expect(v.stats.platforms.every((p) => p.reachable && p.ladders >= 2)).toBe(true);
+    expect(v.warnings).toEqual([]);
+  });
+
+  it('has spawns at both ends of every lane', () => {
+    for (const lane of ['long', 'medium', 'short'] as const) {
+      const zs = map.spawns.filter((s) => s.lane === lane).map((s) => s.pos[2]);
+      expect(Math.min(...zs), lane).toBeLessThan(-10);
+      expect(Math.max(...zs), lane).toBeGreaterThan(10);
+    }
+  });
+
+  it('uses only the agreed material ids and the overcast environment', () => {
+    const agreed = new Set([
+      'asphalt',
+      'asphalt_wet',
+      'sidewalk',
+      'brick',
+      'storefront_glass',
+      'metal',
+      'plaster',
+      'taxi_yellow',
+      'barrier_orange',
+      'concrete',
+      'rusted_metal',
+      'wood',
+      'wood_crate',
+    ]);
+    const used = new Set([...map.brushes, ...map.ramps].map((b) => b.material));
+    expect([...used].filter((m) => !agreed.has(m))).toEqual([]);
+    expect(map.environment.hdri).toBe('overcast_city');
   });
 });

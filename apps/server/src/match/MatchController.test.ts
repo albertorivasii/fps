@@ -172,7 +172,7 @@ describe('settings', () => {
     });
     room.onJson(players[0]!.id, {
       t: 'updateSettings',
-      map: 'drydock',
+      map: 'no-such-map',
       scoreLimit: 30,
       timeLimitSec: 900,
     });

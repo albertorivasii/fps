@@ -13,6 +13,8 @@ const TRACER_RANGE_M = 300;
 const MUZZLE_FORWARD = 0.7;
 const MUZZLE_RIGHT = 0.12;
 const MUZZLE_DOWN = 0.12;
+/** Fully aimed, the gun is centred under the sight line, so the muzzle is just below the eye. */
+const MUZZLE_DOWN_ADS = 0.045;
 
 interface Tracer {
   line: THREE.Line;
@@ -60,13 +62,17 @@ export class ShotEffects {
   }
 
   /** Muzzle point for a shot from `origin` looking along `dir` (world space). */
-  private muzzle(shot: Pick<ShotFired, 'origin' | 'dir'>): THREE.Vector3 {
+  private muzzle(shot: Pick<ShotFired, 'origin' | 'dir'>, adsT = 0): THREE.Vector3 {
+    const ads = Math.min(Math.max(adsT, 0), 1);
     const d = new THREE.Vector3(shot.dir.x, shot.dir.y, shot.dir.z);
     const right = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)).normalize();
     return new THREE.Vector3(shot.origin.x, shot.origin.y, shot.origin.z)
       .addScaledVector(d, MUZZLE_FORWARD)
-      .addScaledVector(right, MUZZLE_RIGHT)
-      .addScaledVector(new THREE.Vector3(0, 1, 0), -MUZZLE_DOWN);
+      .addScaledVector(right, MUZZLE_RIGHT * (1 - ads))
+      .addScaledVector(
+        new THREE.Vector3(0, 1, 0),
+        -(MUZZLE_DOWN + (MUZZLE_DOWN_ADS - MUZZLE_DOWN) * ads),
+      );
   }
 
   /**
@@ -77,9 +83,9 @@ export class ShotEffects {
   shot(
     shot: Pick<ShotFired, 'origin' | 'dir'>,
     now: number,
-    opts: { playerHitDist?: number | null; flash?: boolean } = {},
+    opts: { playerHitDist?: number | null; flash?: boolean; adsT?: number } = {},
   ): void {
-    const from = this.muzzle(shot);
+    const from = this.muzzle(shot, opts.adsT);
     const range = TRACER_RANGE_M;
     const hit = raycastWorld(this.world, shot.origin, shot.dir, range);
     const dist = Math.min(hit ? hit.dist : range, opts.playerHitDist ?? Infinity);

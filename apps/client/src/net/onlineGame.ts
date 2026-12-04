@@ -83,6 +83,7 @@ interface MapView {
   world: PhysicsWorld;
   scene: THREE.Scene;
   lighting: MapLighting;
+  materials: MaterialLibrary;
   dispose(): void;
 }
 
@@ -190,6 +191,7 @@ export class OnlineGame {
     if (s.preset !== this.gr.preset.id) {
       this.gr.setPreset(s.preset);
       this.view?.lighting.applyPreset(PRESETS[s.preset]);
+      void this.view?.materials.setTextureSize(PRESETS[s.preset].textureSize);
     }
   }
 
@@ -291,7 +293,9 @@ export class OnlineGame {
 
     const scene = new THREE.Scene();
     const materials = new MaterialLibrary();
-    const built = buildMap(map, materials);
+    const built = buildMap(map, materials, {
+      detail: this.gr.preset.id === 'low' ? 'low' : 'full',
+    });
     scene.add(built.root);
     // Art (track I) streams in after the map is up: flat colors / box guns / capsules until then.
     void materials.loadTextures(this.gr.three, this.gr.preset.textureSize);
@@ -307,9 +311,10 @@ export class OnlineGame {
       built.aabb,
       this.gr.preset,
     );
-    this.viewmodel.setEnvironment(scene.environment);
+    this.viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
     void lighting.ready.then(() => {
-      if (this.view?.scene === scene) this.viewmodel.setEnvironment(scene.environment);
+      if (this.view?.scene === scene)
+        this.viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
     });
     scene.add(this.avatars.group, this.drops.group);
     const effects = new ShotEffects(world);
@@ -321,6 +326,7 @@ export class OnlineGame {
       world,
       scene,
       lighting,
+      materials,
       dispose: () => {
         lighting.dispose();
         built.dispose();
@@ -359,7 +365,7 @@ export class OnlineGame {
     this.lastPredTick = tick;
     this.prevPos = { ...pred.state.pos };
     const res = pred.predict(cmd, tick);
-    for (const shot of res.shots) this.effects?.shot(shot, now);
+    for (const shot of res.shots) this.effects?.shot(shot, now, { adsT: pred.state.weapon.adsT });
   }
 
   private readonly frame = (now: number): void => {
@@ -476,6 +482,10 @@ export class OnlineGame {
           grounded: s.grounded,
           sprinting: s.sprinting,
           time: this.time,
+          yaw: this.input.yaw,
+          pitch: this.input.pitch,
+          shotIndex: s.weapon.shotIndex,
+          reloading: s.weapon.reloadEndTick !== null,
         },
         sun,
         dt,

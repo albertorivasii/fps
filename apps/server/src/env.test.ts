@@ -13,7 +13,7 @@ describe('loadEnv', () => {
       inviteCode: 'secret',
       host: '0.0.0.0',
       port: 8080,
-      clientDist: '/app/apps/client/dist',
+      clientDist: path.resolve('/app/apps/client/dist'),
       maxPlayers: 6,
       minPlayersToStart: 2,
       defaultMap: 'desert-outpost',
@@ -53,17 +53,21 @@ describe('loadEnv', () => {
   it('reads PORT and CLIENT_DIST (absolute or relative to cwd)', () => {
     const env = loadEnv({ ...base, PORT: '9000', CLIENT_DIST: 'web' }, '/srv');
     expect(env.port).toBe(9000);
-    expect(env.clientDist).toBe('/srv/web');
-    expect(loadEnv({ ...base, CLIENT_DIST: '/x/dist' }).clientDist).toBe('/x/dist');
+    expect(env.clientDist).toBe(path.resolve('/srv/web'));
+    expect(loadEnv({ ...base, CLIENT_DIST: '/x/dist' }).clientDist).toBe(path.resolve('/x/dist'));
   });
 
   it('defaults CLIENT_DIST to <repo root>/apps/client/dist, falling back to cwd', () => {
     // Started from anywhere (e.g. `pnpm dev` runs in apps/server): the repo root anchors the default.
-    expect(loadEnv(base, '/repo/apps/server', '/repo').clientDist).toBe('/repo/apps/client/dist');
+    expect(loadEnv(base, '/repo/apps/server', '/repo').clientDist).toBe(
+      path.resolve('/repo/apps/client/dist'),
+    );
     // No repo root (Docker image): relative to cwd.
-    expect(loadEnv(base, '/app', null).clientDist).toBe('/app/apps/client/dist');
+    expect(loadEnv(base, '/app', null).clientDist).toBe(path.resolve('/app/apps/client/dist'));
     // An explicit relative CLIENT_DIST stays relative to cwd, not the repo root.
-    expect(loadEnv({ ...base, CLIENT_DIST: 'web' }, '/srv', '/repo').clientDist).toBe('/srv/web');
+    expect(loadEnv({ ...base, CLIENT_DIST: 'web' }, '/srv', '/repo').clientDist).toBe(
+      path.resolve('/srv/web'),
+    );
   });
 
   it('lists every problem at once', () => {

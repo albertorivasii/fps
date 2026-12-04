@@ -279,6 +279,251 @@
       },
       "hasAo": true,
       "hasMetalness": false
+    },
+    "asphalt": {
+      "source": "Asphalt015",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/asphalt/asphalt_2k_albedo.ktx2",
+            "bytes": 802285
+          },
+          "normal": {
+            "path": "textures/asphalt/asphalt_2k_normal.ktx2",
+            "bytes": 1065651
+          },
+          "orm": {
+            "path": "textures/asphalt/asphalt_2k_orm.ktx2",
+            "bytes": 649713
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/asphalt/asphalt_1k_albedo.ktx2",
+            "bytes": 204184
+          },
+          "normal": {
+            "path": "textures/asphalt/asphalt_1k_normal.ktx2",
+            "bytes": 280089
+          },
+          "orm": {
+            "path": "textures/asphalt/asphalt_1k_orm.ktx2",
+            "bytes": 171790
+          }
+        }
+      },
+      "hasAo": false,
+      "hasMetalness": false
+    },
+    "sidewalk": {
+      "source": "PavingStones128",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/sidewalk/sidewalk_2k_albedo.ktx2",
+            "bytes": 737735
+          },
+          "normal": {
+            "path": "textures/sidewalk/sidewalk_2k_normal.ktx2",
+            "bytes": 930404
+          },
+          "orm": {
+            "path": "textures/sidewalk/sidewalk_2k_orm.ktx2",
+            "bytes": 708995
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/sidewalk/sidewalk_1k_albedo.ktx2",
+            "bytes": 189255
+          },
+          "normal": {
+            "path": "textures/sidewalk/sidewalk_1k_normal.ktx2",
+            "bytes": 234175
+          },
+          "orm": {
+            "path": "textures/sidewalk/sidewalk_1k_orm.ktx2",
+            "bytes": 178935
+          }
+        }
+      },
+      "hasAo": true,
+      "hasMetalness": false
+    },
+    "brick": {
+      "source": "Bricks059",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/brick/brick_2k_albedo.ktx2",
+            "bytes": 808668
+          },
+          "normal": {
+            "path": "textures/brick/brick_2k_normal.ktx2",
+            "bytes": 913741
+          },
+          "orm": {
+            "path": "textures/brick/brick_2k_orm.ktx2",
+            "bytes": 747849
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/brick/brick_1k_albedo.ktx2",
+            "bytes": 214965
+          },
+          "normal": {
+            "path": "textures/brick/brick_1k_normal.ktx2",
+            "bytes": 254432
+          },
+          "orm": {
+            "path": "textures/brick/brick_1k_orm.ktx2",
+            "bytes": 202799
+          }
+        }
+      },
+      "hasAo": true,
+      "hasMetalness": false
+    },
+    "plaster": {
+      "source": "PaintedPlaster017",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/plaster/plaster_2k_albedo.ktx2",
+            "bytes": 623878
+          },
+          "normal": {
+            "path": "textures/plaster/plaster_2k_normal.ktx2",
+            "bytes": 1070908
+          },
+          "orm": {
+            "path": "textures/plaster/plaster_2k_orm.ktx2",
+            "bytes": 366128
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/plaster/plaster_1k_albedo.ktx2",
+            "bytes": 159420
+          },
+          "normal": {
+            "path": "textures/plaster/plaster_1k_normal.ktx2",
+            "bytes": 294589
+          },
+          "orm": {
+            "path": "textures/plaster/plaster_1k_orm.ktx2",
+            "bytes": 121992
+          }
+        }
+      },
+      "hasAo": false,
+      "hasMetalness": false
+    },
+    "metal": {
+      "source": "MetalPlates013",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/metal/metal_2k_albedo.ktx2",
+            "bytes": 737262
+          },
+          "normal": {
+            "path": "textures/metal/metal_2k_normal.ktx2",
+            "bytes": 687043
+          },
+          "orm": {
+            "path": "textures/metal/metal_2k_orm.ktx2",
+            "bytes": 840502
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/metal/metal_1k_albedo.ktx2",
+            "bytes": 196436
+          },
+          "normal": {
+            "path": "textures/metal/metal_1k_normal.ktx2",
+            "bytes": 189179
+          },
+          "orm": {
+            "path": "textures/metal/metal_1k_orm.ktx2",
+            "bytes": 231446
+          }
+        }
+      },
+      "hasAo": true,
+      "hasMetalness": true
+    },
+    "container": {
+      "source": "CorrugatedSteel005",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/container/container_2k_albedo.ktx2",
+            "bytes": 672163
+          },
+          "normal": {
+            "path": "textures/container/container_2k_normal.ktx2",
+            "bytes": 397197
+          },
+          "orm": {
+            "path": "textures/container/container_2k_orm.ktx2",
+            "bytes": 824589
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/container/container_1k_albedo.ktx2",
+            "bytes": 177974
+          },
+          "normal": {
+            "path": "textures/container/container_1k_normal.ktx2",
+            "bytes": 93803
+          },
+          "orm": {
+            "path": "textures/container/container_1k_orm.ktx2",
+            "bytes": 220902
+          }
+        }
+      },
+      "hasAo": true,
+      "hasMetalness": true
+    },
+    "steel_grating": {
+      "source": "MetalWalkway006",
+      "files": {
+        "2k": {
+          "albedo": {
+            "path": "textures/steel_grating/steel_grating_2k_albedo.ktx2",
+            "bytes": 385702
+          },
+          "normal": {
+            "path": "textures/steel_grating/steel_grating_2k_normal.ktx2",
+            "bytes": 401742
+          },
+          "orm": {
+            "path": "textures/steel_grating/steel_grating_2k_orm.ktx2",
+            "bytes": 369407
+          }
+        },
+        "1k": {
+          "albedo": {
+            "path": "textures/steel_grating/steel_grating_1k_albedo.ktx2",
+            "bytes": 115399
+          },
+          "normal": {
+            "path": "textures/steel_grating/steel_grating_1k_normal.ktx2",
+            "bytes": 130524
+          },
+          "orm": {
+            "path": "textures/steel_grating/steel_grating_1k_orm.ktx2",
+            "bytes": 112405
+          }
+        }
+      },
+      "hasAo": false,
+      "hasMetalness": true
     }
   },
   "env": {
@@ -293,6 +538,30 @@
         "bytes": 288891
       },
       "sunDir": [0.5342, 0.7264, 0.4325]
+    },
+    "overcast_city": {
+      "source": "overcast_soil_puresky",
+      "ibl": {
+        "path": "env/overcast_city_1k.hdr",
+        "bytes": 1195816
+      },
+      "sky": {
+        "path": "env/overcast_city_sky_2k.ktx2",
+        "bytes": 166067
+      },
+      "sunDir": [0.3695, 0.9253, 0.085]
+    },
+    "harbor_sunset": {
+      "source": "small_harbour_sunset",
+      "ibl": {
+        "path": "env/harbor_sunset_1k.hdr",
+        "bytes": 1499733
+      },
+      "sky": {
+        "path": "env/harbor_sunset_sky_2k.ktx2",
+        "bytes": 268223
+      },
+      "sunDir": [0.7925, 0.176, 0.584]
     }
   },
   "models": {

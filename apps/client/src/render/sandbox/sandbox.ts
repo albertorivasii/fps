@@ -6,6 +6,7 @@ import {
   CLASS_IDS,
   DEG2RAD,
   TICK_DT,
+  WEAPON_IDS,
   WEAPONS,
   activeAmmo,
   clonePlayerState,
@@ -19,7 +20,7 @@ import {
   stepPlayer,
   v3,
 } from '@game/shared';
-import type { ClassId, MapData } from '@game/shared';
+import type { ClassId, MapData, WeaponId } from '@game/shared';
 import { InputState, attachInput, createPointerLock } from '../../input';
 import { setupEnvironment } from '../environment';
 import { FirstPersonCamera, zoomLookScale } from '../fpCamera';
@@ -49,6 +50,17 @@ export interface Sandbox {
 
 const PRESET_ORDER: PresetId[] = ['low', 'medium', 'high'];
 
+function parseVmFlag(flag: string | null): { weapon: WeaponId; adsT: number } | null {
+  if (!flag) return null;
+  const [id, t] = flag.split(':');
+  if (!(WEAPON_IDS as readonly string[]).includes(id ?? '')) return null;
+  const adsT = Number(t ?? 0);
+  return {
+    weapon: id as WeaponId,
+    adsT: Number.isFinite(adsT) ? Math.max(0, Math.min(1, adsT)) : 0,
+  };
+}
+
 export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   const { map } = opts;
   const world = await createWorld(map);
@@ -56,34 +68,52 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   const gr = createRenderer(opts.container, opts.preset);
   const scene = new THREE.Scene();
   const materials = new MaterialLibrary();
-  const built = buildMap(map, materials);
+  const built = buildMap(map, materials, { detail: gr.preset.id === 'low' ? 'low' : 'full' });
   scene.add(built.root);
   const lighting = setupEnvironment(scene, gr.three, map.environment, built.aabb, gr.preset);
   // Art (track I) streams in after the first frame; flat colors and box guns until then.
   void materials.loadTextures(gr.three, gr.preset.textureSize);
 
+  // Dev: `?spawn=N` starts at spawn N (P still cycles), to look around a map without pointer lock.
+  let spawnIndex = Math.max(
+    0,
+    Math.floor(Number(new URLSearchParams(location.search).get('spawn')) || 0),
+  );
+
   // Reference dummies on every other spawn, to judge scale and sightlines.
+  // Dev: `?dummy=<pitchDeg>[,<weapon>]` makes them aim up or down and hold that gun.
+  const dummyFlag = new URLSearchParams(location.search).get('dummy')?.split(',') ?? [];
+  const dummyPitch = (Number(dummyFlag[0]) || 0) * DEG2RAD;
+  const dummyWeapon = (WEAPON_IDS as readonly string[]).includes(dummyFlag[1] ?? '')
+    ? (dummyFlag[1] as WeaponId)
+    : undefined;
   const avatars = new PlayerAvatars();
   scene.add(avatars.group);
   void avatars.loadModels(gr.three);
   avatars.sync(
-    map.spawns.slice(1).map((sp, i) => ({
-      id: i + 1,
-      x: sp.pos[0],
-      y: sp.pos[1],
-      z: sp.pos[2],
-      yaw: sp.yaw * DEG2RAD,
-      pitch: 0,
-      crouching: i % 3 === 2,
-      alive: true,
-    })),
+    map.spawns
+      .map((sp, i) => ({ sp, i }))
+      .filter(({ i }) => i !== spawnIndex % Math.max(1, map.spawns.length))
+      .map(({ sp, i }) => ({
+        id: i + 1,
+        x: sp.pos[0],
+        y: sp.pos[1],
+        z: sp.pos[2],
+        yaw: sp.yaw * DEG2RAD,
+        pitch: dummyPitch,
+        crouching: i % 3 === 2,
+        alive: true,
+        weapon: dummyWeapon,
+      })),
   );
 
   const fp = new FirstPersonCamera();
   const viewmodel = new Viewmodel();
-  viewmodel.setEnvironment(scene.environment);
+  viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
   void viewmodel.loadModels(gr.three);
-  void lighting.ready.then(() => viewmodel.setEnvironment(scene.environment));
+  void lighting.ready.then(() =>
+    viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl),
+  );
   const offResize = gr.onResize((w, h) => {
     fp.setAspect(w / h);
     viewmodel.setAspect(w / h);
@@ -99,7 +129,6 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   // Player.
   let cls: ClassId = opts.cls;
   const player = createPlayerState(0, cls);
-  let spawnIndex = 0;
   const input = new InputState();
   const respawn = () => {
     const sp = map.spawns[spawnIndex % Math.max(1, map.spawns.length)];
@@ -110,6 +139,22 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
     input.setLook(yaw, 0);
   };
   respawn();
+  // Dev: `?at=x,y,z,yawDeg` stands the player at a point, to look at one place without pointer lock.
+  const at = new URLSearchParams(location.search).get('at')?.split(',').map(Number);
+  if (at && at.length === 4 && at.every(Number.isFinite)) {
+    spawnPlayer(player, v3(at[0]!, at[1]!, at[2]!), at[3]! * DEG2RAD, 0);
+    input.setLook(at[3]! * DEG2RAD, 0);
+  }
+
+  // Dev: `?vm=<weapon>:<adsT>` (e.g. `vm=ar:1`) pins the viewmodel's weapon and ADS progress, so poses
+  // can be checked (and screenshotted headlessly) without pointer lock.
+  let vmForce = parseVmFlag(new URLSearchParams(location.search).get('vm'));
+  if (vmForce) {
+    // `__vm('smg:0.5')` in the console re-pins it without a reload.
+    (window as unknown as { __vm?: (flag: string) => void }).__vm = (flag) => {
+      vmForce = parseVmFlag(flag);
+    };
+  }
 
   let noclip = false;
   const onDebugKey = (code: string) => {
@@ -126,9 +171,14 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       const next = PRESET_ORDER[(PRESET_ORDER.indexOf(gr.preset.id) + 1) % PRESET_ORDER.length]!;
       gr.setPreset(next);
       lighting.applyPreset(PRESETS[next]);
+      void materials.setTextureSize(PRESETS[next].textureSize);
     }
   };
-  const lock = createPointerLock(gr.canvas);
+  // Dev: `?nolock` takes input without pointer lock (headless browsers cannot lock the pointer).
+  const realLock = createPointerLock(gr.canvas);
+  const lock: typeof realLock = new URLSearchParams(location.search).has('nolock')
+    ? Object.create(realLock, { locked: { get: () => true } })
+    : realLock;
   const detachInput = attachInput(input, lock, { clickTarget: gr.canvas, onDebugKey });
 
   // Fixed-step sim, interpolated rendering.
@@ -136,6 +186,10 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   let seq = 0;
   let acc = 0;
   let prev = clonePlayerState(player);
+  // Dev: `?slow=0.1` runs the sandbox (sim and viewmodel) at a fraction of real time, so short
+  // animations can be looked at frame by frame in a slow headless browser.
+  const slow = Number(new URLSearchParams(location.search).get('slow'));
+  const timeScale = slow > 0 && slow <= 1 ? slow : 1;
   let last = performance.now();
   let time = 0;
   const fps = new FpsCounter();
@@ -175,7 +229,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min((now - last) / 1000, 0.25);
+    const dt = Math.min((now - last) / 1000, 0.25) * timeScale;
     last = now;
     time += dt;
     acc += dt;
@@ -184,9 +238,9 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       acc -= TICK_DT;
     }
     const alpha = acc / TICK_DT;
-    const weapon = heldWeapon(player);
+    const weapon = vmForce?.weapon ?? heldWeapon(player);
     const zoom = WEAPONS[weapon].adsZoom;
-    const adsT = player.weapon.adsT;
+    const adsT = vmForce?.adsT ?? player.weapon.adsT;
 
     fp.update(
       {
@@ -227,6 +281,10 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         grounded: player.grounded,
         sprinting: player.sprinting,
         time,
+        yaw: input.yaw,
+        pitch: input.pitch,
+        shotIndex: player.weapon.shotIndex,
+        reloading: player.weapon.reloadEndTick !== null,
       },
       sunDirView,
       dt,
