@@ -35,6 +35,8 @@ const LADDER_GRAB_COS = Math.cos(60 * DEG2RAD);
 const LADDER_JUMP_UP = 2;
 /** Horizontal movement below this fraction of the requested amount counts as blocked by a wall. */
 const BLOCKED_RATIO = 0.98;
+/** Pushed up by more than this (m) in one step: the controller is climbing a step, not hitting a wall. */
+const CLIMB_EPS = 1e-4;
 /** Small lift used when testing a capsule placed on a surface, so touching the floor isn't "blocked". */
 const SKIN = 0.02;
 
@@ -57,7 +59,18 @@ export function moveAxes(input: InputCmd): { x: number; z: number } {
   return { x, z };
 }
 
-/** Top ground speed for the current state (stance, sprint, held weapon, ADS). */
+/**
+ * Move axes scaled by direction: strafing and backpedalling are slower than moving forward
+ * (MOVEMENT.strafeSpeedMult / backSpeedMult). Diagonals land on the ellipse between them.
+ */
+export function directionalAxes(axes: { x: number; z: number }): { x: number; z: number } {
+  return {
+    x: axes.x * MOVEMENT.strafeSpeedMult,
+    z: axes.z < 0 ? axes.z * MOVEMENT.backSpeedMult : axes.z,
+  };
+}
+
+/** Top forward ground speed for the current state (stance, sprint, held weapon, ADS). */
 export function targetSpeed(s: PlayerState): number {
   const base = s.sprinting
     ? MOVEMENT.sprintSpeed
@@ -70,8 +83,8 @@ export function targetSpeed(s: PlayerState): number {
 }
 
 /**
- * Moves horizontal velocity toward `(tx, tz)` by at most `maxDelta` (vector move-toward). Snappy ground
- * movement: reach top speed in ~0.1 s, stop in ~0.08 s (doc 07).
+ * Moves horizontal velocity toward `(tx, tz)` by at most `maxDelta` (vector move-toward). Used to stop
+ * on the ground (no key held) and to steer in the air.
  */
 export function accelerate(vel: V3, tx: number, tz: number, maxDelta: number): void {
   const dx = tx - vel.x;
@@ -83,6 +96,49 @@ export function accelerate(vel: V3, tx: number, tz: number, maxDelta: number): v
   } else {
     vel.x += (dx / d) * maxDelta;
     vel.z += (dz / d) * maxDelta;
+  }
+}
+
+/**
+ * Ground movement toward the wish velocity `(tx, tz)`; `(0, 0)` when no key is held (doc 07). The
+ * change needed is split along the current velocity:
+ *  - slowing down (letting go, turning away, reversing, leaving sprint): braked at `friction`.
+ *  - speeding up, and everything sideways to the current velocity: at `accel`.
+ * The two run at once, so a turn sheds the old direction as fast as letting go would, instead of
+ * carrying it through an arc. A reversal brakes to a stop before it speeds up the other way.
+ * Splitting along the velocity (not the wish direction) keeps wall slides intact: pushing diagonally
+ * into a wall leaves the velocity along the wall alone.
+ */
+export function groundMove(
+  vel: V3,
+  tx: number,
+  tz: number,
+  accel: number,
+  friction: number,
+  dt: number,
+): void {
+  const gain = accel * dt;
+  const speed = Math.hypot(vel.x, vel.z);
+  if (speed < 1e-9) {
+    accelerate(vel, tx, tz, gain);
+    return;
+  }
+  const ux = vel.x / speed;
+  const uz = vel.z / speed;
+  const ex = tx - vel.x;
+  const ez = tz - vel.z;
+  const along = ex * ux + ez * uz;
+  const sx = ex - along * ux;
+  const sz = ez - along * uz;
+  const side = Math.hypot(sx, sz);
+  const alongStep = along >= 0 ? Math.min(along, gain) : -Math.min(-along, friction * dt, speed);
+  const sideK = side > gain ? gain / side : 1;
+  if (alongStep === along && sideK === 1) {
+    vel.x = tx;
+    vel.z = tz;
+  } else {
+    vel.x += ux * alongStep + sx * sideK;
+    vel.z += uz * alongStep + sz * sideK;
   }
 }
 
@@ -117,7 +173,7 @@ function moveCharacter(
   // not a wall, and feeding it back into the velocity would bleed speed every tick.
   const want = Math.hypot(dx, dz);
   const got = Math.hypot(m.x, m.z);
-  if (want > 1e-9 && got < want * BLOCKED_RATIO) {
+  if (want > 1e-9 && got < want * BLOCKED_RATIO && !(m.y > dy + CLIMB_EPS)) {
     s.vel.x = m.x / dt;
     s.vel.z = m.z / dt;
   }
@@ -228,8 +284,9 @@ function stepLadder(
  * (clone first with `clonePlayerState` if you need the old state, e.g. for prediction replay).
  *
  * Applies: look (yaw/pitch from input, pitch clamped to LOOK.maxPitchDeg), walk/sprint/crouch speeds
- * (with ADS and weapon multipliers), ground accel/friction, jump, gravity, air control, step-up,
- * mantle, ladders, and stand-up blocking. Uses only numbers from config/player.ts.
+ * (with ADS and weapon multipliers, slower sideways and backward), ground accel/friction, the move slow
+ * after a landing or a reversal, jump, gravity, air control, step-up, mantle, ladders, and stand-up
+ * blocking. Uses only numbers from config/player.ts.
  *
  * `tick` is the server tick this input is simulated at (mantles are timed in absolute ticks, like weapons).
  * Reads `prevButtons` for edge detection but never updates it: only `stepPlayer` does.
@@ -243,6 +300,8 @@ export function stepMovement(
 ): void {
   const s = state;
   if (!s.alive) return;
+  // Move slow recovers every step, whatever the player is doing.
+  s.moveSlow = Math.max(0, s.moveSlow - MOVEMENT.slowRecoverPerSec * dt);
   if (Number.isFinite(input.yaw)) s.yaw = input.yaw;
   if (Number.isFinite(input.pitch)) s.pitch = clamp(input.pitch, -MAX_PITCH, MAX_PITCH);
 
@@ -304,19 +363,41 @@ export function stepMovement(
     axes.z >= SPRINT_COS * moveLen - 1e-9 &&
     s.weapon.adsT < 0.5;
 
-  const speed = targetSpeed(s);
-  const tx = (rx * axes.x + fx * axes.z) * speed;
-  const tz = (rz * axes.x + fz * axes.z) * speed;
   const wishing = moveLen > 1e-6;
+  const dir = directionalAxes(axes);
+  const wishX = rx * dir.x + fx * dir.z;
+  const wishZ = rz * dir.x + fz * dir.z;
 
   if (s.grounded) {
-    accelerate(s.vel, tx, tz, (wishing ? MOVEMENT.groundAccel : MOVEMENT.groundFriction) * dt);
+    // A reversal costs top speed for a moment. Checked before the wish speed is computed so the cost
+    // applies from the first step, and re-armed until the old velocity is nearly gone.
+    if (wishing) {
+      const wishLen = Math.hypot(wishX, wishZ);
+      const against = -(s.vel.x * wishX + s.vel.z * wishZ) / wishLen;
+      if (against > MOVEMENT.reversalMinSpeed)
+        s.moveSlow = Math.max(s.moveSlow, MOVEMENT.reversalSlow);
+    }
+    const speed = targetSpeed(s) * (1 - s.moveSlow);
+    groundMove(
+      s.vel,
+      wishX * speed,
+      wishZ * speed,
+      MOVEMENT.groundAccel,
+      MOVEMENT.groundFriction,
+      dt,
+    );
     if (jumpPressed) {
-      s.vel.y = MOVEMENT.jumpVelocity;
+      s.vel.y = MOVEMENT.jumpVelocity * (1 - s.moveSlow * MOVEMENT.slowJumpFactor);
       s.grounded = false;
     }
   } else if (wishing) {
-    accelerate(s.vel, tx, tz, MOVEMENT.groundAccel * MOVEMENT.airControl * dt);
+    const speed = targetSpeed(s) * (1 - s.moveSlow);
+    accelerate(
+      s.vel,
+      wishX * speed,
+      wishZ * speed,
+      MOVEMENT.groundAccel * MOVEMENT.airControl * dt,
+    );
   }
 
   // Standing on the ground: no downward push. Snap-to-ground keeps the player on slopes and steps, and a
@@ -330,5 +411,12 @@ export function stepMovement(
   }
   const vy0 = s.vel.y;
   s.vel.y -= MOVEMENT.gravity * dt;
+  const fallSpeed = -s.vel.y;
   moveCharacter(s, world, s.vel.x * dt, ((vy0 + s.vel.y) / 2) * dt, s.vel.z * dt, dt);
+  // Landing: momentum is not carried through. Steps, ramps and small drops are below the threshold.
+  if (s.grounded && fallSpeed > MOVEMENT.landingMinFallSpeed) {
+    s.vel.x *= 1 - MOVEMENT.landingSlow;
+    s.vel.z *= 1 - MOVEMENT.landingSlow;
+    s.moveSlow = Math.max(s.moveSlow, MOVEMENT.landingSlow);
+  }
 }

@@ -1,6 +1,6 @@
 // Pure UI state: server JSON messages + the latest LocalFrame in, a display-ready view model out.
 // No DOM here, so all of the screen logic is unit-tested in Node. view.ts only renders `UiView`.
-import { CLASS_IDS, TICK_RATE, WEAPONS } from '@game/shared';
+import { CLASS_IDS, HEALTH, TICK_RATE, WEAPONS } from '@game/shared';
 import type {
   ClassId,
   KillWeapon,
@@ -251,6 +251,7 @@ export interface UiView {
   countdown: string | null;
   hud: {
     visible: boolean;
+    /** Bar fill, 0..100 percent of HEALTH.maxShield / maxHealth (config/player.ts). */
     shield: number;
     health: number;
     shieldText: string;
@@ -320,6 +321,11 @@ export function damageArcCssDeg(fromDir: number, myYaw: number): number {
 }
 
 const fade = (at: number, now: number, ms: number) => Math.max(0, 1 - (now - at) / ms);
+
+/** HUD bar fill in percent: `value` out of `max`, clamped to 0..100. */
+export function barPercent(value: number, max: number): number {
+  return Math.max(0, Math.min(100, (value / max) * 100));
+}
 
 export function scoreRows(s: UiState): ScoreRow[] {
   return s.players
@@ -429,8 +435,8 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
     countdown,
     hud: {
       visible: screen === 'game' && alive,
-      shield: f ? Math.max(0, Math.min(100, f.shield)) : 0,
-      health: f ? Math.max(0, Math.min(100, f.health)) : 0,
+      shield: f ? barPercent(f.shield, HEALTH.maxShield) : 0,
+      health: f ? barPercent(f.health, HEALTH.maxHealth) : 0,
       shieldText: f ? String(Math.ceil(f.shield)) : '0',
       healthText: f ? String(Math.ceil(f.health)) : '0',
       lowHealth: !!f && f.health <= 30,

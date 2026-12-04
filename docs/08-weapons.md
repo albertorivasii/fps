@@ -1,10 +1,10 @@
 # 08 — Weapons
 
-**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), or SMG (short). Everyone also carries a Pistol and can melee. All guns are hitscan. Headshots multiply damage, a body shot from the sniper kills, and a melee hit removes 100 HP (one full shield).
+**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), or SMG (short). Everyone also carries a Pistol and can melee. All guns are hitscan. Headshots multiply damage, a body shot from the sniper kills, and a melee hit removes 100 HP (a full shield and half the health).
 
 ## Stat table (`packages/shared/src/config/weapons.ts`)
 
-Targets are 200 HP (100 shield + 100 health).
+Targets are 150 HP (50 shield + 100 health).
 
 | | Sniper | Assault Rifle | SMG | Pistol |
 |---|---|---|---|---|
@@ -13,8 +13,8 @@ Targets are 200 HP (100 shield + 100 health).
 | Fire interval | 1.10 s | 100 ms (600 RPM) | 66.7 ms (900 RPM) | 150 ms max (400 RPM) |
 | Body damage | 250 | 25 | 22 | 30 |
 | Headshot multiplier | ×1.0 (already lethal) | ×1.5 | ×1.4 | ×1.5 |
-| Shots to kill (body / head) | 1 / 1 | 8 / 6 | 10 / 7 | 7 / 5 |
-| TTK at full damage (body / head) | instant | 700 / 500 ms | 600 / 400 ms | 900 / 600 ms |
+| Shots to kill (body / head) | 1 / 1 | 6 / 4 | 7 / 5 | 5 / 4 |
+| TTK at full damage (body / head) | instant | 500 / 300 ms | 400 / 267 ms | 600 / 450 ms |
 | Damage falloff | none | 100% to 30 m → 70% at 60 m | 100% to 10 m → 55% at 25 m | 100% to 15 m → 60% at 35 m |
 | Magazine | 5 | 30 | 32 | 12 |
 | Spare mags at spawn | 3 (15) | 3 (90) | 3 (96) | 3 (36) |
@@ -27,10 +27,10 @@ Targets are 200 HP (100 shield + 100 health).
 | Recoil side wobble per shot (max) | 0.5° | 0.04° | 0.07° | 0.3° |
 | Move speed × | 0.92 | 1.00 | 1.05 | 1.05 |
 
-**Design check:** the SMG beats the AR inside about 12 m (600 vs 700 ms). Past about 20 m, SMG falloff means it needs 13+ shots, so the AR wins. The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.35 s ADS lose to anyone who closes the distance.
+**Design check:** the SMG beats the AR inside about 12 m (400 vs 500 ms). Past about 20 m, SMG falloff means it needs 10+ shots, so the AR wins. The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.35 s ADS lose to anyone who closes the distance.
 
 ## Melee
-- **100 damage** (exactly one full shield). No headshot multiplier. Two hits kill a full-HP player, and one hit kills a player whose shield is already broken.
+- **100 damage**: it breaks a full 50 shield and takes 50 health with it. No headshot multiplier. Two hits kill a full-HP player, and one hit kills anyone who has lost 50 HP.
 - Range 2.0 m, short sphere sweep from the eye. 0.9 s cooldown. Can be used with any weapon held. No lunge in v1.
 
 ## Weapon swap
@@ -79,9 +79,9 @@ Before this pass the same test gave, aimed at 20 m: AR 85% standing / 80% strafi
 - Hitscan raycast against the lag-compensated hitboxes (head sphere, body capsule) and static world collision. The first thing hit stops the shot. No wallbang in v1.
 - Headshot = the ray hits the head sphere first.
 
-## Measured time-to-kill (AR and SMG rows after the accuracy pass, 2026-12-04)
+## Measured time-to-kill (150 HP, 2026-12-04)
 
-These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real sim and real combat on test-box, with the shooter scoped (ADS) and standing still and the target standing still at full HP (100 shield + 100 health). Regenerate with `TTK_OUT=<file> pnpm --filter @game/server exec vitest run src/match/ttk.test.ts`.
+These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real sim and real combat on test-box, with the shooter scoped (ADS) and standing still and the target standing still at full HP (50 shield + 100 health). Regenerate with `TTK_OUT=<file> pnpm --filter @game/server exec vitest run src/match/ttk.test.ts`.
 - **Controlled** = aim cancels recoil perfectly.
 - **No control** = the mouse is held still.
 - Each cell is the median / worst of 12 trials, in seconds. "No kill" = no kill within 10 s.
@@ -90,21 +90,23 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 |---|---|---|---|---|---|
 | Sniper | 5–30 m | body / head | 1 shot | instant (after the 0.5 s ADS) | instant |
 | Sniper | 50 m | body / head | 1 shot | instant / 1.10 (4.40) | same |
-| AR | 5 m | body / head | 0.70 / 0.50 | 0.70 / 0.50 | 0.70 / 0.50 |
-| AR | 15 m | body / head | 0.70 / 0.50 | 0.70 / 0.50 | 0.70 (0.80) / 5.42 (no kill) |
-| AR | 30 m | body / head | 0.70 / 0.50 | 0.70 / 0.50 | 0.60 (5.32) / no kill |
-| AR | 50 m | body / head | 0.90 / 0.60 | 0.90 / 0.60 | no kill |
-| SMG | 5 m | body / head | 0.60 / 0.40 | 0.60 / 0.40 | 0.60 / 0.40 |
-| SMG | 15 m | body / head | 0.67 / 0.47 | 0.67 / 0.47 | 0.67 (0.73) / 4.18 (8.03) |
-| SMG | 30 m | body / head | 1.07 / 0.73 | 1.07 / 0.73 | 4.52 (8.30) / no kill |
-| SMG | 50 m | body / head | 1.07 / 0.73 | 1.07 / 1.80 (4.18) | no kill |
-| Pistol | 5–15 m | body / head | 0.90 / 0.60 | 0.90 / 0.60 | same |
-| Pistol | 30 m | body / head | 1.35 / 0.90 | 1.35 / 4.05 (7.80) | same |
-| Pistol | 50 m | body / head | 1.65 / 1.05 | 3.90 (4.50) / 7.95 | same |
+| AR | 5 m | body / head | 0.50 / 0.30 | 0.50 / 0.30 | 0.50 / 0.30 |
+| AR | 15 m | body / head | 0.50 / 0.30 | 0.50 / 0.30 | 0.50 / 0.30 (5.32) |
+| AR | 30 m | body / head | 0.50 / 0.30 | 0.50 / 0.30 | 0.50 / no kill |
+| AR | 50 m | body / head | 0.70 / 0.40 | 0.70 / 0.40 | 5.52 (no kill) / no kill |
+| SMG | 5 m | body / head | 0.40 / 0.27 | 0.40 / 0.27 | 0.40 / 0.27 |
+| SMG | 15 m | body / head | 0.53 / 0.33 | 0.47 / 0.33 | 0.47 (0.60) / 4.05 |
+| SMG | 30 m | body / head | 0.80 / 0.53 | 0.80 / 0.53 | 4.25 (4.38) / no kill |
+| SMG | 50 m | body / head | 0.80 / 0.53 | 0.80 / 1.20 (1.87) | 8.23 (no kill) / no kill |
+| Pistol | 5–15 m | body / head | 0.60 / 0.45 | 0.60 / 0.45 | same |
+| Pistol | 30 m | body / head | 1.05 / 0.60 | 1.05 / 3.30 (4.95) | same |
+| Pistol | 50 m | body / head | 1.20 / 0.75 | 3.30 (3.90) / 4.80 (no kill) | same |
 
-**What changed with the accuracy pass (2026-12-04):** with perfect control the AR and SMG now kill at the ideal time at every range except SMG headshots at 50 m; range is limited by damage falloff, not by spread. With no control, a first body kill still works to about 15 m (AR to about 30 m, where the climb carries shots into the head); past that the climb leaves the target.
+The SMG at 15 m beats its body-shot ideal (0.47 s vs 0.53 s) because one shot lands on the head.
 
-**What changed with tuning (D100/D101):**
+**What changed with the accuracy pass (2026-12-04):** with perfect control the AR and SMG now kill at the ideal time at every range except SMG headshots at 50 m; range is limited by damage falloff, not by spread. With no control, a first body kill on a standing 150 HP target still works to about 30 m with the AR (6 shots is only 1.2° of climb) and about 15 m with the SMG; past that, and on any longer spray, the climb leaves the target.
+
+**What changed with tuning (D100/D101, measured at 200 HP; the times in these notes are from that run):**
 - **Sniper:** it keeps the body one-shot, but scoping in now takes 0.5 s, so close-range quickscopes no longer beat the SMG (0.60 s). Scoped spread is 0.3°, so 50 m headshots sometimes need a second shot.
 - **SMG:** ADS spread went 0.9° → 0.65° (now 0.3°, see above).
 - **AR recoil:** it recovered 25% while firing (`recoilRecoverWhileFiringFrac`; now 0, with a smaller kick instead).

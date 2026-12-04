@@ -4,6 +4,7 @@ import {
   DEG2RAD,
   HEALTH,
   MAX_REWIND_MS,
+  TOTAL_HP,
   decodeServerMessage,
   initPhysics,
   msToTicks,
@@ -124,7 +125,7 @@ describe('hitscan', () => {
     tick(h);
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.62, 10) });
-    expect(b.p.state.shield).toBeCloseTo(100 - 37.5);
+    expect(b.p.state.shield).toBeCloseTo(HEALTH.maxShield - 37.5);
     expect(a.conn.events('hitConfirm')[0]?.headshot).toBe(true);
     expect(h.combat.stats(a.p.id)?.headshots).toBe(1);
   });
@@ -136,7 +137,7 @@ describe('hitscan', () => {
     tick(h);
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, yaw: 0.5 });
-    expect(b.p.state.shield).toBe(100);
+    expect(b.p.state.shield).toBe(HEALTH.maxShield);
     expect(a.conn.events('hitConfirm')).toHaveLength(0);
     expect(h.combat.stats(a.p.id)).toMatchObject({ shotsFired: 1, shotsHit: 0 });
   });
@@ -149,7 +150,7 @@ describe('hitscan', () => {
     tick(h);
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 7) });
-    expect(b.p.state.shield).toBe(100);
+    expect(b.p.state.shield).toBe(HEALTH.maxShield);
   });
 
   it('the nearest player takes the shot', () => {
@@ -160,8 +161,8 @@ describe('hitscan', () => {
     tick(h);
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 5) });
-    expect(near.p.state.shield).toBeLessThan(100);
-    expect(far.p.state.shield).toBe(100);
+    expect(near.p.state.shield).toBeLessThan(HEALTH.maxShield);
+    expect(far.p.state.shield).toBe(HEALTH.maxShield);
   });
 
   it('spawn-protected targets take nothing and no hit marker is sent', () => {
@@ -172,7 +173,7 @@ describe('hitscan', () => {
     tick(h);
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 10) });
-    expect(b.p.state.shield).toBe(100);
+    expect(b.p.state.shield).toBe(HEALTH.maxShield);
     expect(a.conn.events('hitConfirm')).toHaveLength(0);
     expect(h.combat.stats(a.p.id)?.shotsHit).toBe(0);
   });
@@ -185,7 +186,7 @@ describe('hitscan', () => {
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 34) });
     // SMG: 100% to 10 m, 55% at 25 m and beyond. 34 m minus the body radius is past 25 m.
-    expect(b.p.state.shield).toBeCloseTo(100 - 22 * 0.55);
+    expect(b.p.state.shield).toBeCloseTo(HEALTH.maxShield - 22 * 0.55);
   });
 });
 
@@ -206,7 +207,7 @@ describe('kills', () => {
         headshot: false,
       });
     }
-    expect(a.conn.events('hitConfirm')[0]).toMatchObject({ killed: true, damage: 200 });
+    expect(a.conn.events('hitConfirm')[0]).toMatchObject({ killed: true, damage: TOTAL_HP });
     expect(h.kills).toEqual([
       { killerId: a.p.id, victimId: b.p.id, weapon: 'sniper', headshot: false, tick: h.tick - 1 },
     ]);
@@ -263,12 +264,12 @@ describe('melee', () => {
     tick(h);
     tick(h, a.p, { buttons: Button.Melee });
     expect(b.p.state.shield).toBe(0);
-    expect(b.p.state.health).toBe(100);
+    expect(b.p.state.health).toBe(TOTAL_HP - 100); // what the shield doesn't absorb carries over
     expect(a.conn.events('hitConfirm')[0]).toMatchObject({ damage: 100, headshot: false });
     expect(h.combat.stats(a.p.id)?.shotsFired).toBe(0); // melee isn't a shot
     tick(h, a.p, { buttons: 0 });
     tick(h, a.p, { buttons: Button.Melee }); // still cooling down
-    expect(b.p.state.health).toBe(100);
+    expect(b.p.state.health).toBe(TOTAL_HP - 100);
   });
 
   it('two melee hits kill a full-HP player', () => {
@@ -289,7 +290,7 @@ describe('melee', () => {
     const b = addAt(h, 0, 0, 180);
     tick(h);
     tick(h, a.p, { buttons: Button.Melee });
-    expect(b.p.state.shield).toBe(100);
+    expect(b.p.state.shield).toBe(HEALTH.maxShield);
   });
 });
 
@@ -313,7 +314,7 @@ describe('lag compensation', () => {
     }
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 10), renderTick });
-    return b.p.state.shield < 100;
+    return b.p.state.shield < HEALTH.maxShield;
   }
 
   it('hits where the shooter saw the target', () => {
@@ -334,8 +335,9 @@ describe('afterTick', () => {
     a.p.state.shield = 0;
     a.p.state.lastDamageTick = 0;
     for (let i = 0; i < 240 + 60; i++) tick(h);
-    expect(a.p.state.shield).toBeGreaterThan(40);
-    expect(a.p.state.shield).toBeLessThanOrEqual(100);
+    // One second of regen after the delay.
+    expect(a.p.state.shield).toBeGreaterThan(HEALTH.shieldRegenPerSec * 0.8);
+    expect(a.p.state.shield).toBeLessThanOrEqual(HEALTH.maxShield);
   });
 
   it('composeHooks runs every hook and merges drops', () => {

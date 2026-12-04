@@ -2,7 +2,7 @@
 // createGameServer does it, driven only by player inputs. Lobby -> Start -> kills -> live
 // Scoreboard -> join in progress -> score limit -> results -> lobby -> rematch.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Button, PHASES, RESPAWN, initPhysics, secToTicks } from '@game/shared';
+import { Button, PHASES, RESPAWN, TOTAL_HP, initPhysics, secToTicks } from '@game/shared';
 import { Combat } from '../combat';
 import { Room } from '../room/room';
 import type { RoomPlayer } from '../room/registry';
@@ -98,7 +98,11 @@ describe('playtest flow in Node (docs/playtest.md)', () => {
     const sbIdx = cb.sent.findIndex((m) => m.t === 'scoreboard');
     expect(sbIdx).toBeGreaterThan(killIdx);
     const after1 = cb.of('scoreboard').at(-1)!.scores;
-    expect(after1.find((s) => s.id === a.id)).toMatchObject({ kills: 1, deaths: 0, damage: 200 });
+    expect(after1.find((s) => s.id === a.id)).toMatchObject({
+      kills: 1,
+      deaths: 0,
+      damage: TOTAL_HP,
+    });
     expect(after1.find((s) => s.id === b.id)).toMatchObject({ kills: 0, deaths: 1 });
 
     // Respawn after the delay, then a second kill.
@@ -130,7 +134,7 @@ describe('playtest flow in Node (docs/playtest.md)', () => {
     expect(end!.stats[0]).toMatchObject({
       id: a.id,
       kills: SCORE_LIMIT,
-      damageDealt: 200 * SCORE_LIMIT,
+      damageDealt: TOTAL_HP * SCORE_LIMIT,
       shotsHit: SCORE_LIMIT,
     });
     expect(end!.stats.find((s) => s.id === b.id)).toMatchObject({ deaths: SCORE_LIMIT });

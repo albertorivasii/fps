@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEALTH, WEAPONS, secToTicks } from '../config';
+import { HEALTH, TOTAL_HP, WEAPONS, secToTicks } from '../config';
 import { applyDamage, damageAtRange, falloffMult, regenShield } from './damage';
 import { createPlayerState, spawnPlayer } from './state';
 import type { PlayerState } from './types';
@@ -27,8 +27,8 @@ describe('damageAtRange (doc 08 falloff)', () => {
   it('sniper has no falloff', () => {
     expect(damageAtRange('sniper', 500)).toBe(250);
   });
-  it('design check: SMG needs 13+ body shots past 20 m', () => {
-    expect(Math.ceil(200 / damageAtRange('smg', 20))).toBeGreaterThanOrEqual(13);
+  it('design check: SMG needs 10+ body shots past 20 m (150 HP)', () => {
+    expect(Math.ceil(TOTAL_HP / damageAtRange('smg', 20))).toBeGreaterThanOrEqual(10);
   });
 });
 
@@ -52,7 +52,7 @@ describe('applyDamage', () => {
   it('headshot multiplier applies with or without shield', () => {
     const p = fresh();
     applyDamage(p, { base: 25, weapon: 'ar', tick: 1 }, true);
-    expect(p.shield).toBeCloseTo(100 - 37.5);
+    expect(p.shield).toBeCloseTo(HEALTH.maxShield - 37.5);
     const q = fresh();
     q.shield = 0;
     applyDamage(q, { base: 30, weapon: 'pistol', tick: 1 }, true);
@@ -64,7 +64,9 @@ describe('applyDamage', () => {
     const r = applyDamage(p, { base: 100, weapon: 'melee', tick: 1 }, true);
     expect(r.dealt).toBe(100);
     expect(p.shield).toBe(0);
-    expect(p.health).toBe(100);
+    // The part of the hit the shield (50) does not absorb carries into health.
+    expect(p.health).toBe(TOTAL_HP - 100);
+    expect(p.alive).toBe(true);
     expect(applyDamage(p, { base: 100, weapon: 'melee', tick: 2 }, false).killed).toBe(true);
   });
 
@@ -72,15 +74,16 @@ describe('applyDamage', () => {
     const p = fresh();
     const r = applyDamage(p, { base: 250, weapon: 'sniper', tick: 1 }, false);
     expect(r.killed).toBe(true);
-    expect(r.dealt).toBe(200); // overkill is not counted
+    expect(r.dealt).toBe(TOTAL_HP); // overkill is not counted
     expect(p.alive).toBe(false);
     expect(p.health).toBe(0);
   });
 
+  // 150 HP (50 shield + 100 health). At 200 HP these were 8/6, 10/7 and 7/5.
   it.each([
-    ['ar', 8, 6],
-    ['smg', 10, 7],
-    ['pistol', 7, 5],
+    ['ar', 6, 4],
+    ['smg', 7, 5],
+    ['pistol', 5, 4],
   ] as const)('%s kills in %i body / %i head shots at full damage', (w, body, head) => {
     for (const [n, hs] of [
       [body, false],
@@ -100,7 +103,7 @@ describe('applyDamage', () => {
     const p = fresh();
     p.spawnProtectedUntilTick = 60;
     expect(applyDamage(p, { base: 50, weapon: 'ar', tick: 59 }, false).dealt).toBe(0);
-    expect(p.shield).toBe(100);
+    expect(p.shield).toBe(HEALTH.maxShield);
     expect(applyDamage(p, { base: 50, weapon: 'ar', tick: 60 }, false).dealt).toBe(50);
     p.alive = false;
     expect(applyDamage(p, { base: 50, weapon: 'ar', tick: 61 }, false).dealt).toBe(0);
@@ -108,28 +111,32 @@ describe('applyDamage', () => {
 });
 
 describe('regenShield', () => {
-  it('waits 4 s after the last damage, then refills at 50/s (empty to full in 2 s)', () => {
+  it('waits 4 s after the last damage, then refills at 25/s (empty to full in 2 s)', () => {
     const p = fresh();
-    applyDamage(p, { base: 150, weapon: 'ar', tick: 100 }, false);
+    const fullTicks = secToTicks(HEALTH.maxShield / HEALTH.shieldRegenPerSec);
+    expect(fullTicks).toBe(120); // the 2 s refill is deliberate: retune the rate with the shield size
+    applyDamage(p, { base: HEALTH.maxShield + 50, weapon: 'ar', tick: 100 }, false);
     expect(p.shield).toBe(0);
     expect(p.health).toBe(50);
     const delay = secToTicks(HEALTH.shieldRegenDelaySec);
     let tick = 101;
     for (; tick < 100 + delay; tick++) regenShield(p, tick);
     expect(p.shield).toBe(0);
-    for (let i = 0; i < 120; i++, tick++) regenShield(p, tick);
-    expect(p.shield).toBeCloseTo(100);
+    for (let i = 0; i < fullTicks / 2; i++, tick++) regenShield(p, tick);
+    expect(p.shield).toBeCloseTo(HEALTH.maxShield / 2);
+    for (let i = 0; i < fullTicks / 2; i++, tick++) regenShield(p, tick);
+    expect(p.shield).toBeCloseTo(HEALTH.maxShield);
     for (let i = 0; i < 60; i++, tick++) regenShield(p, tick);
-    expect(p.shield).toBe(100);
+    expect(p.shield).toBe(HEALTH.maxShield);
     expect(p.health).toBe(50); // health never regenerates
   });
 
   it('new damage restarts the delay', () => {
     const p = fresh();
-    applyDamage(p, { base: 50, weapon: 'ar', tick: 0 }, false);
+    applyDamage(p, { base: 20, weapon: 'ar', tick: 0 }, false);
     for (let t = 1; t < 239; t++) regenShield(p, t);
     applyDamage(p, { base: 10, weapon: 'ar', tick: 239 }, false);
     regenShield(p, 240);
-    expect(p.shield).toBe(40);
+    expect(p.shield).toBe(HEALTH.maxShield - 30);
   });
 });

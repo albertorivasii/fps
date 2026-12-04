@@ -78,6 +78,11 @@ export interface PlayerState {
   grounded: boolean;
   stance: Stance;
   sprinting: boolean;
+  /**
+   * Fraction of top speed currently lost, 0..1 (MOVEMENT.reversalSlow / landingSlow). Recovers every
+   * step. Not on the wire: the client predicts it, and a wrong value heals itself as it decays.
+   */
+  moveSlow: number;
   /** Index into `map.ladders`, or -1 when not on a ladder. */
   ladder: number;
   mantle: MantleState | null;

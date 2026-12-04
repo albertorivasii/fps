@@ -2,12 +2,12 @@
 // If you change a number here, update the doc in the same commit.
 
 export const HEALTH = {
-  maxShield: 100,
+  maxShield: 50,
   maxHealth: 100,
   /** Shield starts regenerating this long after the last damage taken. */
   shieldRegenDelaySec: 4.0,
   /** Shield regen per second (empty -> full in 2 s). */
-  shieldRegenPerSec: 50,
+  shieldRegenPerSec: 25,
   /** Health never regenerates; it resets on respawn. */
   healthRegenPerSec: 0,
   fallDamage: false,
@@ -25,16 +25,42 @@ export const MOVEMENT = {
   sprintUnlimited: true,
   crouchSpeed: 2.75,
   adsSpeedMult: 0.6,
+  /** Sideways (strafe) top speed as a fraction of forward speed. Diagonals blend on an ellipse. */
+  strafeSpeedMult: 0.85,
+  /** Backpedal top speed as a fraction of forward speed. */
+  backSpeedMult: 0.8,
   /** Reach top speed in about this long. */
   accelTimeSec: 0.1,
   /** Stop from top speed in about this long. */
   stopTimeSec: 0.08,
-  /** Derived: walkSpeed / accelTimeSec (m/s^2). */
+  /** Derived: walkSpeed / accelTimeSec (m/s^2). Speeds you up along the direction you are pushing. */
   groundAccel: 5.5 / 0.1,
-  /** Derived: walkSpeed / stopTimeSec (m/s^2). */
+  /**
+   * Derived: walkSpeed / stopTimeSec (m/s^2). Braking: removes speed when no key is held, and - while a
+   * key is held - any ground velocity that is sideways to, or against, the pushed direction.
+   */
   groundFriction: 5.5 / 0.08,
-  /** Air acceleration is this fraction of ground acceleration. */
-  airControl: 0.3,
+  /** Air acceleration is this fraction of ground acceleration. Low: a jump is a committed arc. */
+  airControl: 0.1,
+  /**
+   * Move slow (`PlayerState.moveSlow`, 0..1): a short penalty that cuts top speed by that fraction and
+   * recovers at `slowRecoverPerSec`. Landing and reversing direction set it; they never stack past the
+   * larger of the two.
+   */
+  slowRecoverPerSec: 1.0,
+  /** Pushing against ground velocity faster than this (m/s) counts as a direction reversal. */
+  reversalMinSpeed: 2.0,
+  /** Move slow set while reversing (held until the old velocity is braked below reversalMinSpeed). */
+  reversalSlow: 0.35,
+  /**
+   * Hitting the ground faster than this (m/s, downward) counts as a landing.
+   * Derived: sqrt(2 * gravity * stepUpHeight), so dropping one step height (0.4 m) is not a landing.
+   */
+  landingMinFallSpeed: Math.sqrt(2 * 20 * 0.4),
+  /** Move slow set on landing; horizontal speed is also cut by this fraction on impact. */
+  landingSlow: 0.35,
+  /** Jump velocity is scaled by (1 - moveSlow * this): jumps chained off a landing are lower. */
+  slowJumpFactor: 1.0,
   jumpHeight: 1.0,
   gravity: 20,
   /** Derived: sqrt(2 * gravity * jumpHeight). */
