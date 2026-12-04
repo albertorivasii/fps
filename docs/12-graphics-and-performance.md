@@ -8,7 +8,10 @@
 - **Textures:** KTX2 (Basis Universal) for GPU compression, tiling 2K materials, and triplanar or box UVs auto-generated for brushes.
 - **Geometry:** greybox brushes are merged per material into a few large meshes, which keeps draw calls low. Props are instanced.
 - Distance fog per map to hide the skybox seam and suit each mood.
-- Optional post-processing (High only): SMAA, light bloom, and SSAO at half resolution.
+- Post-processing (D129, `render/post.ts`), Medium and High only: SSAO at half resolution from the scene's own depth (no second scene draw), one composite pass (AO, ACES, per-environment grade, vignette, dither), SMAA, and light bloom on High. Low draws straight to the canvas. Measured on an Apple M5 at 1080p: Medium 2.4 → 2.6–2.9 ms a frame.
+- Surface detail (D130, `render/surface.ts`): world-space variation, anti-tiling, weathering streaks, plaster patches and puddles, injected into the map materials' shaders. Shader math plus one extra albedo read; same on every preset.
+- Ground scatter (D131, `render/scatter.ts`): pebbles, weeds and litter on open floor, merged into the map meshes. Full detail only (Medium and High).
+- Avatars and guns (D133, `render/modelMerge.ts`): each model is merged into one mesh with a palette texture on load, so a player costs 2 draws (body, gun) plus their shadows, and avatars are frustum-culled with a fixed sphere.
 
 ## Presets
 
@@ -17,7 +20,8 @@
 | Render scale | 0.75 | 1.0 | 1.0 (devicePixelRatio up to 2) |
 | Shadow map | off / 1024 | 2048 | 4096 |
 | Texture size | 1K | 2K | 2K |
-| Post (SMAA, bloom, SSAO) | none | SMAA | all |
+| Post (SMAA, bloom, SSAO) | none | SMAA + SSAO | all |
+| Canvas MSAA | no | no (SMAA instead) | no (SMAA instead) |
 | Muzzle flash light | no | no | yes |
 
 ## Budgets

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { MapEnvironment } from '@game/shared';
 import { loadHdr, loadKtx2, loadManifest, skyYaw } from './assets';
+import type { PostLook } from './post';
 import type { GraphicsPreset } from './presets';
 
 /**
@@ -24,6 +25,8 @@ export interface EnvLook {
   horizonGlow: number;
   /** Hemisphere fill light intensity. */
   hemi: number;
+  /** Ground colour of the hemisphere fill (light bounced off the floor). Default: fog colour × 0.6. */
+  bounce?: string;
   /** `scene.environmentIntensity` with the gradient sky, then with the HDRI. */
   iblGradient: number;
   iblHdri: number;
@@ -33,6 +36,8 @@ export interface EnvLook {
   shadowRadius: number;
   /** Move the HDRI's sun to the map sun's elevation (see `skyWarp`). Off when the sky has no clear sun. */
   matchSunElevation: boolean;
+  /** Grading and AO (`post.ts`); fields left out use `DEFAULT_POST_LOOK`. Medium and High only. */
+  post: Partial<PostLook>;
 }
 
 export const ENV_LOOKS: Record<string, EnvLook> = {
@@ -44,12 +49,22 @@ export const ENV_LOOKS: Record<string, EnvLook> = {
     sunDisc: 4,
     sunGlow: 0.25,
     horizonGlow: 0,
-    hemi: 0.35,
+    // Bright sand throws warm light back up into shaded walls and under awnings.
+    hemi: 0.5,
+    bounce: '#c79a66',
     iblGradient: 0.8,
     iblHdri: 1,
     viewmodelIbl: 0.8,
     shadowRadius: 1,
     matchSunElevation: true,
+    // Hot and bright: warm highlights, slightly cool shade so walls separate from the sand.
+    post: {
+      contrast: 1.1,
+      saturation: 1.08,
+      shadowTint: '#eef2ff',
+      highlightTint: '#fff6e8',
+      vignette: 0.25,
+    },
   },
   // Poly Haven "overcast_soil_puresky": flat grey daylight. Most of the light is the sky, the sun only
   // hints at a direction, and shadows are soft.
@@ -66,6 +81,15 @@ export const ENV_LOOKS: Record<string, EnvLook> = {
     viewmodelIbl: 0.8,
     shadowRadius: 2.5,
     matchSunElevation: false,
+    // Flat grey light gets most of its shape from AO; a touch more contrast, cool shade.
+    post: {
+      contrast: 1.1,
+      saturation: 0.95,
+      shadowTint: '#e8eef6',
+      highlightTint: '#fffaf2',
+      vignette: 0.28,
+      ao: 1,
+    },
   },
   // Poly Haven "small_harbour_sunset": hazy golden hour over water. Its sky is close to neutral (measured
   // sky light R:G:B about 0.72:0.78:0.95, with the sun 1.03:0.94:1.01), so shade reads grey-warm, not blue;
@@ -84,6 +108,15 @@ export const ENV_LOOKS: Record<string, EnvLook> = {
     viewmodelIbl: 0.8,
     shadowRadius: 1.5,
     matchSunElevation: true,
+    // Golden hour: warm highlights against teal-ish shade.
+    post: {
+      contrast: 1.08,
+      saturation: 1.0,
+      shadowTint: '#e6eef4',
+      highlightTint: '#fff0dc',
+      vignette: 0.3,
+      bloom: 0.25,
+    },
   },
 };
 
@@ -356,7 +389,8 @@ export function setupEnvironment(
   (envSky.material as THREE.Material).dispose();
 
   // Ground bounce: a hemisphere from the sky and the fog/ground color.
-  const hemi = new THREE.HemisphereLight(zenith, fogColor.clone().multiplyScalar(0.6), look.hemi);
+  const ground = look.bounce ? new THREE.Color(look.bounce) : fogColor.clone().multiplyScalar(0.6);
+  const hemi = new THREE.HemisphereLight(zenith, ground, look.hemi);
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(sunColor, env.sun.intensity);

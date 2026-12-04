@@ -5,6 +5,7 @@
 // are posed on top of the clips by avatarPose.ts.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeSkinned, mergeStatic, paletteOf, tintedPalette } from './modelMerge';
 import { BODY, HITBOX } from '@game/shared';
 import type { WeaponId } from '@game/shared';
 import { loadManifest, loadModel } from './assets';
@@ -62,6 +63,16 @@ export function pickMove(vx: number, vz: number, yaw: number): { move: Move; spe
   return { move: speed < 3 ? 'walk' : 'run', speed };
 }
 
+/** Bind-pose sphere of a skinned part, enlarged to hold every animated pose (crouch, run, death). */
+export const AVATAR_SPHERE_SCALE = 1.6;
+
+export function avatarSphere(g: THREE.BufferGeometry): THREE.Sphere {
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  const s = g.boundingSphere!.clone();
+  s.radius *= AVATAR_SPHERE_SCALE;
+  return s;
+}
+
 export class Soldier {
   readonly root: THREE.Object3D;
   private readonly mixer: THREE.AnimationMixer;
@@ -72,6 +83,7 @@ export class Soldier {
   readonly gunHolder = new THREE.Group();
   private gunId: WeaponId | null = null;
   private readonly materials: THREE.Material[] = [];
+  private readonly textures: THREE.Texture[] = [];
   dead = false;
 
   constructor(
@@ -83,11 +95,18 @@ export class Soldier {
       if (!(o instanceof THREE.Mesh)) return;
       o.castShadow = true;
       o.receiveShadow = true;
-      // Skinned bounds follow the bind pose, not the animation; never cull a visible player.
-      o.frustumCulled = false;
+      // Skinned bounds follow the bind pose, not the animation, so give skinned parts a fixed sphere big
+      // enough for every clip (tested) instead of turning culling off: players behind the camera or out
+      // of the sun's shadow frustum then cost no draws (D133).
+      if (o instanceof THREE.SkinnedMesh) o.boundingSphere = avatarSphere(o.geometry);
       // Per-avatar uniform color so players can be told apart (doc 12).
       const mat = (o.material as THREE.MeshStandardMaterial).clone();
-      if (mat.name === 'Swat') mat.color.lerp(new THREE.Color(color), 0.45);
+      const palette = paletteOf(mat);
+      if (palette) {
+        // Merged model (D133): tint the uniform's texel in this soldier's own copy of the palette.
+        mat.map = tintedPalette(palette, 'Swat', color, 0.45);
+        this.textures.push(mat.map);
+      } else if (mat.name === 'Swat') mat.color.lerp(new THREE.Color(color), 0.45);
       o.material = mat;
       this.materials.push(mat);
     });
@@ -160,6 +179,7 @@ export class Soldier {
   dispose(): void {
     this.mixer.stopAllAction();
     for (const m of this.materials) m.dispose();
+    for (const t of this.textures) t.dispose();
   }
 }
 
@@ -327,12 +347,15 @@ export class PlayerAvatars {
     if (!manifest || !soldier) return;
     try {
       const gltf = await loadModel(renderer, soldier.file);
+      mergeSkinned(gltf.scene);
       const guns = new Map<WeaponId, THREE.Object3D>();
       await Promise.all(
         (['sniper', 'ar', 'smg', 'pistol'] as const).map(async (id) => {
           const f = manifest.models[id]?.file;
           if (!f) return;
-          const g = (await loadModel(renderer, f)).scene;
+          // A clone: the cached scene is shared with the viewmodel.
+          const g = (await loadModel(renderer, f)).scene.clone();
+          mergeStatic(g);
           g.traverse((o) => {
             if (o instanceof THREE.Mesh) o.castShadow = true;
           });

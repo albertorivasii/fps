@@ -5,6 +5,7 @@ import type { MapData } from '@game/shared';
 import { GeometryBuilder } from './geometryBuilder';
 import { LADDER_MATERIAL, addRamp, buildMap } from './mapBuilder';
 import { AO_MATERIAL } from './mapDetail';
+import { PAPER_MATERIAL, VEGETATION_MATERIAL } from './scatter';
 
 /** Every face normal should point away from the solid's center. */
 function expectOutwardNormals(g: THREE.BufferGeometry) {
@@ -98,7 +99,8 @@ describe('buildMap', () => {
     ]);
     if (map.ladders.length) materials.add(LADDER_MATERIAL);
     // The dressing adds its own few: crate battens (wood) and the contact-shadow overlay.
-    const extras = new Set(['wood', AO_MATERIAL]);
+    // Ground scatter adds grit (concrete on asphalt), weeds and paper.
+    const extras = new Set(['wood', 'concrete', AO_MATERIAL, VEGETATION_MATERIAL, PAPER_MATERIAL]);
     for (const name of materials) expect(built.meshes.has(name)).toBe(true);
     for (const name of built.meshes.keys())
       expect(materials.has(name) || extras.has(name), name).toBe(true);
@@ -106,7 +108,8 @@ describe('buildMap', () => {
     expect(built.stats.drawCalls).toBe(built.meshes.size);
     for (const [name, m] of built.meshes) {
       // The overlay is a blended decal: it must not cast, and darkening it again would double up.
-      expect(m.castShadow).toBe(name !== AO_MATERIAL);
+      const scatter = name === VEGETATION_MATERIAL || name === PAPER_MATERIAL;
+      expect(m.castShadow).toBe(name !== AO_MATERIAL && !scatter);
       expect(m.receiveShadow).toBe(name !== AO_MATERIAL);
     }
     built.dispose();

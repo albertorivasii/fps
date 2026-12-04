@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { loadKtx2, loadManifest, resFor } from './assets';
 import type { ArtManifest, AssetFile, TextureRes } from './assets';
+import { applySurface, surfaceFor } from './surface';
 
 export interface MaterialSpec {
   color: string;
@@ -83,7 +84,7 @@ export interface TexturedSpec {
 export const FLAT_BY_DESIGN: ReadonlySet<string> = new Set(['storefront_glass', 'ladder']);
 
 /** Container paint: tints of the one neutral-grey corrugated set (sources.json `neutral`). */
-const CONTAINER = { set: 'container', tileM: 3, metalness: 0.15, gain: 1.3 } as const;
+const CONTAINER = { set: 'container', tileM: 3, metalness: 0.15, gain: 1.15 } as const;
 
 /** Map material name -> texture set. Names without an entry (or prefix entry) stay flat-colored. */
 export const TEXTURED: Record<string, TexturedSpec> = {
@@ -131,10 +132,10 @@ export const TEXTURED: Record<string, TexturedSpec> = {
   // drydock
   concrete_wet: { set: 'concrete', tileM: 2, tint: '#9a9da1', roughness: 0.4, normalScale: 0.7 },
   container: { ...CONTAINER },
-  container_red: { ...CONTAINER, tint: '#b5362b' },
-  container_blue: { ...CONTAINER, tint: '#2b63ad' },
-  container_green: { ...CONTAINER, tint: '#35874f' },
-  container_yellow: { ...CONTAINER, tint: '#e0ac1c' },
+  container_red: { ...CONTAINER, tint: '#a8402f' },
+  container_blue: { ...CONTAINER, tint: '#36639a' },
+  container_green: { ...CONTAINER, tint: '#3f7a52' },
+  container_yellow: { ...CONTAINER, tint: '#cfa233' },
   ship_hull: { set: 'metal', tileM: 5, tint: '#6f7f92' },
   steel_grating: { set: 'steel_grating', tileM: 1 },
 };
@@ -211,6 +212,7 @@ export class MaterialLibrary {
         metalness: spec.metalness,
         envMapIntensity: spec.envMapIntensity ?? 1,
       });
+      applySurface(m, surfaceFor(name, FLAT_BY_DESIGN.has(name)));
       this.cache.set(name, m);
       if (this.art && this.res) void this.textureLate(name, m, this.res);
     }

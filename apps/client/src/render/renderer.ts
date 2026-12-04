@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { PRESETS, pixelRatioFor } from './presets';
 import type { GraphicsPreset, PresetId } from './presets';
+import { PostPipeline } from './post';
+import type { FrameStats, PostLook } from './post';
 
 export interface GameRenderer {
   readonly three: THREE.WebGLRenderer;
@@ -11,13 +13,22 @@ export interface GameRenderer {
   setPreset(id: PresetId): void;
   /** Called on every resize with the new CSS size. */
   onResize(cb: (width: number, height: number) => void): () => void;
+  /** Draws the scene, then `overlay` (the viewmodel), through the preset's post-processing. */
+  renderFrame(
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    overlay?: () => void,
+  ): FrameStats;
+  /** Grading and AO for the map's environment (`EnvLook.post`). */
+  setPostLook(look: Partial<PostLook>): void;
   dispose(): void;
 }
 
 export function createRenderer(container: HTMLElement, presetId: PresetId): GameRenderer {
   let preset = PRESETS[presetId];
+  // No MSAA on the canvas: Medium and High anti-alias in post (SMAA), and Low never had it.
   const three = new THREE.WebGLRenderer({
-    antialias: preset.antialias,
+    antialias: false,
     powerPreference: 'high-performance',
     stencil: false,
   });
@@ -30,6 +41,8 @@ export function createRenderer(container: HTMLElement, presetId: PresetId): Game
   canvas.style.width = '100%';
   canvas.style.height = '100%';
   container.appendChild(canvas);
+  const post = new PostPipeline(three, preset);
+  const buf = new THREE.Vector2();
 
   const resizeListeners = new Set<(w: number, h: number) => void>();
   const applySize = () => {
@@ -37,10 +50,13 @@ export function createRenderer(container: HTMLElement, presetId: PresetId): Game
     const h = container.clientHeight || window.innerHeight;
     three.setPixelRatio(pixelRatioFor(preset, window.devicePixelRatio || 1));
     three.setSize(w, h, false);
+    three.getDrawingBufferSize(buf);
+    post.setSize(buf.x, buf.y);
     for (const cb of resizeListeners) cb(w, h);
   };
   const applyPreset = () => {
     three.shadowMap.enabled = preset.shadowMapSize > 0;
+    post.setPreset(preset);
     applySize();
   };
   applyPreset();
@@ -79,7 +95,14 @@ export function createRenderer(container: HTMLElement, presetId: PresetId): Game
       cb(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
       return () => resizeListeners.delete(cb);
     },
+    renderFrame(scene, camera, overlay) {
+      return post.render(scene, camera, overlay);
+    },
+    setPostLook(look) {
+      post.setLook(look);
+    },
     dispose() {
+      post.dispose();
       ro.disconnect();
       dprQuery?.removeEventListener('change', onDpr);
       three.dispose();

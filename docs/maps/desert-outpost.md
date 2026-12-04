@@ -31,7 +31,7 @@
 
 ## Look
 - Sand, sun-bleached adobe, rusted corrugated metal, and faded canvas awnings.
-- Hard midday sun with strong shadows. Heat haze in the distance (fog only, no post-processing).
+- Hard midday sun with strong shadows. A light haze in the distance (fog), plus the warm grade of D129 on Medium and High.
 - Palette: tan and ochre with teal accents on doors, which double as callout landmarks.
 
 ## Callouts (for the kill feed and players)
@@ -86,7 +86,7 @@ Every brush also gets a baked dark-to-light gradient up its sides, a slight per-
 
 A test fails if a prop taller than 0.3 m with a footprint is placed away from a wall, or within 1.5 m of a spawn.
 
-**Fog:** near 60 → 45 m, far 140 → 160 m, so the far perimeter wall picks up some haze (about 13% at 60 m) and the mesas fade out behind it.
+**Fog:** 90–420 m (D132; was 45–160 m). Clear desert air: at 160 m the mesas had faded to flat beige cut-outs, so they now keep their rock texture and only pick up a light haze. Colour `#cfc3ad`.
 
 **Cost:** 32.8k triangles and 20 draw calls for the whole map (was 3.4k and 10). `buildMap(map, materials, { detail: 'low' })` drops the trim, frames and battens: 22.1k triangles, same draw calls.
 

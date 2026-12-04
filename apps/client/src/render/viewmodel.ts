@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { WEAPON_IDS, WEAPONS } from '@game/shared';
 import type { WeaponId } from '@game/shared';
 import { loadManifest, loadModel } from './assets';
+import { mergeStatic } from './modelMerge';
 import { easeAds } from './fpCamera';
 import {
   WEAPON_RIGS,
@@ -120,7 +121,9 @@ export class Viewmodel {
         const art = manifest.models[id];
         if (!art || art.kind !== 'weapon') return;
         try {
-          this.attachModel(id, (await loadModel(renderer, art.file)).scene.clone());
+          const model = (await loadModel(renderer, art.file)).scene.clone();
+          mergeStatic(model); // one draw per gun (D133)
+          this.attachModel(id, model);
         } catch (err) {
           console.warn(`viewmodel ${id} failed to load`, err);
         }

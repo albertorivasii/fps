@@ -71,6 +71,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   const built = buildMap(map, materials, { detail: gr.preset.id === 'low' ? 'low' : 'full' });
   scene.add(built.root);
   const lighting = setupEnvironment(scene, gr.three, map.environment, built.aabb, gr.preset);
+  gr.setPostLook(lighting.look.post);
   // Art (track I) streams in after the first frame; flat colors and box guns until then.
   void materials.loadTextures(gr.three, gr.preset.textureSize);
 
@@ -291,11 +292,13 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
     );
 
     avatars.update(dt);
-    gr.three.render(scene, fp.camera);
-    // Read stats before the viewmodel pass resets them.
-    const worldCalls = gr.three.info.render.calls;
-    const worldTris = gr.three.info.render.triangles;
-    if (!noclip) viewmodel.render(gr.three);
+    const world = gr.renderFrame(
+      scene,
+      fp.camera,
+      noclip ? undefined : () => viewmodel.render(gr.three),
+    );
+    const worldCalls = world.calls;
+    const worldTris = world.triangles;
 
     if (fps.tick(dt) && opts.hud) {
       const p = player.pos;

@@ -188,7 +188,9 @@ const mesa: PropDef = {
     const sand = ctx.get('sand');
     const base = blobLoop(11, 15, 15, seed, 0.22);
     const k = 0.85 + 0.2 * hash01(seed, 5);
-    tint(sand, 0.92);
+    // Warm, darker red-brown like the HDRI's hills behind them: pale mesas read as flat cut-outs.
+    const warm: V3 = [1.05, 0.78, 0.6];
+    tint(sand, 0.7, warm);
     prism(sand, base, -3, 6.5, {
       topLoop: scaleLoop(base, 0.7),
       skipTop: true,
@@ -196,7 +198,7 @@ const mesa: PropDef = {
       base: 0.8,
     });
     tint(sand, 1);
-    tint(rockG, k);
+    tint(rockG, k * 0.95, warm);
     prism(rockG, scaleLoop(base, 0.7), 6.5, 18, {
       topLoop: scaleLoop(base, 0.62),
       skipBottom: true,
@@ -206,7 +208,7 @@ const mesa: PropDef = {
       const cap = blobLoop(8, 5.5, 4.5, seed + 1, 0.25).map(
         (p) => [p[0] + 2 - 4 * hash01(seed, 7), p[1] + 1.5] as XZ,
       );
-      tint(rockG, k * 0.92);
+      tint(rockG, k * 0.88, warm);
       prism(rockG, cap, 18, 23, { topLoop: scaleLoop(cap, 0.85), skipBottom: true, base: 0.75 });
     }
     tint(rockG, 1);

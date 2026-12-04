@@ -13,6 +13,9 @@ import { PROP_MODELS, propDef } from './props';
 const desert = maps['desert-outpost'];
 const base = maps['test-box'];
 
+/** Single-brush fixtures measure one object's bounds, so the floor around it stays clean. */
+const NO_SCATTER = { scatter: false } as const;
+
 /** A floor and one brush on it. */
 function single(brush: MapBrush, extra: Partial<MapData> = {}): MapData {
   return {
@@ -186,7 +189,7 @@ describe('map dressing is render-only', () => {
 
   it.each(SHAPES)('draws a %s inside its collision box, with its top where you stand', (_n, b) => {
     for (const detail of ['full', 'low'] as const) {
-      const built = buildMap(single(b), undefined, { detail });
+      const built = buildMap(single(b), undefined, { detail, scatter: false });
       const box = boundsOf(built, ['asphalt']);
       expect(box.isEmpty()).toBe(false);
       // Trim may sit a few centimetres proud; nothing may stick out further than that.
@@ -213,7 +216,7 @@ describe('map dressing is render-only', () => {
       tags: ['platform', 'roof'],
     };
     expect(styleFor(roof)).toBe('slab');
-    const built = buildMap(single(roof));
+    const built = buildMap(single(roof), undefined, NO_SCATTER);
     const box = boundsOf(built, ['asphalt']);
     expect(box.min.x).toBeCloseTo(-0.05, 5);
     expect(box.max.z).toBeCloseTo(6.05, 5);
@@ -231,7 +234,9 @@ describe('map dressing is render-only', () => {
     expect(styleFor(canopy)).toBe('slab');
     expect(styleFor({ ...canopy, material: 'canvas' })).toBe('awning');
     // No stripes, valance or poles reaching down from a steel arm.
-    expect(boundsOf(buildMap(single(canopy)), ['asphalt']).min.y).toBeGreaterThan(4.8);
+    expect(
+      boundsOf(buildMap(single(canopy), undefined, NO_SCATTER), ['asphalt']).min.y,
+    ).toBeGreaterThan(4.8);
 
     const chassis: MapBrush = {
       min: [0, 0, 0],
@@ -360,7 +365,7 @@ describe('map dressing is render-only', () => {
         tags: ['wall', 'perimeter', 'ship'],
       };
       expect(styleFor(ship)).toBe('hull');
-      const built = buildMap(single(ship, { bounds }));
+      const built = buildMap(single(ship, { bounds }), undefined, NO_SCATTER);
       // The red boot-top is a skin on the inward face, up to 1.3 m.
       const boot = built.meshes.get('rusted_metal')!.geometry.boundingBox!;
       expect(boot.max.y).toBeCloseTo(1.3, 4);
@@ -497,7 +502,7 @@ describe('props', () => {
       (b) => b.min[1] === tank.pos[1] && (b.min[0] + b.max[0]) / 2 === tank.pos[0],
     )!;
     expect(brush).toBeDefined();
-    const built = buildMap(single(brush, { props: [tank] }));
+    const built = buildMap(single(brush, { props: [tank] }), undefined, NO_SCATTER);
     const box = boundsOf(built, ['asphalt']);
     // Round tank inscribed in the square box; only its cone roof rises above (out of reach).
     expect(box.min.x).toBeGreaterThanOrEqual(brush.min[0] - 0.03);

@@ -18,6 +18,7 @@ import {
 import type { DetailCtx, DetailLevel } from './mapDetail';
 import { MaterialLibrary } from './materials';
 import { FALLBACK_PROP, propDef } from './props';
+import { PAPER_MATERIAL, VEGETATION_MATERIAL, scatterGround } from './scatter';
 
 export const LADDER_MATERIAL = 'ladder';
 /** Key prefix in `BuiltMap.meshes` for scenery outside the map bounds. */
@@ -29,6 +30,8 @@ export interface BuildMapOptions {
    * shading and contact shadows but drops the small parts. Same draw calls either way.
    */
   detail?: DetailLevel;
+  /** Ground scatter (`scatter.ts`) on full detail. Default true; tests of single brushes turn it off. */
+  scatter?: boolean;
 }
 
 export interface BuiltMap {
@@ -129,6 +132,24 @@ function ownMaterial(name: string): THREE.Material | null {
       roughness: 0.6,
       metalness: 0.1,
       vertexColors: true,
+    });
+  if (name === VEGETATION_MATERIAL)
+    return new THREE.MeshStandardMaterial({
+      name,
+      color: 0xffffff, // the builder tint carries the colour
+      roughness: 0.85,
+      metalness: 0,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    });
+  if (name === PAPER_MATERIAL)
+    return new THREE.MeshStandardMaterial({
+      name,
+      color: 0xffffff,
+      roughness: 0.9,
+      metalness: 0,
+      vertexColors: true,
+      side: THREE.DoubleSide,
     });
   if (name === AO_MATERIAL)
     return new THREE.MeshBasicMaterial({
@@ -244,6 +265,7 @@ export function buildMap(
   }
 
   dressBrushes(ctx, new Set(fitted.values()));
+  if (opts.scatter !== false) scatterGround(ctx);
   for (const r of map.ramps) {
     const g = get(r.material);
     // Match the tone of the tessellated floor it meets.
@@ -303,8 +325,10 @@ export function buildMap(
     }
     const mesh = new THREE.Mesh(geom, material);
     mesh.name = `map:${map.id}:${key}`;
-    // Backdrop scenery sits outside the fitted shadow camera, so it neither casts nor receives.
-    mesh.castShadow = !backdrop && !overlay;
+    // Backdrop scenery sits outside the fitted shadow camera, so it neither casts nor receives. Ground
+    // scatter is too small and thin to cast a useful shadow.
+    const litter = name === VEGETATION_MATERIAL || name === PAPER_MATERIAL;
+    mesh.castShadow = !backdrop && !overlay && !litter;
     mesh.receiveShadow = !backdrop && !overlay;
     mesh.matrixAutoUpdate = false;
     if (overlay) mesh.renderOrder = 1;

@@ -9,9 +9,9 @@
       "intensity": 3.2
     },
     "fog": {
-      "color": "#d8c3a0",
-      "near": 45,
-      "far": 160
+      "color": "#cfc3ad",
+      "near": 90,
+      "far": 420
     }
   },
   "brushes": [

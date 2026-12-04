@@ -12,9 +12,7 @@ export interface GraphicsPreset {
   shadowMapSize: number;
   /** Max texture size the art pass should load (track I). */
   textureSize: 1024 | 2048;
-  /** MSAA on the default framebuffer. Stands in for SMAA until post-processing exists. Applies at startup only. */
-  antialias: boolean;
-  /** Post-processing passes (not built yet; flags for later). */
+  /** Post-processing passes (`post.ts`). Low has none and draws straight to the canvas. */
   post: { smaa: boolean; bloom: boolean; ssao: boolean };
   muzzleFlashLight: boolean;
 }
@@ -26,7 +24,6 @@ export const PRESETS: Record<PresetId, GraphicsPreset> = {
     maxPixelRatio: 1,
     shadowMapSize: 1024,
     textureSize: 1024,
-    antialias: false,
     post: { smaa: false, bloom: false, ssao: false },
     muzzleFlashLight: false,
   },
@@ -36,8 +33,7 @@ export const PRESETS: Record<PresetId, GraphicsPreset> = {
     maxPixelRatio: 1,
     shadowMapSize: 2048,
     textureSize: 2048,
-    antialias: true,
-    post: { smaa: true, bloom: false, ssao: false },
+    post: { smaa: true, bloom: false, ssao: true },
     muzzleFlashLight: false,
   },
   high: {
@@ -46,7 +42,6 @@ export const PRESETS: Record<PresetId, GraphicsPreset> = {
     maxPixelRatio: 2,
     shadowMapSize: 4096,
     textureSize: 2048,
-    antialias: true,
     post: { smaa: true, bloom: true, ssao: true },
     muzzleFlashLight: true,
   },

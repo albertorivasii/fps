@@ -54,6 +54,25 @@ The session-3 worktrees and `track/*` branches listed here before no longer exis
 - Docker build still never run (no Docker on the dev machine).
 - Agent worktrees remain under `.claude/worktrees/` and can be removed.
 
+## Session 5 (2026-12-03): map look pass, uncommitted on `main`
+
+Goal from the user: maps that look "not quite AAA, but not CS 1.6", on an average laptop (integrated GPU).
+
+| What | Notes |
+|---|---|
+| Post-processing on Medium/High: half-res SSAO from scene depth, grade, vignette, SMAA, bloom on High | D129. Low unchanged |
+| Surface shader layer: variation, anti-tiling, streaks, plaster patches, puddles | D130 |
+| Ground scatter: pebbles, weeds, litter | D131. Full detail only |
+| Desert fog/mesas, warm bounce, faded containers | D132 |
+| Perf: avatar and gun models merged (9 → 1 and 3–5 → 1 meshes), avatars culled again | D133. 350–405 → 70–99 draws in the sandbox, about −0.7 ms |
+
+**State:** 635 tests pass; typecheck, lint and build green (macOS). All three maps checked in the offline sandbox (headless Chrome, Metal, 1280×720 and 1920×1080, Medium and High). Cost on an Apple M5 at 1080p: Medium 2.4 → 2.6–2.9 ms a frame; Low untouched.
+
+**Open:**
+- Not measured on an integrated-GPU laptop yet; if Medium is too heavy there, drop SSAO to High only (one line in `presets.ts`).
+- Next perf candidate: the sun's shadow map redraws the whole static map every frame; caching the static part and redrawing only players would cut the shadow pass on integrated GPUs.
+- Puddles reflect the blurred sky only (no screen-space reflections, by design for the laptop target).
+
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
 2. **Integration playtest:** 2–6 browser tabs on Desert Outpost, a full match from lobby to results.

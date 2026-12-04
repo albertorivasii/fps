@@ -83,7 +83,7 @@ export function hash01(a: number, b = 0, c = 0): number {
 }
 
 /** Smooth 0..1 value noise over the ground plane. */
-function valueNoise(x: number, z: number, period: number, seed: number): number {
+export function valueNoise(x: number, z: number, period: number, seed: number): number {
   const fx = x / period,
     fz = z / period;
   const ix = Math.floor(fx),

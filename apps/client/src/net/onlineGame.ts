@@ -312,6 +312,7 @@ export class OnlineGame {
       this.gr.preset,
     );
     this.viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
+    this.gr.setPostLook(lighting.look.post);
     void lighting.ready.then(() => {
       if (this.view?.scene === scene)
         this.viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
@@ -467,8 +468,6 @@ export class OnlineGame {
         (adsT > 0 ? 1 + (this.input.currentSettings.adsSensitivityMult - 1) * adsT : 1),
     );
 
-    this.gr.three.render(view.scene, this.fp.camera);
-    const calls = this.gr.three.info.render.calls;
     if (alive) {
       const invQ = new THREE.Quaternion().copy(this.fp.camera.quaternion).invert();
       const sun = new THREE.Vector3(...view.map.environment.sun.dir)
@@ -490,8 +489,12 @@ export class OnlineGame {
         sun,
         dt,
       );
-      this.viewmodel.render(this.gr.three);
     }
+    const { calls } = this.gr.renderFrame(
+      view.scene,
+      this.fp.camera,
+      alive ? () => this.viewmodel.render(this.gr.three) : undefined,
+    );
 
     const fpsUpdated = this.fps.tick(dt);
     this.opts.hooks?.frame?.(this.localFrame(now, effZoom));
