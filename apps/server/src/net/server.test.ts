@@ -1,8 +1,12 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import {
+  Button,
+  MELEE,
   PROTOCOL_VERSION,
+  TOTAL_HP,
   decodeServerMessage,
+  encodeInput,
   encodeJson,
   encodePing,
   initPhysics,
@@ -170,5 +174,49 @@ describe('game server', () => {
     host.ws.send(encodeJson({ t: 'kick', playerId: guestId }));
     expect(await guest.closed).toBe(4006);
     expect(guest.msgs.at(-1)).toEqual({ t: 'kicked' });
+  }, 10_000);
+
+  it('melee over real sockets: a binary input with the Melee bit (V) hits for 100 (D147)', async () => {
+    await boot();
+    const host = raw();
+    const guest = raw();
+    await Promise.all([host.opened, guest.opened]);
+    host.ws.send(join('letmein', 'Host'));
+    await new Promise((r) => setTimeout(r, 50));
+    guest.ws.send(join('letmein', 'Guest'));
+    await new Promise((r) => setTimeout(r, 50));
+    const idOf = (c: typeof host) =>
+      (c.msgs.find((m) => m.t === 'welcome') as { playerId: number }).playerId;
+    const hostId = idOf(host);
+    const guestId = idOf(guest);
+    host.ws.send(encodeJson({ t: 'startMatch' }));
+    await new Promise((r) => setTimeout(r, 3300));
+    // Face each other 1.5 m apart, spawn protection off.
+    const a = game!.room.players.get(hostId)!.state;
+    const b = game!.room.players.get(guestId)!.state;
+    expect(a.alive && b.alive).toBe(true);
+    b.pos = { x: a.pos.x, y: a.pos.y, z: a.pos.z - 1.5 };
+    b.spawnProtectedUntilTick = 0;
+    a.spawnProtectedUntilTick = 0;
+    // Let the hitbox history catch up with the move before rewinding to it.
+    await new Promise((r) => setTimeout(r, 150));
+    const snapTick = () => {
+      const last = host.msgs.filter((m) => m.t === 'snapshot').at(-1);
+      return last?.t === 'snapshot' ? last.tick : 0;
+    };
+    let seq = 1_000_000;
+    const send = (buttons: number) =>
+      host.ws.send(
+        encodeInput([
+          { seq: seq++, renderTick: snapTick(), buttons, yaw: 0, pitch: 0, moveX: 0, moveZ: 0 },
+        ]),
+      );
+    send(0);
+    send(Button.Melee);
+    send(0);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(TOTAL_HP - (b.shield + b.health)).toBe(MELEE.damage);
+    const confirm = host.msgs.find((m) => m.t === 'event' && m.kind === 'hitConfirm');
+    expect(confirm).toMatchObject({ targetId: guestId, damage: MELEE.damage, headshot: false });
   }, 10_000);
 });
