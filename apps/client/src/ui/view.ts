@@ -42,6 +42,7 @@ const ACTION_LABEL: Record<Action, string> = {
   switchWeapon: 'Switch weapon',
   selectPrimary: 'Primary',
   selectPistol: 'Pistol',
+  selectSpecial: 'Super Shotgun (pickup)',
   scoreboard: 'Scoreboard',
 };
 

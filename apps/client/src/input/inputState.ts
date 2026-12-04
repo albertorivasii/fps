@@ -34,6 +34,7 @@ const PULSE_ACTIONS: ReadonlySet<Action> = new Set([
   'switchWeapon',
   'selectPrimary',
   'selectPistol',
+  'selectSpecial',
 ]);
 
 const ACTION_BUTTON: Partial<Record<Action, number>> = {
@@ -48,6 +49,7 @@ const ACTION_BUTTON: Partial<Record<Action, number>> = {
   switchWeapon: Button.SwitchWeapon,
   selectPrimary: Button.SelectPrimary,
   selectPistol: Button.SelectPistol,
+  selectSpecial: Button.SelectSpecial,
 };
 
 /** Wraps an angle to (-PI, PI]. */

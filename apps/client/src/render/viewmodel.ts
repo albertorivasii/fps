@@ -2,6 +2,8 @@
 // walls. Each weapon starts as a box placeholder; `loadModels` swaps in the CC0 gun models from the asset
 // manifest (track I: meters, muzzle toward -z, grip at the origin) and adds the iron sights and arms from
 // viewmodelRig.ts. Poses are per weapon: aimed, the sight line sits on the camera axis.
+// The Super Shotgun has no asset: its procedural model (shotgunModel.ts) is attached right away, and its
+// barrels hinge open while it reloads.
 import * as THREE from 'three';
 import { WEAPON_IDS, WEAPONS } from '@game/shared';
 import type { WeaponId } from '@game/shared';
@@ -16,6 +18,7 @@ import {
   makeViewmodelCamera,
   restPose,
 } from './viewmodelRig';
+import { SHOTGUN_BARRELS_NAME, SHOTGUN_OPEN_RAD, buildShotgunModel } from './shotgunModel';
 
 /** Placeholder gun body size (x, y, z in meters) per weapon. */
 const GUN_SIZE: Record<WeaponId, [number, number, number]> = {
@@ -23,6 +26,7 @@ const GUN_SIZE: Record<WeaponId, [number, number, number]> = {
   ar: [0.05, 0.08, 0.55],
   smg: [0.05, 0.08, 0.38],
   pistol: [0.035, 0.06, 0.18],
+  shotgun: [0.05, 0.06, 0.6],
 };
 
 /** Seconds for a newly held gun to come up from below the screen. */
@@ -73,6 +77,8 @@ export class Viewmodel {
   /** Smoothed look speed (rad/s) the gun lags behind. */
   private swayYaw = 0;
   private swayPitch = 0;
+  /** The shotgun's hinged barrels (with the support arm riding on them), for the break-open reload. */
+  private breakAction: THREE.Object3D | null = null;
 
   constructor() {
     const body = new THREE.MeshStandardMaterial({
@@ -110,6 +116,7 @@ export class Viewmodel {
       this.light,
       this.light.target,
     );
+    this.attachModel('shotgun', buildShotgunModel());
   }
 
   /** Replaces the box guns with the art models (plus sights and arms) when they're available. */
@@ -138,7 +145,16 @@ export class Viewmodel {
     group.add(model);
     const sights = buildSights(id, this.rigMaterials);
     if (sights) group.add(sights);
-    group.add(buildArms(id, this.rigMaterials));
+    const arms = buildArms(id, this.rigMaterials);
+    group.add(arms);
+    // Break action: the support hand holds the forend, so it swings down with the barrels.
+    const barrels = model.getObjectByName(SHOTGUN_BARRELS_NAME);
+    const leftArm = arms.getObjectByName('arm-left');
+    if (barrels && leftArm) {
+      group.updateMatrixWorld(true);
+      barrels.attach(leftArm);
+      this.breakAction = barrels;
+    }
   }
 
   /** The group holding a weapon's gun and arms, posed in camera space by `update`. */
@@ -237,6 +253,10 @@ export class Viewmodel {
       lowered * 0.9;
     r.y += -swayX * 0.04 + sprint * 0.55 + reload * 0.25;
     r.z += swayX * 0.03 + sprint * 0.2 - reload * 0.5;
+    // The double barrel breaks open for as long as it reloads (also when aimed), then snaps shut.
+    if (this.breakAction)
+      this.breakAction.rotation.x =
+        s.weapon === 'shotgun' ? -SHOTGUN_OPEN_RAD * smoothstep(this.reloadBlend) : 0;
 
     this.light.position.copy(sunDirView).negate();
     this.light.target.position.set(0, 0, 0);

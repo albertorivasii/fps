@@ -13,9 +13,11 @@ import {
   eyeHeight,
   getMap,
   heldWeapon,
+  pelletDirections,
   viewDir,
   spawnPlayer,
   v3,
+  weaponStats,
 } from '@game/shared';
 import type {
   ClassId,
@@ -37,6 +39,7 @@ import { FirstPersonCamera, zoomLookScale } from '../render/fpCamera';
 import { FpsCounter } from '../render/fpsCounter';
 import { buildMap } from '../render/mapBuilder';
 import { MaterialLibrary } from '../render/materials';
+import { PickupsView } from '../render/pickupsView';
 import { PlayerAvatars } from '../render/players';
 import { PRESETS } from '../render/presets';
 import type { PresetId } from '../render/presets';
@@ -95,6 +98,7 @@ export class OnlineGame {
   private readonly avatars = new PlayerAvatars();
   private artRequested = false;
   private readonly drops = new DropsView();
+  private readonly pickups = new PickupsView();
   private readonly smoother = new CorrectionSmoother();
   private readonly fps = new FpsCounter();
   private readonly lock: PointerLock;
@@ -122,6 +126,7 @@ export class OnlineGame {
   private correctionLog: { tick: number; err: number; pending: number }[] = [];
   /** Other players' shots (v5), drawn when the interpolated view reaches their snapshot tick. */
   private remoteShots: { tick: number; shot: SnapshotShot }[] = [];
+  private remoteBlastSeed = 0;
   private scoreboard = false;
   private releasing = false;
   private disposed = false;
@@ -317,7 +322,8 @@ export class OnlineGame {
       if (this.view?.scene === scene)
         this.viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
     });
-    scene.add(this.avatars.group, this.drops.group);
+    this.pickups.setMap(map);
+    scene.add(this.avatars.group, this.drops.group, this.pickups.group);
     const effects = new ShotEffects(world);
     scene.add(effects.group);
     this.effects = effects;
@@ -434,6 +440,7 @@ export class OnlineGame {
       );
       this.avatars.update(dt);
       this.drops.sync(this.interp.drops, this.time);
+      this.pickups.sync(this.interp.pickups, this.time);
     }
     this.effects?.update(now);
 
@@ -523,7 +530,21 @@ export class OnlineGame {
         y: shooter.pos.y + eyeHeight(shooter.crouching ? 'crouch' : 'stand'),
         z: shooter.pos.z,
       };
-      this.effects.shot({ origin, dir: viewDir(shot.yaw, shot.pitch) }, now, {
+      // A pellet gun: the wire carries the blast's centre only. The pattern is rebuilt with a
+      // cosmetic seed (the shooter's shotIndex isn't sent), so it looks right without being the
+      // exact rays the server resolved.
+      const pelletCount = weaponStats(shot.weapon).pellets;
+      const pellets = pelletCount
+        ? pelletDirections(
+            shot.shooterId,
+            this.remoteBlastSeed++,
+            shot.yaw,
+            shot.pitch,
+            weaponStats(shot.weapon).hipSpreadDeg,
+            pelletCount,
+          )
+        : undefined;
+      this.effects.shot({ origin, dir: viewDir(shot.yaw, shot.pitch), pellets }, now, {
         playerHitDist: shot.hitDist,
         flash: false,
       });
@@ -550,6 +571,7 @@ export class OnlineGame {
       reserve: primary.reserve,
       pistolMag: pistol.mag,
       pistolReserve: pistol.reserve,
+      special: s.weapon.specialAmmo ? { ...s.weapon.specialAmmo } : null,
       adsT: s.alive ? s.weapon.adsT : 0,
       spreadDeg: currentSpreadDeg(s),
       hfovDeg: hfov,
@@ -564,7 +586,7 @@ export class OnlineGame {
   private interactPrompt(s: PlayerState): string | null {
     if (!s.alive || !this.interp) return null;
     for (const d of this.interp.drops) {
-      if (d.cls === s.weapon.primary) continue;
+      if (d.cls === s.weapon.primary || d.cls === 'shotgun') continue; // walk-over, no prompt
       const h = Math.hypot(d.pos.x - s.pos.x, d.pos.z - s.pos.z);
       if (h <= INTERACT_RADIUS_M && Math.abs(d.pos.y - s.pos.y) <= INTERACT_HEIGHT_M)
         return `Hold E — swap for ${WEAPONS[d.cls].name}`;
@@ -582,6 +604,7 @@ export class OnlineGame {
     this.viewmodel.dispose();
     this.avatars.dispose();
     this.drops.dispose();
+    this.pickups.dispose();
     this.gr.dispose();
   }
 }

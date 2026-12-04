@@ -6,6 +6,7 @@
 // below was measured from the GLBs in apps/client/public/assets/models/weapons.
 import * as THREE from 'three';
 import type { WeaponId } from '@game/shared';
+import { SHOTGUN_BEAD_Z, SHOTGUN_SIGHT_Y, SHOTGUN_STOCK_Z } from './shotgunModel';
 
 /** The viewmodel camera keeps this vertical FOV at all times, also while the world camera zooms for ADS. */
 export const VIEWMODEL_VFOV = 55;
@@ -172,6 +173,37 @@ export const WEAPON_RIGS: Record<WeaponId, WeaponRigSpec> = {
       halfW: 0.03,
       halfD: 0.034,
       forearm: [-0.5, -0.45, 0.74],
+    },
+  },
+  // The Super Shotgun is procedural (shotgunModel.ts), so these come from its part list, not a GLB.
+  // Aimed, the eye looks along the rib at the brass bead; there is no rear sight.
+  shotgun: {
+    hipPos: [0.12, -0.16, -0.28],
+    hipRot: [0.02, 0.05, -0.03],
+    sightY: SHOTGUN_SIGHT_Y,
+    eyeZ: 0.085,
+    rearZ: -0.09,
+    frontZ: SHOTGUN_BEAD_Z,
+    stockZ: SHOTGUN_STOCK_Z,
+    sights: null,
+    kickBack: 0.1,
+    kickRise: 0.2,
+    right: {
+      pos: [0, -0.02, 0.006],
+      up: [0, 0.95, -0.3],
+      back: [0, 0.3, 0.95],
+      halfW: 0.017,
+      halfD: 0.02,
+      forearm: [0.3, -0.5, 0.81],
+    },
+    // Under the forend, palm up; the fingertips end against the barrels.
+    left: {
+      pos: [0, 0.033, -0.24],
+      up: [0.25, 0, -0.97],
+      back: [-0.9, -0.42, -0.1],
+      halfW: 0.013,
+      halfD: 0.021,
+      forearm: [-0.35, -0.75, 0.55],
     },
   },
 };

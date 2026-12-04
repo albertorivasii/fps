@@ -391,6 +391,10 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
 
   const alive = !!f?.alive && s.phase === 'playing';
   const holdingPistol = f?.weapon === 'pistol';
+  // The Super Shotgun pickup lives in a third slot; its ammo reads "2 / 2" (shells in / shells spare).
+  const holdingSpecial = f?.weapon === 'shotgun';
+  const special = f?.special ?? null;
+  const specialText = special ? `${WEAPONS.shotgun.name} ${special.mag} / ${special.reserve}` : '';
   const sniperAds = !!f && f.weapon === 'sniper' && f.adsT >= SCOPE_AT && alive;
   const overlay = s.menuOpen || s.settingsOpen;
 
@@ -435,17 +439,22 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
       healthText: f ? String(Math.ceil(f.health)) : '0',
       lowHealth: !!f && f.health <= 30,
       ammoText: f
-        ? holdingPistol
-          ? `${f.pistolMag} / ${f.pistolReserve}`
-          : `${f.mag} / ${f.reserve}`
+        ? holdingSpecial
+          ? `${special?.mag ?? 0} / ${special?.reserve ?? 0}`
+          : holdingPistol
+            ? `${f.pistolMag} / ${f.pistolReserve}`
+            : `${f.mag} / ${f.reserve}`
         : '',
       weaponText: f ? WEAPONS[f.weapon].name : '',
       // The other gun's ammo, in small text.
       pistolText: !f
         ? ''
-        : holdingPistol
-          ? `${WEAPONS[f.cls].name} ${f.mag} / ${f.reserve}`
-          : `Pistol ${f.pistolMag} / ${f.pistolReserve}`,
+        : holdingSpecial
+          ? `${WEAPONS[f.cls].name} ${f.mag} / ${f.reserve}  ·  Pistol ${f.pistolMag} / ${f.pistolReserve}`
+          : (holdingPistol
+              ? `${WEAPONS[f.cls].name} ${f.mag} / ${f.reserve}`
+              : `Pistol ${f.pistolMag} / ${f.pistolReserve}`) +
+            (specialText ? `  ·  ${specialText}` : ''),
       reloading: !!f?.reloading,
       matchBar,
       interactPrompt: alive ? (f?.interactPrompt ?? null) : null,

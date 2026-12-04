@@ -9,6 +9,7 @@ import { WEAPON_IDS, WEAPONS } from '@game/shared';
 import type { WeaponId } from '@game/shared';
 import { easeAds } from './fpCamera';
 import { Viewmodel } from './viewmodel';
+import { SHOTGUN_BARRELS_NAME, SHOTGUN_OPEN_RAD, buildShotgunModel } from './shotgunModel';
 import {
   VIEWMODEL_NEAR,
   VIEWMODEL_VFOV,
@@ -45,6 +46,10 @@ beforeAll(async () => {
     readFileSync(path: URL): Uint8Array;
   };
   for (const id of WEAPON_IDS) {
+    if (id === 'shotgun') {
+      models.set(id, buildShotgunModel()); // procedural: no GLB
+      continue;
+    }
     const buf = readFileSync(
       new URL(`../../public/assets/models/weapons/${id}.glb`, import.meta.url),
     );
@@ -376,6 +381,42 @@ describe('Viewmodel.update', () => {
     expect(vm.gunGroup('ar').position.z).toBeGreaterThan(rest + 0.005);
     for (let i = 0; i < 60; i++) vm.update({ ...s, shotIndex: 1 }, sun, 1 / 60);
     expect(vm.gunGroup('ar').position.z).toBeCloseTo(rest, 4);
+  });
+
+  it('shotgun: kicks harder than any other gun, and breaks open while it reloads', () => {
+    for (const id of WEAPON_IDS) {
+      if (id === 'shotgun') continue;
+      expect(WEAPON_RIGS.shotgun.kickBack).toBeGreaterThan(WEAPON_RIGS[id].kickBack);
+      expect(WEAPON_RIGS.shotgun.kickRise).toBeGreaterThan(WEAPON_RIGS[id].kickRise);
+    }
+    // The constructor already attached the procedural model (there is nothing to load).
+    const vm = new Viewmodel();
+    const g = vm.gunGroup('shotgun');
+    const barrels = g.getObjectByName(SHOTGUN_BARRELS_NAME)!;
+    expect(barrels).toBeDefined();
+    // The support arm rides on the barrels; the trigger arm stays with the stock.
+    expect(barrels.getObjectByName('arm-left')).toBeDefined();
+    expect(barrels.getObjectByName('arm-right')).toBeUndefined();
+    expect(g.getObjectByName('arm-right')).toBeDefined();
+    const s = { ...still, weapon: 'shotgun' as const, adsT: 0, shotIndex: 0 };
+    vm.update(s, sun, 1 / 60);
+    expect(g.visible).toBe(true);
+    expect(barrels.rotation.x).toBeCloseTo(0, 6);
+    const muzzle = (): THREE.Vector3 => {
+      g.updateMatrixWorld(true);
+      return barrels.localToWorld(new THREE.Vector3(0, 0.026, -0.51));
+    };
+    const closed = muzzle();
+    const rest = g.position.z;
+    vm.update({ ...s, shotIndex: 1 }, sun, 1 / 60);
+    expect(g.position.z).toBeGreaterThan(rest + 0.05);
+    for (let i = 0; i < 45; i++) vm.update({ ...s, shotIndex: 1, reloading: true }, sun, 1 / 60);
+    expect(barrels.rotation.x).toBeLessThan(-SHOTGUN_OPEN_RAD * 0.9);
+    // Open, the muzzle hangs well below where it was.
+    expect(muzzle().y).toBeLessThan(closed.y - 0.15);
+    for (let i = 0; i < 60; i++) vm.update({ ...s, shotIndex: 1 }, sun, 1 / 60);
+    expect(barrels.rotation.x).toBeCloseTo(0, 3);
+    expect(muzzle().distanceTo(closed)).toBeLessThan(0.002);
   });
 
   it('raises a newly held gun from below, and dips for a reload', () => {

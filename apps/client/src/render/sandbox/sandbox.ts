@@ -5,6 +5,7 @@ import {
   Button,
   CLASS_IDS,
   DEG2RAD,
+  PICKUPS,
   TICK_DT,
   WEAPON_IDS,
   WEAPONS,
@@ -14,8 +15,11 @@ import {
   createWorld,
   currentSpreadDeg,
   disposePhysicsWorld,
+  fullSpecialAmmo,
+  giveSpecialAmmo,
   hasButton,
   heldWeapon,
+  secToTicks,
   spawnPlayer,
   stepPlayer,
   v3,
@@ -27,6 +31,7 @@ import { FirstPersonCamera, zoomLookScale } from '../fpCamera';
 import { FpsCounter } from '../fpsCounter';
 import { buildMap } from '../mapBuilder';
 import { MaterialLibrary } from '../materials';
+import { PickupsView } from '../pickupsView';
 import { PlayerAvatars } from '../players';
 import { PRESETS } from '../presets';
 import type { PresetId } from '../presets';
@@ -107,6 +112,13 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         weapon: dummyWeapon,
       })),
   );
+
+  // Map weapon pickups (doc 09), with the server's rules run locally: walk over to take, back on the
+  // pad `respawnSec` later.
+  const pickups = new PickupsView();
+  pickups.setMap(map);
+  scene.add(pickups.group);
+  const pickupBackAt = (map.weaponPickups ?? []).map(() => 0);
 
   const fp = new FirstPersonCamera();
   const viewmodel = new Viewmodel();
@@ -224,6 +236,14 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
     } else {
       stepPlayer(player, cmd, world, tick);
       if (player.pos.y < built.aabb.min.y - 20) respawn(); // fell out of the map
+      (map.weaponPickups ?? []).forEach((p, i) => {
+        if (tick < pickupBackAt[i]!) return;
+        const dy = player.pos.y - p.pos[1];
+        if (Math.hypot(player.pos.x - p.pos[0], player.pos.z - p.pos[2]) > PICKUPS.radiusM) return;
+        if (Math.abs(dy) > PICKUPS.heightM) return;
+        if (giveSpecialAmmo(player, fullSpecialAmmo(), tick) > 0)
+          pickupBackAt[i] = tick + secToTicks(PICKUPS[p.weapon].respawnSec);
+      });
     }
     tick++;
   };
@@ -292,6 +312,10 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
     );
 
     avatars.update(dt);
+    pickups.sync(
+      pickupBackAt.reduce((bits, at, i) => (tick >= at ? bits | (1 << i) : bits), 0),
+      time,
+    );
     const world = gr.renderFrame(
       scene,
       fp.camera,
@@ -325,6 +349,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       dot.remove();
       viewmodel.dispose();
       avatars.dispose();
+      pickups.dispose();
       lighting.dispose();
       built.dispose();
       disposePhysicsWorld(world);

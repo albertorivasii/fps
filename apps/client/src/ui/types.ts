@@ -34,6 +34,8 @@ export interface LocalFrame {
   reserve: number;
   pistolMag: number;
   pistolReserve: number;
+  /** Ammo of the Super Shotgun in the special slot, or null/absent when the player has none. */
+  special?: { mag: number; reserve: number } | null;
   /** ADS progress 0..1. */
   adsT: number;
   /** Current spread cone (degrees), from shared currentSpreadDeg. */

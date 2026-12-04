@@ -1,12 +1,19 @@
 // Local-only shot effects (doc 03): the local player's muzzle flash and tracers appear the moment
 // the shot is predicted. They're cosmetic; hits and damage come only from the server (hitConfirm).
+// A pellet blast (Super Shotgun) draws one tracer per pellet and a bigger flash; other players'
+// blasts get a flash of their own, so they read from across the map.
 import * as THREE from 'three';
 import { raycastWorld } from '@game/shared';
 import type { PhysicsWorld, ShotFired } from '@game/shared';
 
 const TRACER_MS = 90;
 const FLASH_MS = 45;
-const MAX_TRACERS = 24;
+/** Enough for two full 20-pellet blasts on top of automatic fire. */
+const MAX_TRACERS = 64;
+/** Sprite size of a normal muzzle flash and of a pellet blast (meters). */
+const FLASH_SIZE = 0.25;
+const BLAST_FLASH_SIZE = 0.75;
+const BLAST_FLASH_MS = 80;
 /** Tracer length when nothing is hit (beyond any map). */
 const TRACER_RANGE_M = 300;
 /** Tracers start a little in front of and below the eye, roughly at the viewmodel's muzzle. */
@@ -34,6 +41,11 @@ export class ShotEffects {
   private readonly flash: THREE.Sprite;
   private readonly flashLight = new THREE.PointLight('#ffc070', 0, 6, 2);
   private flashAt = -Infinity;
+  private flashMs = FLASH_MS;
+  private flashPower = 4;
+  /** Another player's shotgun blast (no light: it would cost a light per remote shooter). */
+  private readonly remoteFlash: THREE.Sprite;
+  private remoteFlashAt = -Infinity;
 
   constructor(private readonly world: PhysicsWorld) {
     this.group.name = 'shot-effects';
@@ -56,9 +68,12 @@ export class ShotEffects {
         transparent: true,
       }),
     );
-    this.flash.scale.setScalar(0.25);
+    this.flash.scale.setScalar(FLASH_SIZE);
     this.flash.visible = false;
-    this.group.add(this.flash, this.flashLight);
+    this.remoteFlash = new THREE.Sprite(this.flash.material.clone());
+    this.remoteFlash.scale.setScalar(BLAST_FLASH_SIZE);
+    this.remoteFlash.visible = false;
+    this.group.add(this.flash, this.flashLight, this.remoteFlash);
   }
 
   /** Muzzle point for a shot from `origin` looking along `dir` (world space). */
@@ -79,18 +94,54 @@ export class ShotEffects {
    * A local shot predicted for the first time (never for replays), or a remote player's shot from
    * a snapshot (v5). `playerHitDist` = where the server says it hit a player; otherwise the tracer
    * runs to the first wall. Remote shots skip the flash (one shared flash is for our own gun).
+   *
+   * A shot with `pellets` (Super Shotgun) draws one tracer per pellet, each to its own wall, from one
+   * muzzle point, with a bigger and longer flash; `flash: false` then means "someone else's blast"
+   * and uses the second, light-less flash sprite instead of none.
    */
   shot(
-    shot: Pick<ShotFired, 'origin' | 'dir'>,
+    shot: Pick<ShotFired, 'origin' | 'dir' | 'pellets'>,
     now: number,
     opts: { playerHitDist?: number | null; flash?: boolean; adsT?: number } = {},
   ): void {
     const from = this.muzzle(shot, opts.adsT);
+    if (shot.pellets && shot.pellets.length > 0) {
+      for (const dir of shot.pellets) this.tracer(from, shot.origin, dir, null, now);
+      if (opts.flash === false) {
+        this.remoteFlash.position.copy(from);
+        this.remoteFlash.material.rotation = Math.random() * Math.PI;
+        this.remoteFlashAt = now;
+      } else this.fireFlash(from, now, BLAST_FLASH_SIZE, BLAST_FLASH_MS, 9);
+      return;
+    }
+    this.tracer(from, shot.origin, shot.dir, opts.playerHitDist ?? null, now);
+    if (opts.flash === false) return;
+    this.fireFlash(from, now, FLASH_SIZE, FLASH_MS, 4);
+  }
+
+  private fireFlash(from: THREE.Vector3, now: number, size: number, ms: number, power: number) {
+    this.flash.position.copy(from);
+    this.flash.scale.setScalar(size);
+    this.flash.material.rotation = Math.random() * Math.PI;
+    this.flashLight.position.copy(from);
+    this.flashAt = now;
+    this.flashMs = ms;
+    this.flashPower = power;
+  }
+
+  /** One tracer from the muzzle to where the ray from `origin` along `dir` ends. */
+  private tracer(
+    from: THREE.Vector3,
+    origin: ShotFired['origin'],
+    dir: ShotFired['dir'],
+    playerHitDist: number | null,
+    now: number,
+  ): void {
     const range = TRACER_RANGE_M;
-    const hit = raycastWorld(this.world, shot.origin, shot.dir, range);
-    const dist = Math.min(hit ? hit.dist : range, opts.playerHitDist ?? Infinity);
-    const to = new THREE.Vector3(shot.origin.x, shot.origin.y, shot.origin.z).addScaledVector(
-      new THREE.Vector3(shot.dir.x, shot.dir.y, shot.dir.z),
+    const hit = raycastWorld(this.world, origin, dir, range);
+    const dist = Math.min(hit ? hit.dist : range, playerHitDist ?? Infinity);
+    const to = new THREE.Vector3(origin.x, origin.y, origin.z).addScaledVector(
+      new THREE.Vector3(dir.x, dir.y, dir.z),
       dist,
     );
     let t = this.tracers.length >= MAX_TRACERS ? this.tracers.shift() : undefined;
@@ -107,20 +158,15 @@ export class ShotEffects {
     t.bornAt = now;
     t.line.visible = true;
     this.tracers.push(t);
-
-    if (opts.flash === false) return;
-    this.flash.position.copy(from);
-    this.flash.material.rotation = Math.random() * Math.PI;
-    this.flashLight.position.copy(from);
-    this.flashAt = now;
   }
 
   update(now: number): void {
     for (const t of this.tracers) t.line.visible = now - t.bornAt < TRACER_MS;
     this.tracerMat.opacity = 0.9;
     const f = now - this.flashAt;
-    this.flash.visible = f < FLASH_MS;
-    this.flashLight.intensity = f < FLASH_MS ? 4 * (1 - f / FLASH_MS) : 0;
+    this.flash.visible = f < this.flashMs;
+    this.flashLight.intensity = f < this.flashMs ? this.flashPower * (1 - f / this.flashMs) : 0;
+    this.remoteFlash.visible = now - this.remoteFlashAt < BLAST_FLASH_MS;
   }
 
   dispose(): void {
@@ -128,5 +174,6 @@ export class ShotEffects {
     this.tracerMat.dispose();
     this.flash.material.map?.dispose();
     this.flash.material.dispose();
+    this.remoteFlash.material.dispose();
   }
 }
