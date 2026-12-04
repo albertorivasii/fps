@@ -11,6 +11,7 @@ import {
   MELEE,
   regenShield,
   TICK_DT,
+  weaponStats,
 } from '@game/shared';
 import type {
   KillWeapon,
@@ -159,7 +160,8 @@ export class Combat {
       room,
       shooter,
       hit,
-      damageAtRange(shot.weapon, hit.dist),
+      damageAtRange(shot.weapon, hit.dist) *
+        (hit.legshot ? (weaponStats(shot.weapon).legMultiplier ?? 1) : 1),
       shot.weapon,
       tick,
       shot.origin,

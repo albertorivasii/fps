@@ -5,7 +5,7 @@
 ## Ammo
 - Spawn loadout: primary with a full mag + 3 spare mags, pistol with a full mag + 3 spare mags. See the stat table in [08](08-weapons.md).
 - **Reserve cap = 3 mags.** Pickups never put you over the cap.
-- Reload: press R or fire an empty mag. Reloading takes the whole reload time (no partial-reload tricks in v1). Sprinting, swapping, or mantling cancels it.
+- Reload: press R, or it starts by itself once the mag is empty and you aren't sprinting (D146). Reloading takes the whole reload time (no partial-reload tricks in v1). Swapping or mantling cancels it; sprinting does too, except with the SMG.
 - Out of all ammo: the HUD shows "No ammo" and auto-swaps to the other weapon.
 
 ## Weapon drops
@@ -31,7 +31,7 @@ Pickups are processed on the server tick: overlap check plus the interact button
 
 Arena style: one Super Shotgun lies at a fixed, central spot on each map (`weaponPickups` in the map file, see [10](10-maps.md)). Stats are in [08](08-weapons.md).
 
-- **On the map.** It is on its pad when the match starts. When someone takes it, it comes back **90 s** later (`PICKUPS.shotgun.respawnSec`), counted from the tick it was taken. A new match puts it back.
+- **On the map.** It is on its pad when the match starts. When someone takes it, it comes back **60 s** later (`PICKUPS.shotgun.respawnSec`), counted from the tick it was taken. A new match puts it back.
 - **Taking it.** Walk over it (1 m radius, no key). It goes into the **special slot**: you keep your primary and pistol. You switch to it automatically (the normal 0.35 s swap). Key `3` selects it later, and it is part of the Q / scroll cycle (primary → pistol → shotgun).
 - **Ammo.** It comes loaded with 2 shells plus 2 spare: two blasts. Nothing else gives it ammo: not class drops, not the pistol mag in a drop, not respawning.
 - **Used up.** 0.6 s after the second blast the gun is removed and you switch back to your primary.

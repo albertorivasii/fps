@@ -13,6 +13,8 @@ export interface Target {
 export interface ShotHit {
   targetId: PlayerId;
   headshot: boolean;
+  /** Hit below the waist (weapon `legMultiplier`). */
+  legshot?: boolean;
   dist: number;
 }
 
@@ -30,7 +32,7 @@ export function resolveHitscan(
   for (const t of targets) {
     const h = raycastHitboxes(origin, dir, t.hb, limit);
     if (h && (!best || h.dist < best.dist))
-      best = { targetId: t.id, headshot: h.headshot, dist: h.dist };
+      best = { targetId: t.id, headshot: h.headshot, legshot: h.legshot, dist: h.dist };
   }
   return best;
 }

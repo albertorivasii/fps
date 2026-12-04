@@ -12,12 +12,16 @@ export interface Hitboxes {
   bodyA: V3;
   bodyB: V3;
   bodyRadius: number;
+  /** World height of the waist: body hits below it are leg hits. */
+  legTopY: number;
 }
 
 export interface HitboxHit {
   /** Distance along the ray. */
   dist: number;
   headshot: boolean;
+  /** Body hit with its impact point below the waist (`Hitboxes.legTopY`). Never true with headshot. */
+  legshot: boolean;
 }
 
 /** Eye height above the feet for a stance. */
@@ -45,6 +49,7 @@ export function hitboxesAt(pos: V3, stance: Stance): Hitboxes {
     bodyA: { x: pos.x, y: pos.y + h.bodyRadius, z: pos.z },
     bodyB: { x: pos.x, y: pos.y + h.bodyTop - h.bodyRadius, z: pos.z },
     bodyRadius: h.bodyRadius,
+    legTopY: pos.y + h.legTop,
   };
 }
 
@@ -65,8 +70,11 @@ export function raycastHitboxes(
   const body = rayCapsule(origin, dir, hb.bodyA, hb.bodyB, hb.bodyRadius);
   const headOk = head !== null && head <= maxDist;
   const bodyOk = body !== null && body <= maxDist;
-  if (headOk && (!bodyOk || head <= body!)) return { dist: head, headshot: true };
-  if (bodyOk) return { dist: body!, headshot: false };
+  if (headOk && (!bodyOk || head <= body!)) return { dist: head, headshot: true, legshot: false };
+  if (bodyOk) {
+    const impactY = origin.y + dir.y * body!;
+    return { dist: body!, headshot: false, legshot: impactY < hb.legTopY };
+  }
   return null;
 }
 

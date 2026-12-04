@@ -148,8 +148,8 @@ function startSwap(s: PlayerState, to: ActiveSlot, tick: number): void {
  * `grounded`, `vel`, and the new `yaw`/`pitch`). Reads `prevButtons` for edge detection but never
  * updates it. Client and server should call only `stepPlayer`, which runs both and then sets it.
  *
- * Covers: fire timing per fire mode (auto / semi / bolt), ammo, reload (R or empty mag; cancelled by
- * sprint, swap, mantle), ADS progress, primary <-> pistol swap, sprint-out delay, no firing on ladders
+ * Covers: fire timing per fire mode (auto / semi / bolt), ammo, reload (R or automatic on an empty mag;
+ * cancelled by sprint unless `reloadWhileSprinting`, swap, mantle), ADS progress, primary <-> pistol swap, sprint-out delay, no firing on ladders
  * or while mantling, melee cooldown, auto-swap when out of all ammo, and ending spawn protection on fire.
  * Spread and recoil are seeded with `hash(state.id, shotIndex)` from math/rng.ts.
  */
@@ -188,10 +188,12 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     res.reloadFinished = true;
   }
 
-  // Sprinting lowers the weapon and cancels reloads; firing needs a sprint-out after it stops.
+  // Sprinting lowers the weapon and cancels reloads (except guns with `reloadWhileSprinting`);
+  // firing needs a sprint-out after it stops.
   if (state.sprinting) {
     w.sprintOutEndTick = Math.max(w.sprintOutEndTick, tick + 1 + SPRINT_OUT_TICKS);
-    w.reloadEndTick = null;
+    const heldStats: WeaponStats = WEAPONS[heldWeapon(state)];
+    if (!heldStats.reloadWhileSprinting) w.reloadEndTick = null;
   }
   if (state.mantle !== null) w.reloadEndTick = null;
 
@@ -252,18 +254,17 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     hasButton(buttons, Button.Ads) && !state.sprinting && !bodyBusy && w.swapEndTick === null;
   w.adsT = moveToward(w.adsT, canAds ? 1 : 0, TICK_DT / stats.adsSec);
 
-  // Reload: R, or trying to fire an empty mag.
+  // Reload: R, or on its own once the mag can't fire (D146). Not while sprinting unless the gun has
+  // `reloadWhileSprinting`, so an empty gun starts reloading the tick the sprint ends.
   if (
     !res.melee &&
-    !state.sprinting &&
+    (!state.sprinting || stats.reloadWhileSprinting === true) &&
     state.mantle === null &&
     w.reloadEndTick === null &&
     w.swapEndTick === null &&
     ammo.mag < stats.magSize &&
     ammo.reserve > 0 &&
-    (pressed(buttons, prev, Button.Reload) ||
-      (wantsFire && ammo.mag < perShot) ||
-      (stats.autoReload === true && ammo.mag < perShot))
+    (pressed(buttons, prev, Button.Reload) || ammo.mag < perShot)
   ) {
     w.reloadEndTick = tick + reloadTicks(id);
     w.burstCount = 0;

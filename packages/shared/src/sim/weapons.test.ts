@@ -149,6 +149,68 @@ describe('reload', () => {
     expect(p.weapon.reloadEndTick).toBeNull();
     expect(p.weapon.primaryAmmo).toEqual({ mag: 10, reserve: 90 });
   });
+
+  it('an empty mag reloads on its own, with no button held (D146)', () => {
+    for (const cls of ['ar', 'smg', 'sniper'] as const) {
+      const p = spawn(cls);
+      p.weapon.primaryAmmo.mag = 0;
+      expect(run(p, 0, 1, 0)[0]?.reloadStarted).toBe(true);
+    }
+    const q = spawn('ar');
+    q.weapon.active = 'pistol';
+    q.weapon.pistolAmmo.mag = 0;
+    expect(run(q, 0, 1, 0)[0]?.reloadStarted).toBe(true);
+  });
+
+  it('the last shot starts the reload on the next tick', () => {
+    const p = spawn('ar');
+    p.weapon.primaryAmmo.mag = 1;
+    const rs = run(p, 0, 2, Button.Fire);
+    expect(shotCount(rs)).toBe(1);
+    expect(rs[1]?.reloadStarted).toBe(true);
+  });
+
+  it('empty while sprinting: waits for the sprint to end, then reloads that tick (D146)', () => {
+    const p = spawn('ar');
+    p.weapon.primaryAmmo.mag = 0;
+    p.sprinting = true;
+    expect(run(p, 0, 30, 0).some((r) => r.reloadStarted)).toBe(false);
+    expect(p.weapon.reloadEndTick).toBeNull();
+    p.sprinting = false;
+    expect(run(p, 30, 31, 0)[0]?.reloadStarted).toBe(true);
+    run(p, 31, 31 + reloadTicks('ar'), 0);
+    expect(p.weapon.primaryAmmo.mag).toBe(30);
+  });
+
+  it('SMG reloads while sprinting: R or empty starts it, and sprinting keeps it going (D146)', () => {
+    expect(WEAPONS.smg.reloadWhileSprinting).toBe(true);
+    const p = spawn('smg');
+    p.weapon.primaryAmmo.mag = 10;
+    p.sprinting = true;
+    expect(run(p, 0, 1, Button.Reload)[0]?.reloadStarted).toBe(true);
+    const end = reloadTicks('smg');
+    const rs = run(p, 1, end + 1, 0);
+    expect(rs.some((r) => r.reloadFinished)).toBe(true);
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 32, reserve: 96 - 22 });
+    // Empty mid-sprint reloads too.
+    p.weapon.primaryAmmo.mag = 0;
+    expect(run(p, end + 1, end + 2, 0)[0]?.reloadStarted).toBe(true);
+    // Still no firing while sprinting.
+    p.weapon.primaryAmmo.mag = 32;
+    p.weapon.reloadEndTick = null;
+    expect(shotCount(run(p, end + 2, end + 30, Button.Fire))).toBe(0);
+  });
+
+  it('other guns still cancel a reload when sprinting starts', () => {
+    for (const cls of ['ar', 'sniper'] as const) {
+      const p = spawn(cls);
+      p.weapon.primaryAmmo.mag = 1;
+      run(p, 0, 1, Button.Reload);
+      p.sprinting = true;
+      run(p, 1, 2, 0);
+      expect(p.weapon.reloadEndTick).toBeNull();
+    }
+  });
 });
 
 describe('swap, sprint-out, ladder, mantle', () => {

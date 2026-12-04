@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   Button,
+  FIRE_INTERVAL_TICKS,
   DEG2RAD,
   HEALTH,
   MAX_REWIND_MS,
@@ -217,6 +218,31 @@ describe('kills', () => {
     expect(drops).toHaveLength(1);
     expect(drops[0]).toMatchObject({ cls: 'smg' });
     expect(drops[0]!.pos.y).toBeCloseTo(0, 1);
+  });
+
+  it('sniper: one shot kills from the waist up, the legs take two (D146)', () => {
+    const h = harness();
+    const a = addAt(h, 0, 10, 0, 'sniper');
+    const b = addAt(h, 0, 0, 180, 'smg');
+    tick(h);
+    aim(a.p);
+    // Chest (1.0 m) is covered by the kill test above; just above the waist kills too.
+    tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(0.95, 10) });
+    expect(b.p.state.alive).toBe(false);
+
+    const h2 = harness();
+    const s = addAt(h2, 0, 10, 0, 'sniper');
+    const v = addAt(h2, 0, 0, 180, 'smg');
+    tick(h2);
+    aim(s.p);
+    const legs = pitchTo(0.5, 10);
+    tick(h2, s.p, { buttons: Button.Fire | Button.Ads, pitch: legs });
+    expect(v.p.state.alive).toBe(true);
+    expect(s.conn.events('hitConfirm')[0]).toMatchObject({ damage: 125, killed: false });
+    for (let i = 0; i < FIRE_INTERVAL_TICKS.sniper + 2; i++)
+      tick(h2, s.p, { buttons: Button.Ads, pitch: legs });
+    tick(h2, s.p, { buttons: Button.Fire | Button.Ads, pitch: legs });
+    expect(v.p.state.alive).toBe(false);
   });
 
   it('dead players stop being targets (no double kill)', () => {

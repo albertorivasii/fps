@@ -103,7 +103,6 @@ describe('Super Shotgun config', () => {
     expect(SPECIAL_FULL_ROUNDS / SG.roundsPerShot!).toBe(2);
     expect(fullSpecialAmmo()).toEqual({ mag: 2, reserve: 2 });
     expect(SG.fireMode).toBe('semi');
-    expect(SG.autoReload).toBe(true);
   });
 
   it('has about 20 pellets in a wide cone, a slow reload, no zoom and no headshot bonus', () => {
@@ -120,9 +119,9 @@ describe('Super Shotgun config', () => {
     expect(SG.falloff).not.toBeNull();
   });
 
-  it('respawns the map pickup 90 s after it is taken', () => {
-    expect(PICKUPS.shotgun.respawnSec).toBe(90);
-    expect(secToTicks(PICKUPS.shotgun.respawnSec)).toBe(5400);
+  it('respawns the map pickup 60 s after it is taken', () => {
+    expect(PICKUPS.shotgun.respawnSec).toBe(60);
+    expect(secToTicks(PICKUPS.shotgun.respawnSec)).toBe(3600);
     expect(PICKUPS.maxPerMap).toBe(8);
   });
 
@@ -131,7 +130,6 @@ describe('Super Shotgun config', () => {
       const s = weaponStats(id);
       expect(s.pellets).toBeUndefined();
       expect(s.roundsPerShot).toBeUndefined();
-      expect(s.autoReload).toBeUndefined();
     }
     expect(AMMO.reserveCapMags).toBe(3);
   });
@@ -236,25 +234,32 @@ describe('blast damage by range (centred on the chest, standing target)', () => 
     expect(s.mean).toBeGreaterThan(full * 0.9);
   });
 
-  it('5 m: still always a kill on the tuned HP', () => {
-    expect(blastStats(5).min).toBeGreaterThanOrEqual(TUNED_HP);
-    expect(blastStats(4).min).toBeGreaterThanOrEqual(TUNED_HP);
+  it('7 m: still always a kill on the tuned HP (D146: 4° cone, was 5 m)', () => {
+    for (const d of [4, 5, 6, 7]) expect(blastStats(d).min).toBeGreaterThanOrEqual(TUNED_HP);
   });
 
-  it('8 m: hurts but never kills', () => {
+  it('8 m: about a coin flip', () => {
     const s = blastStats(8);
+    expect(s.min).toBeLessThan(TUNED_HP);
+    expect(s.max).toBeGreaterThanOrEqual(TUNED_HP);
+    expect(s.mean).toBeGreaterThan(TUNED_HP * 0.85);
+    expect(s.mean).toBeLessThan(TUNED_HP * 1.2);
+  });
+
+  it('10 m: hurts but never kills', () => {
+    const s = blastStats(10);
     expect(s.max).toBeLessThan(TUNED_HP);
     expect(s.mean).toBeGreaterThan(TUNED_HP * 0.45);
-    expect(s.mean).toBeLessThan(TUNED_HP * 0.8);
+    expect(s.mean).toBeLessThan(TUNED_HP * 0.85);
   });
 
   it('15 m and 25 m: weak', () => {
     const s15 = blastStats(15);
     const s25 = blastStats(25);
-    expect(s15.mean).toBeLessThan(TUNED_HP * 0.12);
-    expect(s15.max).toBeLessThan(TUNED_HP * 0.25);
-    expect(s25.mean).toBeLessThan(TUNED_HP * 0.05);
-    expect(s25.max).toBeLessThan(TUNED_HP * 0.12);
+    expect(s15.mean).toBeLessThan(TUNED_HP * 0.25);
+    expect(s15.max).toBeLessThan(TUNED_HP * 0.35);
+    expect(s25.mean).toBeLessThan(TUNED_HP * 0.08);
+    expect(s25.max).toBeLessThan(TUNED_HP * 0.15);
     expect(s25.mean).toBeLessThan(s15.mean);
   });
 

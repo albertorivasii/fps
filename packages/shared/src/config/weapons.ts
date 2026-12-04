@@ -45,6 +45,8 @@ export interface WeaponStats {
   fireIntervalSec: number;
   bodyDamage: number;
   headMultiplier: number;
+  /** Damage multiplier for leg hits (below the waist, D146). Omitted = 1. */
+  legMultiplier?: number;
   falloff: Falloff | null;
   magSize: number;
   spareMags: number;
@@ -82,8 +84,11 @@ export interface WeaponStats {
   pellets?: number;
   /** Rounds one trigger pull takes from the magazine (both barrels = 2). Default 1. */
   roundsPerShot?: number;
-  /** Start reloading on its own as soon as the magazine is empty (break-action). Default false. */
-  autoReload?: boolean;
+  /**
+   * A reload may start and keep going while sprinting (SMG, D146). Default false: sprinting cancels
+   * a reload and blocks starting one. Firing is blocked while sprinting either way.
+   */
+  reloadWhileSprinting?: boolean;
 }
 
 export const WEAPONS = {
@@ -92,13 +97,14 @@ export const WEAPONS = {
     role: 'long',
     fireMode: 'bolt',
     fireIntervalSec: 1.1,
-    bodyDamage: 250,
+    bodyDamage: 250, // one shot from the waist up (150 HP)
     headMultiplier: 1.0,
+    legMultiplier: 0.5, // 125 to the legs: two shots (D146)
     falloff: null,
     magSize: 5,
     spareMags: 3,
     reloadSec: 2.8,
-    adsSec: 0.5, // D100 (was 0.35)
+    adsSec: 0.4, // D146: 20% faster (was 0.5, D100)
     adsZoom: 4,
     scopeOverlay: true,
     hipSpreadDeg: 8,
@@ -156,6 +162,7 @@ export const WEAPONS = {
     recoilRecoverWhileFiringFrac: 0, // was 0.25: the climb is now just the kick
     spreadMovingMult: 1, // walking and strafing cost no accuracy
     spreadPerShotGrowth: 0, // no bloom: recoil is the only thing to control
+    reloadWhileSprinting: true, // D146
   },
   pistol: {
     name: 'Pistol',
@@ -197,8 +204,8 @@ export const WEAPONS = {
     adsSec: 0.2,
     adsZoom: 1.0, // no zoom; aiming only tightens the cone a little
     scopeOverlay: false,
-    hipSpreadDeg: 6.0, // the pellet cone (max deviation), fixed
-    adsSpreadDeg: 5.0,
+    hipSpreadDeg: 4.0, // the pellet cone (max deviation), fixed; D146 (was 6)
+    adsSpreadDeg: 3.5, // was 5
     moveSpeedMult: 1.0,
     recoilKickDeg: 5,
     recoilWobbleDeg: 0.8,
@@ -206,7 +213,6 @@ export const WEAPONS = {
     recoilRecoverWhileFiringFrac: 0,
     pellets: 20,
     roundsPerShot: 2,
-    autoReload: true,
   },
 } as const satisfies Record<WeaponId, WeaponStats>;
 
@@ -291,7 +297,7 @@ export const PICKUPS = {
   heightM: 1.2,
   /** Snapshots carry pickup presence as a u8 bitmask, so a map can hold at most this many. */
   maxPerMap: 8,
-  shotgun: { respawnSec: 90 },
+  shotgun: { respawnSec: 60 }, // D146 (was 90)
 } as const satisfies { radiusM: number; heightM: number; maxPerMap: number } & Record<
   SpecialWeaponId,
   { respawnSec: number }

@@ -13,21 +13,22 @@ Targets are 150 HP (50 shield + 100 health).
 | Fire interval | 1.10 s | 100 ms (600 RPM) | 66.7 ms (900 RPM) | 150 ms max (400 RPM) |
 | Body damage | 250 | 25 | 22 | 30 |
 | Headshot multiplier | ×1.0 (already lethal) | ×1.5 | ×1.4 | ×1.5 |
-| Shots to kill (body / head) | 1 / 1 | 6 / 4 | 7 / 5 | 5 / 4 |
+| Leg multiplier (below the waist) | ×0.5 (125: two shots) | ×1.0 | ×1.0 | ×1.0 |
+| Shots to kill (body / head) | 1 / 1 (legs 2) | 6 / 4 | 7 / 5 | 5 / 4 |
 | TTK at full damage (body / head) | instant | 500 / 300 ms | 400 / 267 ms | 600 / 450 ms |
 | Damage falloff | none | 100% to 30 m → 70% at 60 m | 100% to 10 m → 55% at 25 m | 100% to 15 m → 60% at 35 m |
 | Magazine | 5 | 30 | 32 | 12 |
 | Spare mags at spawn | 3 (15) | 3 (90) | 3 (96) | 3 (36) |
-| Reload time | 2.8 s | 2.3 s | 1.9 s | 1.5 s |
-| ADS time | 0.35 s | 0.22 s | 0.15 s | 0.12 s |
+| Reload time | 2.8 s | 2.3 s | 1.9 s (works while sprinting) | 1.5 s |
+| ADS time | 0.4 s | 0.22 s | 0.15 s | 0.12 s |
 | ADS zoom (FOV ÷) | 4× scope overlay | 1.3× | 1.15× | 1.1× |
 | Hipfire spread | 8° (useless unscoped) | 1.8° | 1.3° | 2.0° |
-| ADS spread | 0° | 0.1° | 0.3° | 0.6° |
+| ADS spread | 0.3° | 0.1° | 0.3° | 0.6° |
 | Recoil climb per shot | 4° | 0.20° (2.0°/s) | 0.17° (2.55°/s) | 1.2° |
 | Recoil side wobble per shot (max) | 0.5° | 0.04° | 0.07° | 0.3° |
 | Move speed × | 0.92 | 1.00 | 1.05 | 1.05 |
 
-**Design check:** the SMG beats the AR inside about 12 m (400 vs 500 ms). Past about 20 m, SMG falloff means it needs 10+ shots, so the AR wins. The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.35 s ADS lose to anyone who closes the distance.
+**Design check:** the SMG beats the AR inside about 12 m (400 vs 500 ms). Past about 20 m, SMG falloff means it needs 10+ shots, so the AR wins. The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.4 s ADS lose to anyone who closes the distance.
 
 ## Melee
 - **100 damage**: it breaks a full 50 shield and takes 50 health with it. No headshot multiplier. Two hits kill a full-HP player, and one hit kills anyone who has lost 50 HP.
@@ -88,7 +89,7 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 
 | Weapon | Range | Zone | Ideal | Controlled | No control |
 |---|---|---|---|---|---|
-| Sniper | 5–30 m | body / head | 1 shot | instant (after the 0.5 s ADS) | instant |
+| Sniper | 5–30 m | body / head | 1 shot | instant (after the 0.4 s ADS) | instant |
 | Sniper | 50 m | body / head | 1 shot | instant / 1.10 (4.40) | same |
 | AR | 5 m | body / head | 0.50 / 0.30 | 0.50 / 0.30 | 0.50 / 0.30 |
 | AR | 15 m | body / head | 0.50 / 0.30 | 0.50 / 0.30 | 0.50 / 0.30 (5.32) |
@@ -112,15 +113,21 @@ The SMG at 15 m beats its body-shot ideal (0.47 s vs 0.53 s) because one shot la
 - **AR recoil:** it recovered 25% while firing (`recoilRecoverWhileFiringFrac`; now 0, with a smaller kick instead).
 - **Semi-auto and bolt:** a click up to 100 ms before ready fires on the ready tick (`HANDLING.fireBufferSec`). Pistol tapping reaches the full 400 RPM.
 
+## Leg hits and the sniper (D146)
+
+A body hit whose impact point is below the waist is a **leg hit**: 0.85 m above the feet standing, 0.45 m crouched (`HITBOX.*.legTop`). Each weapon has a `legMultiplier` (default 1). Only the sniper sets it: ×0.5, so 125 damage, which takes two shots on a full 150 HP player. From the waist up it still kills in one. The sniper's ADS time is 0.4 s (was 0.5 s).
+
+**Reloading (D146).** Every gun starts reloading by itself as soon as the magazine can't fire, as long as you aren't sprinting. If you run dry and sprint, it starts on the tick the sprint ends. The SMG (`reloadWhileSprinting`) can start and finish a reload while sprinting; the other guns still cancel a reload when you sprint.
+
 ## Super Shotgun (map pickup)
 
-A fifth gun that no class owns: it is picked up on the map (see [09](09-ammo-and-pickups.md)) and sits in a third **special** slot next to the primary and the pistol. It is a separate entry in `WEAPONS` with its own optional fields (`pellets`, `roundsPerShot`, `autoReload`); the other four weapons don't set them and behave as before.
+A fifth gun that no class owns: it is picked up on the map (see [09](09-ammo-and-pickups.md)) and sits in a third **special** slot next to the primary and the pistol. It is a separate entry in `WEAPONS` with its own optional fields (`pellets`, `roundsPerShot`); the other four weapons don't set them and behave as before.
 
 | Stat | Value |
 |---|---|
 | Pellets per blast | 20, each its own hitscan ray (lag-compensated like any shot) |
 | Damage per pellet | 16 (320 if every pellet lands) |
-| Cone | 6° half-angle from the hip, 5° aimed. Fixed: moving, jumping, crouching and firing don't change it |
+| Cone | 4° half-angle from the hip, 3.5° aimed (D146; was 6° / 5°). Fixed: moving, jumping, crouching and firing don't change it |
 | Falloff | full damage to 5 m, falling in a line to ×0.3 at 15 m and beyond |
 | Headshots | none: multiplier 1.0, and a blast is never reported as a headshot |
 | Shells | 2 in the gun, one pull fires both. 1 spare pair. So **2 blasts** per pickup |
@@ -132,20 +139,19 @@ A fifth gun that no class owns: it is picked up on the map (see [09](09-ammo-and
 
 **Pellet pattern.** The pellets are laid out on a jittered sunflower spiral inside the cone, so every blast fills the cone evenly instead of clumping. The pattern is seeded from `hash(playerId, shotIndex)` plus the pellet index (`sim/shotgun.ts`), so the client's tracers and the server's rays are the same rays.
 
-**Damage by range** (measured: blast aimed at the chest of a standing player, 2,400 seeds per range):
+**Damage by range** (measured: blast aimed at the chest of a standing player, 1,200 seeds per range, 4° cone):
 
 | Range | Mean | Lowest | Highest | Result against a full-HP player |
 |---|---|---|---|---|
-| 3 m | 320 | 304 | 320 | dead |
-| 4 m | 270 | 240 | — | dead |
-| 5 m | 208 | 160 | — | dead (every sampled blast ≥ 150) |
-| 6 m | 161 | — | — | dead about 9 times in 10 |
-| 7 m | 126 | — | — | usually survives |
-| 8 m | 98 | 64 | 141 | survives |
-| 10 m | 56 | — | — | |
-| 12 m | 31 | — | — | |
-| 15 m | 12 | — | 25 | chip damage |
-| 25 m | 4 | — | 14 | chip damage |
+| 3–4 m | 320 | 320 | 320 | dead |
+| 5 m | 310 | 288 | 320 | dead |
+| 6 m | 258 | 227 | 287 | dead |
+| 7 m | 199 | 168 | 237 | dead (every sampled blast ≥ 150) |
+| 8 m | 157 | 116 | 193 | dead about half the time |
+| 10 m | 102 | 74 | 138 | survives |
+| 12 m | 64 | 42 | 92 | survives |
+| 15 m | 27 | 15 | 40 | chip damage |
+| 25 m | 9 | 0 | 19 | chip damage |
 
 The kill line is tuned against **150** total HP (shields are being cut to 50). The tests read the limit from `TOTAL_HP` and cap it at 150, so they hold before and after that change. With today's 200 HP the guaranteed kill ends at about 4 m.
 

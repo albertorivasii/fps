@@ -35,6 +35,21 @@ describe('hitboxes', () => {
     expect(chest?.headshot).toBe(false);
     expect(chest?.dist).toBeCloseTo(20 - 0.32);
   });
+  it('a body hit below the waist is a leg hit; stance moves the waist (D146)', () => {
+    const stand = hitboxesAt(o(0, 0, 0), 'stand');
+    expect(raycastHitboxes(o(0, 1.0, 20), o(0, 0, -1), stand, 100)?.legshot).toBe(false);
+    expect(raycastHitboxes(o(0, 0.9, 20), o(0, 0, -1), stand, 100)?.legshot).toBe(false);
+    expect(raycastHitboxes(o(0, 0.8, 20), o(0, 0, -1), stand, 100)?.legshot).toBe(true);
+    expect(raycastHitboxes(o(0, 0.3, 20), o(0, 0, -1), stand, 100)?.legshot).toBe(true);
+    expect(raycastHitboxes(o(0, 1.62, 20), o(0, 0, -1), stand, 100)?.legshot).toBe(false);
+    const crouch = hitboxesAt(o(0, 0, 0), 'crouch');
+    expect(raycastHitboxes(o(0, 0.6, 20), o(0, 0, -1), crouch, 100)?.legshot).toBe(false);
+    expect(raycastHitboxes(o(0, 0.35, 20), o(0, 0, -1), crouch, 100)?.legshot).toBe(true);
+    // The waist follows the feet.
+    const up = hitboxesAt(o(0, 2, 0), 'stand');
+    expect(raycastHitboxes(o(0, 2.8, 20), o(0, 0, -1), up, 100)?.legshot).toBe(true);
+    expect(raycastHitboxes(o(0, 3.0, 20), o(0, 0, -1), up, 100)?.legshot).toBe(false);
+  });
   it('respects maxDist and misses wide shots', () => {
     const hb = hitboxesAt(o(0, 0, 0), 'stand');
     expect(raycastHitboxes(o(0, 1, 20), o(0, 0, -1), hb, 10)).toBeNull();

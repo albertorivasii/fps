@@ -125,7 +125,7 @@ describe('WeaponPickups (unit)', () => {
     expect(wp.isPresent(2, 0)).toBe(false);
   });
 
-  it('taken on walk-over, absent, and back after exactly 90 s of ticks', () => {
+  it('taken on walk-over, absent, and back after exactly 60 s of ticks', () => {
     const wp = new WeaponPickups();
     const p = at(1, 0.6, 0.6); // 0.85 m away: inside the 1 m radius
     const taken = wp.update(map, [p], 1000);
@@ -134,7 +134,7 @@ describe('WeaponPickups (unit)', () => {
     expect(heldWeapon(p)).toBe('shotgun');
     expect(wp.bits(1000)).toBe(0b10);
     expect(pickupRespawnTicks('shotgun')).toBe(RESPAWN_TICKS);
-    expect(RESPAWN_TICKS).toBe(90 * 60);
+    expect(RESPAWN_TICKS).toBe(60 * 60);
     expect(wp.availableAtTick(0)).toBe(1000 + RESPAWN_TICKS);
     expect(wp.isPresent(0, 1000 + RESPAWN_TICKS - 1)).toBe(false);
     expect(wp.isPresent(0, 1000 + RESPAWN_TICKS)).toBe(true);
@@ -400,7 +400,8 @@ describe('blast through the room (lag-compensated pellets, aggregated events)', 
   });
 
   it('two victims in the cone get one hitConfirm each, and the blast still counts as one hit', () => {
-    const { h, A, B, pitch } = duel(4);
+    // 6 m: the 4° cone (D146) is wide enough there to reach a second target 0.6 m to the side.
+    const { h, A, B, pitch } = duel(6);
     // A second target shoulder to shoulder with the first (perpendicular to the diagonal).
     const u = Math.SQRT1_2;
     const C = addAt(h, B.p.state.pos.x + 0.6 * u, B.p.state.pos.z - 0.6 * u);
