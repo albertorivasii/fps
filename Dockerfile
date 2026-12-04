@@ -48,9 +48,11 @@ RUN pnpm build \
 #    is fully self-contained this just yields an (almost) empty node_modules.
 #    dist/ is copied explicitly afterwards so a "files" field in the server's
 #    package.json can't drop it.
+#    --prefer-offline, not --offline: deploy re-resolves and needs registry
+#    metadata, which the store cache mount does not hold.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && \
-    pnpm --filter @game/server deploy --prod --offline /out/server && \
+    pnpm --filter @game/server deploy --prod --prefer-offline /out/server && \
     rm -rf /out/server/dist && \
     cp -R apps/server/dist /out/server/dist && \
     mkdir -p /out/server/node_modules
