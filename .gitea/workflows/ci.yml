@@ -32,7 +32,7 @@ jobs:
       AWS_RA_KEY: ${{ secrets.AWS_RA_KEY }}
     steps:
       - uses: actions/checkout@v7
-      - run: docker build --platform linux/amd64 -t "$IMAGE:${{ github.sha }}" .
+      - run: docker build --platform linux/amd64 --provenance=false --sbom=false -t "$IMAGE:${{ github.sha }}" .
       - name: push (main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
