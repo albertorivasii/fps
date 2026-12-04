@@ -11,10 +11,12 @@ import {
   MELEE_COOLDOWN_TICKS,
   SPRINT_OUT_TICKS,
   SWAP_TICKS,
+  aimAngles,
   currentSpreadDeg,
   reloadTicks,
   shotDirection,
   stepWeapon,
+  viewRecoil,
 } from './weapons';
 
 const spawn = (cls: ClassId = 'ar', id = 1): PlayerState =>
@@ -239,22 +241,39 @@ describe('ADS', () => {
 
 describe('spread and recoil', () => {
   it('ADS, crouch, movement, air and sustained fire change the cone', () => {
+    // The pistol uses the shared SPREAD defaults.
     const p = spawn('ar');
-    expect(currentSpreadDeg(p)).toBeCloseTo(3.0);
+    p.weapon.active = 'pistol';
+    expect(currentSpreadDeg(p)).toBeCloseTo(2.0);
     p.weapon.adsT = 1;
-    expect(currentSpreadDeg(p)).toBeCloseTo(0.4);
+    expect(currentSpreadDeg(p)).toBeCloseTo(0.6);
     p.weapon.adsT = 0;
     p.stance = 'crouch';
-    expect(currentSpreadDeg(p)).toBeCloseTo(2.25);
+    expect(currentSpreadDeg(p)).toBeCloseTo(1.5);
     p.stance = 'stand';
     p.vel.x = 5;
-    expect(currentSpreadDeg(p)).toBeCloseTo(4.5);
+    expect(currentSpreadDeg(p)).toBeCloseTo(3.0);
     p.grounded = false;
-    expect(currentSpreadDeg(p)).toBeCloseTo(7.5);
+    expect(currentSpreadDeg(p)).toBeCloseTo(5.0);
     p.vel.x = 0;
     p.grounded = true;
     p.weapon.burstCount = 100;
-    expect(currentSpreadDeg(p)).toBeCloseTo(3.0 * 1.6);
+    expect(currentSpreadDeg(p)).toBeCloseTo(2.0 * 1.6);
+  });
+
+  it('AR and SMG: walking and sustained fire do not widen the cone; the air still does', () => {
+    for (const cls of ['ar', 'smg'] as const) {
+      const p = spawn(cls);
+      const hip = WEAPONS[cls].hipSpreadDeg;
+      p.vel.x = 5;
+      p.weapon.burstCount = 100;
+      expect(currentSpreadDeg(p)).toBeCloseTo(hip);
+      p.weapon.adsT = 1;
+      expect(currentSpreadDeg(p)).toBeCloseTo(WEAPONS[cls].adsSpreadDeg);
+      p.weapon.adsT = 0;
+      p.grounded = false;
+      expect(currentSpreadDeg(p)).toBeCloseTo(hip * 2.5);
+    }
   });
 
   it('shot directions are deterministic and stay inside the cone', () => {
@@ -299,6 +318,94 @@ describe('spread and recoil', () => {
     run(p, 30, 300, 0);
     expect(p.weapon.recoilPitch).toBe(0);
     expect(p.weapon.recoilYaw).toBe(0);
+  });
+
+  it('the camera offset (viewRecoil) is exactly where the next shot is aimed', () => {
+    const p = spawn('ar');
+    let look = 0; // the client's look pitch
+    let shots = 0;
+    for (let t = 0; t < 300; t++) {
+      // Three bursts with pauses, pulling down a little while firing.
+      const fire = t % 100 < 50;
+      if (fire) look -= 0.0004;
+      p.pitch = look;
+      // What the camera shows going into this tick, and what a shot fired now is aimed at.
+      const seen = { yaw: p.yaw + viewRecoil(p).yaw, pitch: look + viewRecoil(p).pitch };
+      expect(aimAngles(p).yaw).toBeCloseTo(seen.yaw, 12);
+      expect(aimAngles(p).pitch).toBeCloseTo(seen.pitch, 12);
+      const buttons = fire ? Button.Fire : 0;
+      const res = stepWeapon(p, { ...cmd(buttons), pitch: look }, t);
+      p.prevButtons = buttons;
+      for (const s of res.shots) {
+        const want = shotDirection(1, s.shotIndex, seen.yaw, seen.pitch, WEAPONS.ar.hipSpreadDeg);
+        expect(s.dir.y).toBeCloseTo(want.y, 9);
+        shots++;
+      }
+      look += p.weapon.recoilFold; // RecoilView: a pending fold moves into the look pitch
+    }
+    expect(shots).toBeGreaterThan(20);
+  });
+
+  it('recoil the player pulled down against is not recovered: the view stays where it was held', () => {
+    const p = spawn('ar');
+    const kick = WEAPONS.ar.recoilKickDeg * DEG2RAD;
+    let look = 0; // the client's look pitch
+    const step = (t: number, buttons: number) => {
+      p.pitch = look;
+      stepWeapon(p, { ...cmd(buttons), pitch: look }, t);
+      p.prevButtons = buttons;
+      look += p.weapon.recoilFold; // RecoilView: a pending fold moves into the look pitch
+    };
+    const view = () => look + viewRecoil(p).pitch;
+    // 10 shots (ticks 0..54), pulling down by exactly the kick after each one.
+    for (let t = 0; t < 60; t++) {
+      if (t > 0 && t % 6 === 0) look -= kick;
+      step(t, Button.Fire);
+    }
+    look -= kick;
+    step(60, 0);
+    const held = view();
+    expect(held).toBeCloseTo(0, 9);
+    // Let go: nothing left to recover, so the view does not sink below the aim point.
+    for (let t = 61; t < 200; t++) {
+      step(t, 0);
+      expect(view()).toBeCloseTo(held, 9);
+    }
+    // The offset has been folded into the look pitch: both are back to a clean state.
+    expect(p.weapon.recoilPitch).toBeCloseTo(0, 12);
+    expect(p.weapon.recoilComp).toBe(0);
+    expect(p.weapon.recoilFold).toBe(0);
+    expect(look).toBeCloseTo(0, 9);
+  });
+
+  it('half-compensated recoil recovers only the other half', () => {
+    const p = spawn('ar');
+    const kick = WEAPONS.ar.recoilKickDeg * DEG2RAD;
+    let look = 0;
+    for (let t = 0; t < 300; t++) {
+      if (t > 0 && t <= 60 && t % 6 === 0) look -= kick / 2;
+      p.pitch = look;
+      const buttons = t < 60 ? Button.Fire : 0;
+      stepWeapon(p, { ...cmd(buttons), pitch: look }, t);
+      p.prevButtons = buttons;
+      look += p.weapon.recoilFold;
+    }
+    // 10 shots climbed 10 kicks, the player took out 5: the view ends back on the start point.
+    expect(look + viewRecoil(p).pitch).toBeCloseTo(0, 9);
+    expect(p.weapon.recoilPitch).toBeCloseTo(0, 12);
+  });
+
+  it('a client that ignores the fold just gets full recovery (the old behaviour)', () => {
+    const p = spawn('ar');
+    for (let t = 0; t < 300; t++) {
+      p.pitch = t < 60 ? -0.0005 * t : -0.03; // pulls down while firing, then never moves
+      const buttons = t < 60 ? Button.Fire : 0;
+      stepWeapon(p, { ...cmd(buttons), pitch: p.pitch }, t);
+      p.prevButtons = buttons;
+    }
+    expect(p.weapon.recoilPitch).toBe(0);
+    expect(p.weapon.recoilComp).toBe(0);
+    expect(p.weapon.recoilFold).toBe(0);
   });
 
   it('firing ends spawn protection', () => {

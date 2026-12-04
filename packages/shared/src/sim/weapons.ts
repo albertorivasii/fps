@@ -2,7 +2,7 @@
 // spread/recoil come from the seeded RNG `hash(playerId, shotIndex)` (doc 03).
 import { HANDLING, LOOK, MELEE, SPREAD, TICK_DT, WEAPONS, secToTicks } from '../config';
 import { CROUCH } from '../config/player';
-import type { WeaponId } from '../config/weapons';
+import type { WeaponId, WeaponStats } from '../config/weapons';
 import { Button, hasButton, pressed } from '../protocol/buttons';
 import { clamp, lerp, moveToward } from '../math/geom';
 import { shotRng } from '../math/rng';
@@ -55,13 +55,15 @@ export const isReloading = (s: PlayerState): boolean => s.weapon.reloadEndTick !
  * The client uses this for the spread-reactive crosshair.
  */
 export function currentSpreadDeg(s: PlayerState): number {
-  const stats = WEAPONS[heldWeapon(s)];
+  const stats: WeaponStats = WEAPONS[heldWeapon(s)];
   const w = s.weapon;
   let spread = lerp(stats.hipSpreadDeg, stats.adsSpreadDeg, w.adsT);
   if (s.stance === 'crouch') spread *= CROUCH.hipSpreadMult;
   if (!s.grounded && s.ladder < 0) spread *= SPREAD.airborneMult;
-  else if (Math.hypot(s.vel.x, s.vel.z) > SPREAD_MOVING_SPEED) spread *= SPREAD.movingMult;
-  spread *= Math.min(1 + SPREAD.perShotGrowth * w.burstCount, SPREAD.maxShotGrowthMult);
+  else if (Math.hypot(s.vel.x, s.vel.z) > SPREAD_MOVING_SPEED)
+    spread *= stats.spreadMovingMult ?? SPREAD.movingMult;
+  const growth = stats.spreadPerShotGrowth ?? SPREAD.perShotGrowth;
+  spread *= Math.min(1 + growth * w.burstCount, SPREAD.maxShotGrowthMult);
   return spread;
 }
 
@@ -104,8 +106,18 @@ export function shotDirection(
 export function aimAngles(s: PlayerState): { yaw: number; pitch: number } {
   return {
     yaw: s.yaw + s.weapon.recoilYaw,
-    pitch: clamp(s.pitch + s.weapon.recoilPitch, -MAX_PITCH, MAX_PITCH),
+    pitch: clamp(s.pitch + s.weapon.recoilPitch - s.weapon.recoilFold, -MAX_PITCH, MAX_PITCH),
   };
+}
+
+/**
+ * Recoil offset (radians) the camera adds to the player's look angles, so the screen centre is where
+ * the next shot goes (`aimAngles`). A pending `recoilFold` is left out: the client has already moved
+ * it into its look pitch.
+ */
+export function viewRecoil(s: PlayerState): { yaw: number; pitch: number } {
+  const w = s.weapon;
+  return { yaw: w.recoilYaw, pitch: w.recoilPitch - w.recoilFold };
 }
 
 function startSwap(s: PlayerState, to: ActiveSlot, tick: number): void {
@@ -141,6 +153,15 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
 
   const w = state.weapon;
   const bodyBusy = state.ladder >= 0 || state.mantle !== null;
+
+  // Recoil the player has pulled down against is not recovered again. `own` is the player's own
+  // pitch movement since the last step: a fold from the last step is taken out of both sides.
+  const own = state.pitch - w.lastPitch - w.recoilFold;
+  w.lastPitch = state.pitch;
+  w.recoilPitch -= w.recoilFold;
+  w.recoilComp -= w.recoilFold;
+  w.recoilFold = 0;
+  w.recoilComp = clamp(w.recoilComp - own, 0, Math.max(w.recoilPitch, 0));
 
   // Timers that finished.
   if (w.swapEndTick !== null && tick >= w.swapEndTick) w.swapEndTick = null;
@@ -258,13 +279,16 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     if (!fireHeld || ammo.mag === 0 || w.reloadEndTick !== null) w.burstCount = 0;
   }
   // Recoil recovers toward the original aim: fully once you stop firing, and by
-  // recoilRecoverWhileFiringFrac while holding auto fire (D101c), shot ticks included.
+  // recoilRecoverWhileFiringFrac while holding auto fire (D101c), shot ticks included. Only the part
+  // the player has not pulled down against recovers; once that is gone the rest is folded away.
   const firingAuto = stats.fireMode === 'auto' && fireHeld && w.burstCount > 0;
   if (!canFire || firingAuto) {
     const frac = firingAuto ? stats.recoilRecoverWhileFiringFrac : 1;
     const step = stats.recoilRecoverDegPerSec * frac * DEG2RAD * TICK_DT;
-    w.recoilPitch = moveToward(w.recoilPitch, 0, step);
+    w.recoilPitch = moveToward(w.recoilPitch, w.recoilComp, step);
     w.recoilYaw = moveToward(w.recoilYaw, 0, step);
+    if (!firingAuto && w.recoilComp > 0 && w.recoilPitch === w.recoilComp)
+      w.recoilFold = w.recoilComp;
   }
 
   return res;
