@@ -35,6 +35,7 @@ export function toSnapshotPlayer(s: PlayerState, tick: number, own: boolean): Sn
       pistolMag: w.pistolAmmo.mag,
       pistolReserve: w.pistolAmmo.reserve,
     };
+    if (w.specialAmmo) p.own.special = { mag: w.specialAmmo.mag, reserve: w.specialAmmo.reserve };
   }
   return p;
 }
@@ -42,7 +43,7 @@ export function toSnapshotPlayer(s: PlayerState, tick: number, own: boolean): Sn
 /**
  * Builds the snapshot for one receiver: every player, with `own` extras only on the receiver's
  * entry, the receiver's own lastProcessedSeq, and other players' shots (v5; the receiver's own
- * shots are predicted locally, so they're left out).
+ * shots are predicted locally, so they're left out), and the map weapon pickups on their pad (v6).
  */
 export function buildSnapshot(
   tick: number,
@@ -51,12 +52,14 @@ export function buildSnapshot(
   states: Iterable<PlayerState>,
   drops: SnapshotDrop[],
   shots: readonly SnapshotShot[] = [],
+  pickups = 0,
 ): Snapshot {
   const players: SnapshotPlayer[] = [];
   for (const s of states) players.push(toSnapshotPlayer(s, tick, s.id === receiverId));
   const snap: Snapshot = { tick, lastProcessedSeq, players, drops };
   const others = shots.filter((sh) => sh.shooterId !== receiverId);
   if (others.length > 0) snap.shots = others;
+  if (pickups !== 0) snap.pickups = pickups;
   return snap;
 }
 

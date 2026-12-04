@@ -1,7 +1,7 @@
 // Track D: server combat. Plugs into the room only through RoomHooks (no edits to the tick loop).
 // - onWeaponStep: lag-compensated hitscan and melee, damage, hitConfirm/damaged/kill events, stats.
 // - afterTick: shield regen, pickups, drop despawn, then record lag-comp history.
-// - drops: snapshot entries.
+// - drops: snapshot entries. pickups: which map weapon pickups are on their pad.
 // Match rules (scoring, respawn timers, phases) belong to track E, reached through `onKill`.
 import {
   damageAtRange,
@@ -18,12 +18,14 @@ import type {
   PlayerState,
   ShotFired,
   SnapshotDrop,
+  V3,
   WeaponStepResult,
   InputCmd,
 } from '@game/shared';
 import type { Room, RoomHooks } from '../room/room';
 import type { RoomPlayer } from '../room/registry';
 import { DropManager } from './drops';
+import { WeaponPickups } from './pickups';
 import { HitboxHistory, rewindTick } from './history';
 import { resolveHitscan, resolveMelee, yawToward } from './hitscan';
 import type { ShotHit, Target } from './hitscan';
@@ -31,6 +33,7 @@ import { StatsBook } from './stats';
 import type { CombatStats } from './stats';
 
 export { DropManager } from './drops';
+export { WeaponPickups, pickupRespawnTicks } from './pickups';
 export { HitboxHistory, rewindTick, MAX_REWIND_TICKS, HISTORY_TICKS } from './history';
 export { resolveHitscan, resolveMelee, yawToward, MAX_SHOT_DISTANCE } from './hitscan';
 export type { CombatStats } from './stats';
@@ -52,6 +55,7 @@ export interface CombatOptions {
 export class Combat {
   readonly history = new HitboxHistory();
   readonly dropManager = new DropManager();
+  readonly pickups = new WeaponPickups();
   private readonly book = new StatsBook();
   readonly hooks: Required<RoomHooks>;
 
@@ -61,6 +65,7 @@ export class Combat {
         this.onWeaponStep(room, player, result, input, tick),
       afterTick: (room, tick) => this.afterTick(room, tick),
       drops: () => this.drops(),
+      pickups: (room, tick) => this.pickupBits(room, tick),
     };
   }
 
@@ -75,8 +80,16 @@ export class Combat {
     this.history.forget(id);
     this.dropManager.forget(id);
   }
+  /** Match start and end: no drops, and every map weapon pickup back on its pad. */
   clearDrops(): void {
     this.dropManager.clear();
+    this.pickups.reset();
+  }
+
+  /** Snapshot bitmask of the map weapon pickups lying on their pad. */
+  pickupBits(room: Room, tick: number): number {
+    if (this.pickups.mapOf() !== room.map) this.pickups.reset(room.map);
+    return this.pickups.bits(tick);
   }
 
   drops(): SnapshotDrop[] {
@@ -117,8 +130,13 @@ export class Combat {
     }
 
     for (const shot of result.shots) {
+      // A pellet blast counts as one shot fired (and one hit if any pellet lands).
       this.book.row(s.id).shotsFired += 1;
       if (!s.alive) continue;
+      if (shot.pellets) {
+        this.blast(room, s, shot, shot.pellets, at, tick);
+        continue;
+      }
       const hit = resolveHitscan(
         room.world,
         shot.origin,
@@ -151,6 +169,51 @@ export class Combat {
       row.shotsHit += 1;
       if (hit.headshot) row.headshots += 1;
     }
+  }
+
+  /**
+   * A pellet blast (Super Shotgun): every pellet is its own lag-compensated ray with its own
+   * falloff, but the damage is summed per victim and applied once, so one blast gives each victim
+   * one `damaged`, the shooter one `hitConfirm` per victim, and at most one `kill` each. Pellets get
+   * no headshot bonus, so the blast is never reported as a headshot. Victims are resolved nearest
+   * first; pellets are not re-traced after a kill within the same blast.
+   */
+  private blast(
+    room: Room,
+    shooter: PlayerState,
+    shot: ShotFired,
+    pellets: readonly V3[],
+    at: number,
+    tick: number,
+  ): void {
+    const targets = this.targets(room, shooter.id, at, tick);
+    const perVictim = new Map<PlayerId, { base: number; dist: number }>();
+    for (const dir of pellets) {
+      const hit = resolveHitscan(room.world, shot.origin, dir, targets);
+      if (!hit) continue;
+      const v = perVictim.get(hit.targetId);
+      const dmg = damageAtRange(shot.weapon, hit.dist);
+      if (v) {
+        v.base += dmg;
+        v.dist = Math.min(v.dist, hit.dist);
+      } else perVictim.set(hit.targetId, { base: dmg, dist: hit.dist });
+    }
+    const victims = [...perVictim].sort((a, b) => a[1].dist - b[1].dist);
+    let dealtAny = false;
+    for (const [targetId, v] of victims) {
+      const dealt = this.hit(
+        room,
+        shooter,
+        { targetId, headshot: false, dist: v.dist },
+        v.base,
+        shot.weapon,
+        tick,
+        shot.origin,
+      );
+      if (dealt > 0) dealtAny = true;
+    }
+    if (dealtAny) this.book.row(shooter.id).shotsHit += 1;
+    room.recordShot(shooter.id, shot, victims[0]?.[1].dist ?? null);
   }
 
   /** Applies one hit and sends its events. Returns HP removed. */
@@ -207,6 +270,7 @@ export class Combat {
     for (const p of room.players.values()) states.push(p.state);
     for (const s of states) regenShield(s, tick, TICK_DT);
     this.dropManager.update(states, tick);
+    this.pickups.update(room.map, states, tick);
     this.dropManager.expire(tick);
     this.history.record(states, tick);
   }

@@ -26,3 +26,17 @@ No other ammo or health pickups exist on the maps in v1 (see the open question o
 
 ## Server authority
 Pickups are processed on the server tick: overlap check plus the interact button held for 18 ticks. The client may show the prompt immediately but only changes ammo or weapon when a snapshot confirms it.
+
+## Super Shotgun pickup
+
+Arena style: one Super Shotgun lies at a fixed, central spot on each map (`weaponPickups` in the map file, see [10](10-maps.md)). Stats are in [08](08-weapons.md).
+
+- **On the map.** It is on its pad when the match starts. When someone takes it, it comes back **90 s** later (`PICKUPS.shotgun.respawnSec`), counted from the tick it was taken. A new match puts it back.
+- **Taking it.** Walk over it (1 m radius, no key). It goes into the **special slot**: you keep your primary and pistol. You switch to it automatically (the normal 0.35 s swap). Key `3` selects it later, and it is part of the Q / scroll cycle (primary → pistol → shotgun).
+- **Ammo.** It comes loaded with 2 shells plus 2 spare: two blasts. Nothing else gives it ammo: not class drops, not the pistol mag in a drop, not respawning.
+- **Used up.** 0.6 s after the second blast the gun is removed and you switch back to your primary.
+- **Already carrying one.** If you have fewer than 4 shells, walking over the pickup tops you up to 4 (into the spare shells) and takes it off the pad. If you are full, it stays where it is.
+- **Death.** If you die with shells left, the shotgun drops next to your primary as its own drop, holding exactly those shells (no pistol mag). It follows the normal drop rules: 30 s despawn, counts toward the 12-drop cap. Anyone can walk over it to take it, or to top up if they already carry one (a partly emptied drop stays with what is left). An empty shotgun is not dropped. A drop has nothing to do with the map pad's timer.
+- **Two players at once.** The server checks players in join order on the tick, so the one who joined first gets it.
+
+The client shows the pad all the time (dim ring while the gun is away, bright ring and the gun turning above it while it is there). Which pads are full comes from the snapshot's pickup bitmask ([04](04-protocol.md)), so joining mid-match shows the right state. `/?offline` runs the same rules locally.
