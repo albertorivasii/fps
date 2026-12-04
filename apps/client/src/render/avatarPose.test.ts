@@ -10,6 +10,7 @@ import type { WeaponId } from '@game/shared';
 import { HOLDS } from './avatarPose';
 import { Soldier } from './players';
 import type { SoldierArt } from './players';
+import { buildShotgunWorldModel } from './shotgunModel';
 
 let art: SoldierArt;
 
@@ -26,7 +27,12 @@ beforeAll(async () => {
   };
   const soldier = await load('characters/soldier.glb');
   const guns = new Map<WeaponId, THREE.Object3D>();
-  for (const id of WEAPON_IDS) guns.set(id, (await load(`weapons/${id}.glb`)).scene);
+  for (const id of WEAPON_IDS)
+    guns.set(
+      id,
+      // The Super Shotgun is procedural: no GLB.
+      id === 'shotgun' ? buildShotgunWorldModel() : (await load(`weapons/${id}.glb`)).scene,
+    );
   art = {
     scene: soldier.scene,
     clips: new Map(soldier.animations.map((c) => [c.name, c])),

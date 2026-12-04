@@ -69,6 +69,8 @@ export interface RoomHooks {
   afterTick?(room: Room, tick: number): void;
   /** Drops to include in snapshots (track D). */
   drops?(room: Room): SnapshotDrop[];
+  /** Map weapon pickups lying on their pad at `tick`, as the snapshot bitmask (bit i = pickup i). */
+  pickups?(room: Room, tick: number): number;
 }
 
 export interface RoomOptions {
@@ -293,6 +295,7 @@ export class Room {
 
   private broadcastSnapshots(tick: number): void {
     const drops = this.opts.hooks?.drops?.(this) ?? [];
+    const pickups = this.opts.hooks?.pickups?.(this, tick) ?? 0;
     const shots = this.pendingShots;
     this.pendingShots = [];
     const states = [...this.players.values()].map((p) => p.state);
@@ -303,7 +306,15 @@ export class Room {
         continue;
       }
       if (buffered > SNAPSHOT_SKIP_BUFFERED_BYTES) continue;
-      const snap = buildSnapshot(tick, p.id, p.inputs.lastProcessedSeq, states, drops, shots);
+      const snap = buildSnapshot(
+        tick,
+        p.id,
+        p.inputs.lastProcessedSeq,
+        states,
+        drops,
+        shots,
+        pickups,
+      );
       p.conn.send(encodeSnapshot(snap));
     }
   }

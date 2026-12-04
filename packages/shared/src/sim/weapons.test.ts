@@ -50,7 +50,7 @@ const shotCount = (rs: WeaponStepResult[]) => rs.reduce((n, r) => n + r.shots.le
 
 describe('fire timing', () => {
   it('converts fire intervals to ticks', () => {
-    expect(FIRE_INTERVAL_TICKS).toEqual({ sniper: 66, ar: 6, smg: 4, pistol: 9 });
+    expect(FIRE_INTERVAL_TICKS).toEqual({ sniper: 66, ar: 6, smg: 4, pistol: 9, shotgun: 36 });
   });
 
   it('AR auto fires 600 RPM while held: 10 shots in 1 s', () => {

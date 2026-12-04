@@ -7,7 +7,7 @@
 // Pong:     u8 type | f64 clientTime | u32 serverTick
 // Snapshot: u8 type | u32 tick | u32 lastProcessedSeq | u8 playerCount | u8 dropCount
 //           | playerCount x PlayerEntry | dropCount x DropEntry
-//   PlayerEntry (36 B, +32 B when flag OWN is set):
+//   PlayerEntry (36 B, +34 B when flag OWN is set):
 //     u8 id | u8 flags | f32x3 pos | f32x3 vel | f32 yaw | f32 pitch | u8 weapon | u8 cls
 //     (own entry, v3: f64x3 pos | f64x3 vel instead of the f32s, so prediction re-bases on the exact
 //      server state)
@@ -16,8 +16,11 @@
 //   v5: then u8 shotCount | shotCount x ShotEntry (the block is always present, count may be 0)
 //   ShotEntry (8 B): u8 shooterId | u8 weapon | i16 yaw (pi = 32767) | i16 pitch (pi/2 = 32767)
 //                    | u16 hitDist in decimeters (0 = hit no player)
-import { CLASS_IDS, WEAPON_IDS } from '../config/weapons';
-import type { ClassId, WeaponId } from '../config/weapons';
+//   v6: own extras end with u8 specialMag | u8 specialReserve (Super Shotgun; mag 255 = not carried);
+//       weapon index 4 = shotgun; drop cls indexes DROP_WEAPON_IDS (3 = shotgun); and the frame ends
+//       with u8 pickupBits (bit i = map weaponPickups[i] is on its pad)
+import { CLASS_IDS, DROP_WEAPON_IDS, WEAPON_IDS } from '../config/weapons';
+import type { ClassId, DropWeaponId, WeaponId } from '../config/weapons';
 import { INPUTS_PER_PACKET } from '../config/net';
 import { BinaryMsgType } from './types';
 import type {
@@ -51,8 +54,10 @@ export const PlayerFlag = {
 export const INPUT_ENTRY_BYTES = 20;
 export const SNAPSHOT_HEADER_BYTES = 11;
 export const SNAPSHOT_PLAYER_BYTES = 36;
-/** Own entry: +24 B for f64 pos/vel (v3) and +8 B of health/ammo. */
-export const SNAPSHOT_OWN_EXTRA_BYTES = 32;
+/** Own entry: +24 B for f64 pos/vel (v3), +8 B of health/ammo and +2 B of special-slot ammo (v6). */
+export const SNAPSHOT_OWN_EXTRA_BYTES = 34;
+/** Own extras `specialMag` value meaning "no special gun carried". */
+export const NO_SPECIAL_MAG = 255;
 export const SNAPSHOT_DROP_BYTES = 15;
 export const SNAPSHOT_SHOT_BYTES = 8;
 /** Shots per snapshot beyond this are dropped (cosmetic only). */
@@ -79,6 +84,12 @@ const weaponIndex = (w: WeaponId): number => WEAPON_IDS.indexOf(w);
 function classAt(i: number): ClassId {
   const c = CLASS_IDS[i];
   if (c === undefined) throw new ProtocolError(`bad class index ${i}`);
+  return c;
+}
+const dropIndex = (cls: DropWeaponId): number => DROP_WEAPON_IDS.indexOf(cls);
+function dropWeaponAt(i: number): DropWeaponId {
+  const c = DROP_WEAPON_IDS[i];
+  if (c === undefined) throw new ProtocolError(`bad drop weapon index ${i}`);
   return c;
 }
 function weaponAt(i: number): WeaponId {
@@ -243,9 +254,13 @@ export function encodePong(clientTime: number, serverTick: number): Bytes {
 
 export function snapshotSize(s: Snapshot): number {
   const shots = Math.min(s.shots?.length ?? 0, MAX_SNAPSHOT_SHOTS);
-  // +1: the v5 shot count byte after the drops.
+  // +1: the v5 shot count byte after the drops. +1: the v6 pickup bits at the end.
   let n =
-    SNAPSHOT_HEADER_BYTES + s.drops.length * SNAPSHOT_DROP_BYTES + 1 + shots * SNAPSHOT_SHOT_BYTES;
+    SNAPSHOT_HEADER_BYTES +
+    s.drops.length * SNAPSHOT_DROP_BYTES +
+    1 +
+    shots * SNAPSHOT_SHOT_BYTES +
+    1;
   for (const p of s.players) n += SNAPSHOT_PLAYER_BYTES + (p.own ? SNAPSHOT_OWN_EXTRA_BYTES : 0);
   return n;
 }
@@ -305,11 +320,14 @@ export function encodeSnapshot(s: Snapshot): Bytes {
       w.u16(clampInt(p.own.reserve, 0, 0xffff));
       w.u8(clampInt(p.own.pistolMag, 0, 255));
       w.u16(clampInt(p.own.pistolReserve, 0, 0xffff));
+      const sp = p.own.special;
+      w.u8(sp ? clampInt(sp.mag, 0, NO_SPECIAL_MAG - 1) : NO_SPECIAL_MAG);
+      w.u8(sp ? clampInt(sp.reserve, 0, 255) : 0);
     }
   }
   for (const d of s.drops) {
     w.u16(d.id & 0xffff);
-    w.u8(classIndex(d.cls));
+    w.u8(dropIndex(d.cls));
     w.f32(d.pos.x);
     w.f32(d.pos.y);
     w.f32(d.pos.z);
@@ -323,6 +341,7 @@ export function encodeSnapshot(s: Snapshot): Bytes {
     w.i16(quantizeAngle(sh.pitch, Math.PI / 2));
     w.u16(sh.hitDist === null ? 0 : clampInt(Math.round(sh.hitDist * 10), 1, 0xffff));
   }
+  w.u8((s.pickups ?? 0) & 0xff);
   return w.bytes;
 }
 
@@ -367,13 +386,17 @@ function readSnapshotBody(r: Reader): Snapshot {
         pistolMag: r.u8(),
         pistolReserve: r.u16(),
       };
+      const specialMag = r.u8();
+      const specialReserve = r.u8();
+      if (specialMag !== NO_SPECIAL_MAG)
+        p.own.special = { mag: specialMag, reserve: specialReserve };
     }
     players.push(p);
   }
   const drops: SnapshotDrop[] = [];
   for (let i = 0; i < dropCount; i++) {
     const id = r.u16();
-    const cls = classAt(r.u8());
+    const cls = dropWeaponAt(r.u8());
     drops.push({ id, cls, pos: { x: r.f32(), y: r.f32(), z: r.f32() } });
   }
   const snap: Snapshot = { tick, lastProcessedSeq, players, drops };
@@ -389,6 +412,8 @@ function readSnapshotBody(r: Reader): Snapshot {
       snap.shots.push({ shooterId, weapon, yaw, pitch, hitDist: dm === 0 ? null : dm / 10 });
     }
   }
+  const pickups = r.u8();
+  if (pickups !== 0) snap.pickups = pickups;
   return snap;
 }
 

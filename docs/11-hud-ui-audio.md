@@ -10,7 +10,7 @@
 | Hit marker | center | Only on server `hitConfirm`. White for body, red for a headshot, X-shaped flash on a kill |
 | Damage direction | around center | A red arc pointing toward the damage source for 1 s |
 | Shield + health | bottom-left | Blue shield bar stacked above a white/red health bar, with numbers |
-| Ammo | bottom-right | `24 / 90` plus the weapon name, and the pistol's ammo in smaller text |
+| Ammo | bottom-right | `24 / 90` plus the weapon name, and the pistol's ammo in smaller text. Holding the Super Shotgun: `2 / 2` (shells in the gun / spare shells) with the primary and pistol in the small text; carrying it while holding another gun adds `Super Shotgun 2 / 2` to the small text |
 | Kill feed | top-right | Last 5 kills, 5 s each: `Killer [weapon icon] Victim`, with a headshot icon when it applies. Your own name highlighted |
 | Match bar | top-center | Time remaining, your kills, and the leader's kills ("You 7 · Leader 11") |
 | Interact prompt | lower-center | "Hold E — swap for SMG" |

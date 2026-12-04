@@ -1,6 +1,14 @@
 // Snapshot buffer + interpolation (doc 03): remote players and drops are drawn between the two
 // snapshots around the render tick (server now - 100 ms). Pure: unit-tested without a socket.
-import type { ClassId, DropId, PlayerId, Snapshot, SnapshotPlayer, WeaponId } from '@game/shared';
+import type {
+  ClassId,
+  DropId,
+  DropWeaponId,
+  PlayerId,
+  Snapshot,
+  SnapshotPlayer,
+  WeaponId,
+} from '@game/shared';
 import type { V3 } from '@game/shared';
 
 /** About 1 s of 30 Hz snapshots. */
@@ -29,7 +37,7 @@ export interface InterpPlayer {
 
 export interface InterpDrop {
   id: DropId;
-  cls: ClassId;
+  cls: DropWeaponId;
   pos: V3;
 }
 
@@ -38,6 +46,8 @@ export interface InterpFrame {
   tick: number;
   players: InterpPlayer[];
   drops: InterpDrop[];
+  /** Map weapon pickups on their pad at this tick (bit i = pickup i). Discrete: not interpolated. */
+  pickups: number;
   /** True if we ran past the newest snapshot (late packets). */
   extrapolated: boolean;
 }
@@ -105,6 +115,7 @@ export class SnapshotBuffer {
         tick: n === 1 ? last.tick : first.tick,
         players: (n === 1 ? last : first).players.map(copyPlayer),
         drops: (n === 1 ? last : first).drops.map((d) => ({ ...d, pos: { ...d.pos } })),
+        pickups: (n === 1 ? last : first).pickups ?? 0,
         extrapolated: n === 1 && renderTick > last.tick,
       };
     }
@@ -125,6 +136,7 @@ export class SnapshotBuffer {
           return c;
         }),
         drops: last.drops.map((d) => ({ ...d, pos: { ...d.pos } })),
+        pickups: last.pickups ?? 0,
         extrapolated: renderTick > last.tick,
       };
     }
@@ -180,6 +192,7 @@ export class SnapshotBuffer {
       };
     });
 
-    return { tick: renderTick, players, drops, extrapolated: false };
+    // The item leaves its pad when the view reaches the snapshot that says so.
+    return { tick: renderTick, players, drops, pickups: a.pickups ?? 0, extrapolated: false };
   }
 }

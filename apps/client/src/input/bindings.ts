@@ -20,6 +20,7 @@ export type Action =
   | 'switchWeapon'
   | 'selectPrimary'
   | 'selectPistol'
+  | 'selectSpecial'
   | 'scoreboard';
 
 export type Bindings = Record<Action, string[]>;
@@ -41,6 +42,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   switchWeapon: ['KeyQ', 'WheelUp', 'WheelDown'],
   selectPrimary: ['Digit1'],
   selectPistol: ['Digit2'],
+  // The Super Shotgun pickup, while carried.
+  selectSpecial: ['Digit3'],
   scoreboard: ['Tab'],
 };
 

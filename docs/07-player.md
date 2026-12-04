@@ -84,6 +84,7 @@ The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of to
 | Reload | R |
 | Melee | V or Mouse4 |
 | Swap primary ↔ pistol | 1 / 2 / Q / scroll |
+| Super Shotgun (while carried) | 3, and it joins the Q / scroll cycle |
 | Interact (pick up weapon) | E (hold 0.3 s) |
 | Scoreboard | Tab (hold) |
 | Menu / release mouse | Esc |

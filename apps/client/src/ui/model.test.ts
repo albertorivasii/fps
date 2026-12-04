@@ -290,6 +290,28 @@ describe('HUD', () => {
     });
   });
 
+  it('shows the Super Shotgun ammo as shells in / shells spare, and lists it while carried', () => {
+    const s = playing();
+    s.frame = frame({ weapon: 'shotgun', special: { mag: 2, reserve: 2 } });
+    expect(buildView(s, 0, opts).hud).toMatchObject({
+      ammoText: '2 / 2',
+      weaponText: 'Super Shotgun',
+      pistolText: 'Assault Rifle 24 / 90  ·  Pistol 12 / 36',
+    });
+    s.frame = frame({ special: { mag: 2, reserve: 0 } });
+    expect(buildView(s, 0, opts).hud).toMatchObject({
+      ammoText: '24 / 90',
+      pistolText: 'Pistol 12 / 36  ·  Super Shotgun 2 / 0',
+    });
+    // A shotgun kill reads in the kill feed like any other weapon.
+    applyMessage(
+      s,
+      { t: 'event', kind: 'kill', killerId: 1, victimId: 2, weapon: 'shotgun', headshot: false },
+      0,
+    );
+    expect(buildView(s, 0, opts).killFeed.at(-1)).toMatchObject({ weapon: 'Shotgun' });
+  });
+
   it('hides the crosshair and shows the scope for a scoped sniper', () => {
     const s = playing();
     s.frame = frame({ weapon: 'sniper', cls: 'sniper', adsT: 1 });

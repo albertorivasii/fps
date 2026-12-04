@@ -36,13 +36,15 @@
   "ladders": [ { "base": [4, 0, 1.9], "height": 3.5, "facing": "-z" } ],
   "props":   [ { "model": "barrel", "pos": [3,0,5], "yaw": 30, "collide": "box" } ],   // optional art
   "spawns":  [ { "pos": [-20, 0, -30], "yaw": 0, "lane": "long" } ],
-  "lanes":   { "long": "x<-10", "medium": "-10<=x<=10", "short": "x>10" }               // documentation and tooling
+  "lanes":   { "long": "x<-10", "medium": "-10<=x<=10", "short": "x>10" },              // documentation and tooling
+  "weaponPickups": [ { "weapon": "shotgun", "pos": [0, 0, 10] } ]                       // optional: map weapon pickups (doc 09)
 }
 ```
 
 - `brushes` are the source of truth for collision. Art meshes (glTF) may be added later on top, but collision stays brush-based.
 - A **map validator** in `packages/shared/src/maps/validate.ts` checks: every spawn is on the ground and not inside a brush, every platform is reachable (ladder or ≤ 1.6 m mantle step), the bounds are closed, there are ≥ 12 spawns, and the lane tags are present.
 - A **top-down debug view** (`/?debug=map`) renders brushes in 2D with lanes colored, so you can check layouts without playing.
+- `weaponPickups` (optional) lists the map's weapon pickups; `pos` is the point on the ground under the item. The validator checks each one: a known weapon, inside the bounds, standing on a walkable surface, room for a standing player (not inside a brush), at least **8 m** from every player spawn, reachable on foot from the spawns, and at most 8 per map. They are not part of collision, so the collision checksums don't change.
 
 ## The three maps
 - [Desert Outpost](maps/desert-outpost.md): sun-baked oil outpost. MVP map.

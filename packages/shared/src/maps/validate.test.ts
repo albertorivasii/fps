@@ -158,6 +158,99 @@ describe('validateMap: spawns', () => {
   });
 });
 
+describe('validateMap: weapon pickups', () => {
+  // 60 x 60 m: spawns sit at x = ±18, ±6 and z = ±18, 0, so (0, 0, 9) is 10.8 m from the nearest.
+  const big = (): MapData => baseMap(30, 30);
+  const withPickup = (pos: Vec3, map = big()): MapData => {
+    map.weaponPickups = [{ weapon: 'shotgun', pos }];
+    return map;
+  };
+
+  it('a map without the field has none and is still valid', () => {
+    const v = validateMap(big());
+    expect(v.errors).toEqual([]);
+    expect(v.stats.weaponPickups).toBe(0);
+  });
+
+  it('accepts one on open ground away from every spawn', () => {
+    const v = validateMap(withPickup([0, 0, 9]));
+    expect(v.errors).toEqual([]);
+    expect(v.stats.weaponPickups).toBe(1);
+  });
+
+  it('rejects one outside the bounds', () => {
+    const v = validateMap(withPickup([0, 0, 31]));
+    expect(v.errors.some((e) => /weapon pickup #0.*outside the bounds/.test(e))).toBe(true);
+  });
+
+  it('rejects one floating above or sunk below the walking surface', () => {
+    for (const y of [0.5, -0.5]) {
+      const v = validateMap(withPickup([0, y, 9]));
+      expect(v.errors.some((e) => /weapon pickup #0.*not on a brush top or ramp/.test(e))).toBe(
+        true,
+      );
+    }
+  });
+
+  it('rejects one inside a brush, or with no room to stand next to one', () => {
+    const inside = withPickup([0, 0, 9]);
+    inside.brushes.push(box([-1, 0, 8], [1, 2, 10], 'wood_crate', ['cover']));
+    expect(validateMap(inside).errors.some((e) => /weapon pickup #0.*brush #5/.test(e))).toBe(true);
+    const hugging = withPickup([0, 0, 9]);
+    hugging.brushes.push(box([0.1, 0, 8], [2, 2, 10], 'wood_crate', ['cover']));
+    expect(validateMap(hugging).errors.some((e) => /weapon pickup #0.*brush #5/.test(e))).toBe(
+      true,
+    );
+  });
+
+  it('rejects one on top of a crate nobody can stand under a ceiling on', () => {
+    const map = withPickup([0, 1, 9]);
+    map.brushes.push(box([-1, 0, 8], [1, 1, 10], 'wood_crate', ['cover']));
+    map.brushes.push(box([-1, 2, 8], [1, 2.5, 10], 'concrete', ['cover']));
+    expect(validateMap(map).errors.some((e) => /weapon pickup #0/.test(e))).toBe(true);
+  });
+
+  it('rejects one closer than 8 m to a player spawn', () => {
+    const v = validateMap(withPickup([6, 0, 5])); // 5 m from the spawn at (6, 0, 0)
+    const err = v.errors.find((e) => /weapon pickup #0.*from spawn/.test(e));
+    expect(err).toMatch(/5 m from spawn #\d+ \(need ≥ 8 m/);
+  });
+
+  it('rejects one that cannot be reached on foot', () => {
+    // A pit-free sealed room around the pickup.
+    const map = withPickup([0, 0, 9]);
+    map.brushes.push(
+      box([-2, 0, 7], [2, 4, 7.3], 'adobe_wall', ['wall']),
+      box([-2, 0, 10.7], [2, 4, 11], 'adobe_wall', ['wall']),
+      box([-2, 0, 7], [-1.7, 4, 11], 'adobe_wall', ['wall']),
+      box([1.7, 0, 7], [2, 4, 11], 'adobe_wall', ['wall']),
+    );
+    expect(validateMap(map).errors.some((e) => /weapon pickup #0.*not reachable/.test(e))).toBe(
+      true,
+    );
+  });
+
+  it('rejects an unknown weapon, a bad position, a non-array, and more than 8 pickups', () => {
+    const unknown = withPickup([0, 0, 9]);
+    (unknown.weaponPickups![0] as { weapon: string }).weapon = 'rocket';
+    expect(validateMap(unknown).errors.some((e) => /unknown weapon "rocket"/.test(e))).toBe(true);
+    const bad = big();
+    bad.weaponPickups = [{ weapon: 'shotgun', pos: [0, Number.NaN, 9] }];
+    expect(validateMap(bad).errors.some((e) => /weapon pickup #0: bad pos/.test(e))).toBe(true);
+    const notArray = big();
+    (notArray as unknown as { weaponPickups: unknown }).weaponPickups = { weapon: 'shotgun' };
+    expect(validateMap(notArray).errors).toContain('weaponPickups must be an array');
+    const many = big();
+    many.weaponPickups = Array.from({ length: 9 }, () => ({
+      weapon: 'shotgun' as const,
+      pos: [0, 0, 9] as Vec3,
+    }));
+    expect(validateMap(many).errors.some((e) => /9 weapon pickups \(at most 8\)/.test(e))).toBe(
+      true,
+    );
+  });
+});
+
 describe('validateMap: perimeter', () => {
   it('flags a missing perimeter wall', () => {
     const m = baseMap();

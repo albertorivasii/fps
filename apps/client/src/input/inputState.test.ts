@@ -56,6 +56,13 @@ describe('InputState', () => {
     expect(hasButton(b.buttons, Button.SelectPistol)).toBe(false);
   });
 
+  it('sends 3 as a one-tick "select the pickup weapon" pulse', () => {
+    const s = new InputState();
+    s.press('Digit3');
+    expect(hasButton(s.sample(0, 0).buttons, Button.SelectSpecial)).toBe(true);
+    expect(hasButton(s.sample(1, 0).buttons, Button.SelectSpecial)).toBe(false);
+  });
+
   it('supports ADS and crouch toggle modes', () => {
     const s = new InputState({ adsMode: 'toggle', crouchMode: 'toggle' });
     s.press('Mouse2');

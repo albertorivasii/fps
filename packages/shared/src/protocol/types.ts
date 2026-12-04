@@ -1,10 +1,10 @@
 // Every client <-> server message (doc 04). This file is the contract.
 // Changing anything here is a cross-track change: bump PROTOCOL_VERSION, update doc 04 and the codec tests.
-import type { ClassId, KillWeapon, WeaponId } from '../config/weapons';
+import type { ClassId, DropWeaponId, KillWeapon, WeaponId } from '../config/weapons';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 5; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94)
+export const PROTOCOL_VERSION = 6; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11)
 
 /** First byte of every binary frame. JSON frames are text and carry a string `t` instead. */
 export const BinaryMsgType = {
@@ -99,6 +99,11 @@ export interface OwnPlayerExtras {
   reserve: number; // u16
   pistolMag: number; // u8
   pistolReserve: number; // u16
+  /**
+   * v6: ammo of the special-slot gun (Super Shotgun), present only while the player carries one
+   * (u8 mag + u8 reserve on the wire; mag 255 = not carried, decoded as absent).
+   */
+  special?: { mag: number; reserve: number };
 }
 
 export interface SnapshotPlayer {
@@ -122,7 +127,8 @@ export interface SnapshotPlayer {
 
 export interface SnapshotDrop {
   id: DropId;
-  cls: ClassId;
+  /** The dropped gun: a class primary, or (v6) the Super Shotgun. Index into DROP_WEAPON_IDS. */
+  cls: DropWeaponId;
   pos: V3;
 }
 
@@ -147,6 +153,11 @@ export interface Snapshot {
   drops: SnapshotDrop[];
   /** Other players' shots since the last snapshot. Omitted (decodes as absent) when empty. */
   shots?: SnapshotShot[];
+  /**
+   * v6: which of the map's `weaponPickups` are lying on their pad right now (bit i = pickup i).
+   * Omitted (decodes as absent) when none is, so absent = every pickup taken.
+   */
+  pickups?: number;
 }
 
 // ---------------------------------------------------------------------------------------------

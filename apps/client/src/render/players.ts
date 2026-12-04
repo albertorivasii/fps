@@ -10,6 +10,7 @@ import { BODY, HITBOX } from '@game/shared';
 import type { WeaponId } from '@game/shared';
 import { loadManifest, loadModel } from './assets';
 import { AvatarPose } from './avatarPose';
+import { buildShotgunWorldModel } from './shotgunModel';
 
 export interface AvatarState {
   id: number;
@@ -362,6 +363,10 @@ export class PlayerAvatars {
           guns.set(id, g);
         }),
       );
+      // The Super Shotgun has no asset; its procedural world model is one mesh already.
+      const shotgun = buildShotgunWorldModel();
+      shotgun.castShadow = true;
+      guns.set('shotgun', shotgun);
       this.art = {
         scene: gltf.scene,
         clips: new Map(gltf.animations.map((c) => [c.name, c])),

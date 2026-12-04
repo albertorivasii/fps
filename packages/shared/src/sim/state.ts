@@ -1,6 +1,6 @@
 // Factories and helpers for sim state. Implemented in M0 because every track needs them.
 import { BODY, HEALTH } from '../config/player';
-import { WEAPONS } from '../config/weapons';
+import { SPECIAL_WEAPON, WEAPONS } from '../config/weapons';
 import type { ClassId, WeaponId } from '../config/weapons';
 import type { PlayerId } from '../protocol/types';
 import { cloneV3, v3 } from '../math/vec3';
@@ -19,6 +19,7 @@ export function createWeaponState(primary: ClassId): WeaponState {
     active: 'primary',
     primaryAmmo: fullAmmo(primary),
     pistolAmmo: fullAmmo('pistol'),
+    specialAmmo: null,
     nextFireTick: 0,
     reloadEndTick: null,
     swapEndTick: null,
@@ -102,11 +103,18 @@ export function clonePlayerState(s: PlayerState): PlayerState {
     mantle: s.mantle
       ? { ...s.mantle, from: cloneV3(s.mantle.from), to: cloneV3(s.mantle.to) }
       : null,
-    weapon: { ...w, primaryAmmo: { ...w.primaryAmmo }, pistolAmmo: { ...w.pistolAmmo } },
+    weapon: {
+      ...w,
+      primaryAmmo: { ...w.primaryAmmo },
+      pistolAmmo: { ...w.pistolAmmo },
+      specialAmmo: w.specialAmmo ? { ...w.specialAmmo } : null,
+    },
   };
 }
 
 /** The gun currently in hand. */
 export function heldWeapon(s: PlayerState): WeaponId {
-  return s.weapon.active === 'pistol' ? 'pistol' : s.weapon.primary;
+  const w = s.weapon;
+  if (w.active === 'special' && w.specialAmmo) return SPECIAL_WEAPON;
+  return w.active === 'pistol' ? 'pistol' : w.primary;
 }

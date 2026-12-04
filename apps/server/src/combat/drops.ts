@@ -1,4 +1,5 @@
 // Weapon drops and pickups (doc 09, D24). Server-authoritative; clients see drops via snapshots.
+// A drop is a class primary, or a Super Shotgun dropped by a player who died carrying one.
 import {
   AMMO,
   DROPS,
@@ -8,11 +9,14 @@ import {
   secToTicks,
   Button,
   SWAP_TICKS,
+  SPECIAL_WEAPON,
+  giveSpecialAmmo,
 } from '@game/shared';
 import type {
   AmmoState,
   ClassId,
   DropId,
+  DropWeaponId,
   PhysicsWorld,
   PlayerState,
   SnapshotDrop,
@@ -23,7 +27,7 @@ export const DROP_DESPAWN_TICKS = secToTicks(DROPS.despawnSec);
 
 export interface Drop {
   id: DropId;
-  cls: ClassId;
+  cls: DropWeaponId;
   pos: V3;
   /** Primary ammo carried by the drop. */
   ammo: AmmoState;
@@ -49,6 +53,9 @@ function takeRounds(from: AmmoState, max: number): number {
   from.mag -= n - fromReserve;
   return n;
 }
+
+type ClassDrop = Drop & { cls: ClassId };
+const isClassDrop = (d: Drop): d is ClassDrop => d.cls !== SPECIAL_WEAPON;
 
 export interface PickupEvents {
   /** Player swapped primaries with a drop (hold E). */
@@ -89,7 +96,7 @@ export class DropManager {
   }
 
   /** Adds a drop, evicting the oldest past the cap of 12. */
-  add(cls: ClassId, pos: V3, ammo: AmmoState, pistolRounds: number, tick: number): Drop {
+  add(cls: DropWeaponId, pos: V3, ammo: AmmoState, pistolRounds: number, tick: number): Drop {
     const d: Drop = {
       id: this.allocId(),
       cls,
@@ -105,7 +112,8 @@ export class DropManager {
 
   /**
    * The dead player's primary drops where they died, with the ammo it had (at least 1 mag), plus
-   * 1 pistol mag (doc 09).
+   * 1 pistol mag (doc 09). A Super Shotgun with rounds left drops next to it as its own drop, with
+   * exactly the rounds it had (no pistol mag, no minimum).
    */
   dropOnDeath(world: PhysicsWorld, victim: PlayerState, tick: number): Drop {
     const w = victim.weapon;
@@ -115,7 +123,11 @@ export class DropManager {
       ammo.mag = WEAPONS[cls].magSize * DROPS.minMagsWhenEmpty;
     }
     const pistol = WEAPONS.pistol.magSize * DROPS.pistolMagsPerDrop;
-    return this.add(cls, groundBelow(world, victim.pos), ammo, pistol, tick);
+    const pos = groundBelow(world, victim.pos);
+    const special = w.specialAmmo;
+    if (special && special.mag + special.reserve > 0)
+      this.add(SPECIAL_WEAPON, { ...pos }, special, 0, tick);
+    return this.add(cls, pos, ammo, pistol, tick);
   }
 
   /** Despawns drops older than 30 s. */
@@ -134,7 +146,9 @@ export class DropManager {
    * One tick of pickups for every living player (doc 09 table):
    * - walking over a same-class drop takes its ammo up to the reserve cap; it disappears when emptied;
    * - walking over any drop takes its pistol mag up to the cap;
-   * - holding E (Interact) for 18 ticks on a different-class drop swaps primaries for this life.
+   * - holding E (Interact) for 18 ticks on a different-class drop swaps primaries for this life;
+   * - walking over a Super Shotgun drop takes it with the rounds it has (or tops up one already
+   *   carried, up to full); it goes into the special slot, so the primary is kept.
    * `buttons` is the player's latest input buttons (`state.prevButtons` after stepPlayer).
    */
   update(players: Iterable<PlayerState>, tick: number): PickupEvents {
@@ -145,7 +159,7 @@ export class DropManager {
         continue;
       }
       const w = p.weapon;
-      let swapCandidate: Drop | null = null;
+      let swapCandidate: ClassDrop | null = null;
       for (const d of this.drops) {
         if (!this.inRange(p, d)) continue;
         // Pistol mag: anyone.
@@ -155,7 +169,9 @@ export class DropManager {
           w.pistolAmmo.reserve += n;
           d.pistolRounds -= n;
         }
-        if (d.cls === w.primary) {
+        if (!isClassDrop(d)) {
+          takeRounds(d.ammo, giveSpecialAmmo(p, d.ammo, tick));
+        } else if (d.cls === w.primary) {
           const room = reserveCap(w.primary) - w.primaryAmmo.reserve;
           if (room > 0) w.primaryAmmo.reserve += takeRounds(d.ammo, room);
         } else if (!swapCandidate) {

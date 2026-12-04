@@ -77,3 +77,6 @@ Render-only. Brush boxes, ramps, ladders, spawns, lanes and bounds are unchanged
 - **Placement rules (tested for every map):** a prop with a footprint (taller than 0.3 m and wider than a post) hugs a brush or stands on something that is not a walkable platform; nothing taller than 0.3 m is within 1.5 m of a spawn; every prop stands on a surface and none is buried in a brush; wall lamps are on a wall, at least 2.4 m above the floor.
 - **Cost:** 58.3k triangles and 21 draw calls at `full`, 32.5k and 21 at `low` (doc 12 allows 500k and 250).
 - **Picture vs collision:** posts (lamps, bollards, signs, cones) and flat things (paint, litter, track, pallets) have no collision. The rails stand 15 cm proud of the deck and feet pass through them. The signal box at z = 17 sits on the track.
+
+## Super Shotgun pickup
+At `[1.5, 0, 4.5]`: on the midfield crosswalk, in the open between the bus, van and car wrecks. It is at the centre of the map, so taking it means stepping into the intersection.

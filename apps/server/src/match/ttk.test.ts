@@ -66,7 +66,10 @@ function measure(weapon: WeaponId, distM: number, zone: Zone, model: AimModel): 
   });
   const a = room.addPlayer(new FakeConn(), 'Shooter')!;
   const b = room.addPlayer(new FakeConn(), 'Target')!;
-  room.onJson(a.id, { t: 'selectClass', cls: weapon === 'pistol' ? 'ar' : weapon });
+  room.onJson(a.id, {
+    t: 'selectClass',
+    cls: weapon === 'pistol' || weapon === 'shotgun' ? 'ar' : weapon,
+  });
   let t = 0;
   let seq = 0;
   const tick = () => room.runTick(t++);

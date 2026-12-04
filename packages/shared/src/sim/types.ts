@@ -7,7 +7,8 @@ import type { V3 } from '../math/vec3';
 export type { InputCmd };
 
 export type Stance = 'stand' | 'crouch';
-export type ActiveSlot = 'primary' | 'pistol';
+/** 'special' = the map-pickup gun (Super Shotgun), only while `WeaponState.specialAmmo` is set. */
+export type ActiveSlot = 'primary' | 'pistol' | 'special';
 
 export interface AmmoState {
   mag: number;
@@ -29,6 +30,11 @@ export interface WeaponState {
   active: ActiveSlot;
   primaryAmmo: AmmoState;
   pistolAmmo: AmmoState;
+  /**
+   * Ammo of the special-slot gun (`SPECIAL_WEAPON`, the Super Shotgun), or null when the player
+   * doesn't carry one. Given by a map pickup or a shotgun drop; removed once it is spent.
+   */
+  specialAmmo: AmmoState | null;
   /** Earliest tick the active gun may fire again (fire interval). */
   nextFireTick: number;
   /** Tick the current reload finishes, or null if not reloading. Applies to `active`. */
@@ -103,8 +109,13 @@ export interface ShotFired {
   shotIndex: number;
   /** Eye position the ray starts from. */
   origin: V3;
-  /** Unit direction after spread and recoil. */
+  /** Unit direction after spread and recoil. For a pellet gun: the centre of the blast. */
   dir: V3;
+  /**
+   * Pellet guns only: the unit direction of every pellet (the blast is one ShotFired). The server
+   * resolves each one as its own ray; the client draws one tracer per pellet.
+   */
+  pellets?: V3[];
 }
 
 export interface WeaponStepResult {

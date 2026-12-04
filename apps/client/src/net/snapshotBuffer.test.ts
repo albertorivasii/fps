@@ -37,6 +37,16 @@ describe('SnapshotBuffer', () => {
     expect(f.extrapolated).toBe(false);
   });
 
+  it('carries map pickup presence from the snapshot at or before the render tick', () => {
+    const b = new SnapshotBuffer();
+    b.push({ ...snap(100, [player(1, 0)]), pickups: 1 });
+    b.push(snap(102, [player(1, 1)])); // taken: the field is omitted when no pickup is present
+    expect(b.sample(100)!.pickups).toBe(1);
+    expect(b.sample(101)!.pickups).toBe(1);
+    expect(b.sample(102)!.pickups).toBe(0);
+    expect(b.sample(110)!.pickups).toBe(0);
+  });
+
   it('ignores old and duplicate snapshots', () => {
     const b = new SnapshotBuffer();
     expect(b.push(snap(10, []))).toBe(true);

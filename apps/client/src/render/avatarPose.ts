@@ -49,6 +49,7 @@ export const HOLDS: Record<WeaponId, HoldSpec> = {
   ar: { grip: [0.09, -0.18, -0.17], support: [-0.01, 0.05, -0.23] },
   smg: { grip: [0.08, -0.17, -0.18], support: [-0.01, -0.02, -0.228] },
   pistol: { grip: [0.02, -0.1, -0.34], support: [-0.03, -0.03, 0.0] },
+  shotgun: { grip: [0.09, -0.15, -0.17], support: [-0.01, 0.02, -0.22] },
 };
 
 const X = new THREE.Vector3(1, 0, 0);

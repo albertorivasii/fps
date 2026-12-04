@@ -47,7 +47,9 @@ function bounds(root: THREE.Object3D): THREE.Box3 {
 }
 
 describe('model merge', () => {
-  it.each(WEAPON_IDS)('merges the %s into one mesh with the same shape', async (id) => {
+  // The Super Shotgun has no GLB: its procedural model is built as one mesh (shotgunModel.ts).
+  const GLB_GUNS = WEAPON_IDS.filter((id) => id !== 'shotgun');
+  it.each(GLB_GUNS)('merges the %s into one mesh with the same shape', async (id) => {
     const gun = await load(`weapons/${id}.glb`);
     const before = { verts: vertexCount(gun), box: bounds(gun), parts: meshes(gun).length };
     expect(before.parts).toBeGreaterThan(1);

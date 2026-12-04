@@ -9,6 +9,7 @@ import { shotRng } from '../math/rng';
 import { DEG2RAD, v3, viewDir } from '../math/vec3';
 import type { V3 } from '../math/vec3';
 import { eyePos } from './hitbox';
+import { pelletConeDeg, pelletDirections } from './shotgun';
 import { heldWeapon } from './state';
 import type {
   ActiveSlot,
@@ -25,6 +26,7 @@ export const FIRE_INTERVAL_TICKS: Record<WeaponId, number> = {
   ar: Math.max(1, secToTicks(WEAPONS.ar.fireIntervalSec)),
   smg: Math.max(1, secToTicks(WEAPONS.smg.fireIntervalSec)),
   pistol: Math.max(1, secToTicks(WEAPONS.pistol.fireIntervalSec)),
+  shotgun: Math.max(1, secToTicks(WEAPONS.shotgun.fireIntervalSec)),
 };
 export const SWAP_TICKS = secToTicks(HANDLING.swapSec);
 export const SPRINT_OUT_TICKS = secToTicks(HANDLING.sprintOutSec);
@@ -38,14 +40,24 @@ export const SPREAD_MOVING_SPEED = 1.0;
 
 const MAX_PITCH = LOOK.maxPitchDeg * DEG2RAD;
 
-/** Ammo of the gun in hand. */
-export const activeAmmo = (s: PlayerState): AmmoState =>
-  s.weapon.active === 'pistol' ? s.weapon.pistolAmmo : s.weapon.primaryAmmo;
-
 const slotAmmo = (s: PlayerState, slot: ActiveSlot): AmmoState =>
-  slot === 'pistol' ? s.weapon.pistolAmmo : s.weapon.primaryAmmo;
+  slot === 'special'
+    ? (s.weapon.specialAmmo ?? { mag: 0, reserve: 0 })
+    : slot === 'pistol'
+      ? s.weapon.pistolAmmo
+      : s.weapon.primaryAmmo;
 
-const otherSlot = (slot: ActiveSlot): ActiveSlot => (slot === 'pistol' ? 'primary' : 'pistol');
+/** Ammo of the gun in hand. */
+export const activeAmmo = (s: PlayerState): AmmoState => slotAmmo(s, s.weapon.active);
+
+const otherSlot = (slot: ActiveSlot): ActiveSlot => (slot === 'primary' ? 'pistol' : 'primary');
+
+/** Switch-weapon order: primary → pistol → special (only while carried) → primary. */
+const nextSlot = (s: PlayerState): ActiveSlot => {
+  const slot = s.weapon.active;
+  if (slot === 'primary') return 'pistol';
+  return slot === 'pistol' && s.weapon.specialAmmo ? 'special' : 'primary';
+};
 
 export const isReloading = (s: PlayerState): boolean => s.weapon.reloadEndTick !== null;
 
@@ -55,6 +67,8 @@ export const isReloading = (s: PlayerState): boolean => s.weapon.reloadEndTick !
  * The client uses this for the spread-reactive crosshair.
  */
 export function currentSpreadDeg(s: PlayerState): number {
+  const pelletCone = pelletConeDeg(s);
+  if (pelletCone !== null) return pelletCone; // shotguns: a fixed cone (sim/shotgun.ts)
   const stats: WeaponStats = WEAPONS[heldWeapon(s)];
   const w = s.weapon;
   let spread = lerp(stats.hipSpreadDeg, stats.adsSpreadDeg, w.adsT);
@@ -181,12 +195,22 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
   }
   if (state.mantle !== null) w.reloadEndTick = null;
 
+  // Special slot (Super Shotgun pickup): once it is out of rounds and the last blast's fire interval
+  // is over, it is gone for good and the primary comes back up.
+  if (w.specialAmmo && w.specialAmmo.mag + w.specialAmmo.reserve === 0 && tick >= w.nextFireTick)
+    w.specialAmmo = null;
+  if (w.active === 'special' && !w.specialAmmo) {
+    startSwap(state, 'primary', tick);
+    res.swapStarted = true;
+  }
+
   // Swap: explicit request, or auto-swap when the gun in hand is out of all ammo (doc 09).
   let wantSlot: ActiveSlot | null = null;
-  if (pressed(buttons, prev, Button.SwitchWeapon)) wantSlot = otherSlot(w.active);
+  if (pressed(buttons, prev, Button.SwitchWeapon)) wantSlot = nextSlot(state);
   if (pressed(buttons, prev, Button.SelectPrimary)) wantSlot = 'primary';
   if (pressed(buttons, prev, Button.SelectPistol)) wantSlot = 'pistol';
-  if (wantSlot === null && w.swapEndTick === null) {
+  if (pressed(buttons, prev, Button.SelectSpecial) && w.specialAmmo) wantSlot = 'special';
+  if (wantSlot === null && w.swapEndTick === null && w.active !== 'special') {
     const cur = activeAmmo(state);
     const other = slotAmmo(state, otherSlot(w.active));
     if (cur.mag + cur.reserve === 0 && other.mag + other.reserve > 0)
@@ -198,8 +222,10 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
   }
 
   const id = heldWeapon(state);
-  const stats = WEAPONS[id];
+  const stats: WeaponStats = WEAPONS[id];
   const ammo = activeAmmo(state);
+  /** Rounds one trigger pull uses (the double barrel fires both shells). */
+  const perShot = stats.roundsPerShot ?? 1;
   const fireHeld = hasButton(buttons, Button.Fire);
   // Semi/bolt fire on the press edge. A press up to FIRE_BUFFER_TICKS before the gun is ready is kept
   // and fires on the ready tick (D101a); anything that still blocks the shot then drops it.
@@ -235,7 +261,9 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     w.swapEndTick === null &&
     ammo.mag < stats.magSize &&
     ammo.reserve > 0 &&
-    (pressed(buttons, prev, Button.Reload) || (wantsFire && ammo.mag === 0))
+    (pressed(buttons, prev, Button.Reload) ||
+      (wantsFire && ammo.mag < perShot) ||
+      (stats.autoReload === true && ammo.mag < perShot))
   ) {
     w.reloadEndTick = tick + reloadTicks(id);
     w.burstCount = 0;
@@ -246,7 +274,7 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
   const canFire =
     !res.melee &&
     wantsFire &&
-    ammo.mag > 0 &&
+    ammo.mag >= perShot &&
     tick >= w.nextFireTick &&
     tick >= w.sprintOutEndTick &&
     w.swapEndTick === null &&
@@ -261,22 +289,31 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
       weapon: id,
       shotIndex: w.shotIndex,
       origin: eyePos(state),
-      dir: shotDirection(state.id, w.shotIndex, aim.yaw, aim.pitch, spread),
+      dir: shotDirection(state.id, w.shotIndex, aim.yaw, aim.pitch, stats.pellets ? 0 : spread),
     };
+    if (stats.pellets)
+      shot.pellets = pelletDirections(
+        state.id,
+        w.shotIndex,
+        aim.yaw,
+        aim.pitch,
+        spread,
+        stats.pellets,
+      );
     res.shots.push(shot);
 
     const wobble = shotRng(state.id, w.shotIndex, 1);
     w.recoilPitch += stats.recoilKickDeg * DEG2RAD;
     w.recoilYaw += stats.recoilWobbleDeg * DEG2RAD * wobble.range(-1, 1);
 
-    ammo.mag -= 1;
+    ammo.mag -= perShot;
     w.shotIndex += 1;
     w.burstCount += 1;
     w.nextFireTick = tick + FIRE_INTERVAL_TICKS[id];
     w.fireBufferUntilTick = -1;
     state.spawnProtectedUntilTick = Math.min(state.spawnProtectedUntilTick, tick);
   } else {
-    if (!fireHeld || ammo.mag === 0 || w.reloadEndTick !== null) w.burstCount = 0;
+    if (!fireHeld || ammo.mag < perShot || w.reloadEndTick !== null) w.burstCount = 0;
   }
   // Recoil recovers toward the original aim: fully once you stop firing, and by
   // recoilRecoverWhileFiringFrac while holding auto fire (D101c), shot ticks included. Only the part

@@ -7,6 +7,7 @@
  * the rules from doc 10 against that graph.
  */
 import { BODY, MANTLE, MOVEMENT } from '../config/player';
+import { PICKUPS, SPECIAL_WEAPON_IDS } from '../config/weapons';
 import type { Facing, Lane, MapBrush, MapData, MapLadder, MapRamp, Vec3 } from './schema';
 
 /**
@@ -32,6 +33,9 @@ export const MAP_RULES = {
   platformShareMax: 0.35,
   maxSpawnWalkSeconds: 12,
   cellSize: 0.25,
+  /** A weapon pickup is at least this far (horizontal) from every player spawn. */
+  pickupMinSpawnDistance: 8,
+  maxWeaponPickups: PICKUPS.maxPerMap,
 } as const;
 
 const LANES: readonly Lane[] = ['long', 'medium', 'short'];
@@ -52,6 +56,7 @@ export interface MapStats {
   ladders: number;
   spawns: number;
   spawnsPerLane: Record<Lane, number>;
+  weaponPickups: number;
   /** m² of reachable standing area (grid cells where the capsule fits). */
   walkableArea: number;
   groundArea: number;
@@ -418,6 +423,7 @@ function emptyStats(map: MapData): MapStats {
     ladders: map.ladders?.length ?? 0,
     spawns: map.spawns?.length ?? 0,
     spawnsPerLane: { long: 0, medium: 0, short: 0 },
+    weaponPickups: Array.isArray(map.weaponPickups) ? map.weaponPickups.length : 0,
     walkableArea: 0,
     groundArea: 0,
     platformArea: 0,
@@ -497,6 +503,19 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
   });
   for (const lane of LANES)
     if (stats.spawnsPerLane[lane] === 0) errors.push(`no spawn in the ${lane} lane`);
+
+  // ---- weapon pickups (static) -----------------------------------------------
+  if (map.weaponPickups !== undefined && !Array.isArray(map.weaponPickups))
+    errors.push('weaponPickups must be an array');
+  const pickups = Array.isArray(map.weaponPickups) ? map.weaponPickups : [];
+  if (pickups.length > R.maxWeaponPickups)
+    errors.push(`${pickups.length} weapon pickups (at most ${R.maxWeaponPickups})`);
+  pickups.forEach((p, i) => {
+    if (!p || !finite3(p.pos)) return errors.push(`weapon pickup #${i}: bad pos`);
+    if (!(SPECIAL_WEAPON_IDS as readonly string[]).includes(p.weapon))
+      errors.push(`weapon pickup #${i}: unknown weapon "${String(p.weapon)}"`);
+    return undefined;
+  });
   if (errors.length) return done();
 
   const index = new BrushIndex(map.brushes);
@@ -533,6 +552,50 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
     map.brushes.forEach((b, bi) => {
       if (segmentBoxDistance(x, y + r, y + R.playerHeight - r, z, b) < r - 1e-3)
         errors.push(`spawn #${i} ${fmtV(s.pos)}: capsule intersects brush #${bi}`);
+    });
+  });
+
+  pickups.forEach((p, i) => {
+    const [x, y, z] = p.pos;
+    const at = `weapon pickup #${i} ${fmtV(p.pos)}`;
+    if (
+      x <= bmin[0] ||
+      x >= bmax[0] ||
+      z <= bmin[2] ||
+      z >= bmax[2] ||
+      y < bmin[1] ||
+      y + R.playerHeight > bmax[1]
+    )
+      errors.push(`${at}: outside the bounds`);
+    let onSurface = false;
+    for (const b of map.brushes)
+      if (
+        x >= b.min[0] - EPS &&
+        x <= b.max[0] + EPS &&
+        z >= b.min[2] - EPS &&
+        z <= b.max[2] + EPS &&
+        Math.abs(b.max[1] - y) <= R.spawnSurfaceTolerance
+      )
+        onSurface = true;
+    for (const ramp of map.ramps) {
+      const h = rampHeightAt(ramp, x, z);
+      if (h !== null && Math.abs(h - y) <= R.spawnSurfaceTolerance) onSurface = true;
+    }
+    if (!onSurface)
+      errors.push(
+        `${at}: not on a brush top or ramp (±${R.spawnSurfaceTolerance} m), so nobody can walk over it`,
+      );
+    // A player has to be able to stand on the spot: same capsule test as a spawn.
+    map.brushes.forEach((b, bi) => {
+      if (segmentBoxDistance(x, y + r, y + R.playerHeight - r, z, b) < r - 1e-3)
+        errors.push(`${at}: inside or too close to brush #${bi}`);
+    });
+    map.spawns.forEach((s, si) => {
+      const d = Math.hypot(s.pos[0] - x, s.pos[2] - z);
+      if (d < R.pickupMinSpawnDistance)
+        errors.push(
+          `${at}: ${fmt(d)} m from spawn #${si} (need ≥ ${R.pickupMinSpawnDistance} m from every spawn)`,
+        );
     });
   });
 
@@ -595,6 +658,15 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
     if (n < 0) errors.push(`spawn #${i}: no room to stand at ${fmtV(map.spawns[i]!.pos)}`);
     else if (!fwd[n] || !rev[n])
       errors.push(`spawn #${i}: not connected to spawn #${root} by walking/mantling/ladders`);
+  });
+
+  pickups.forEach((p, i) => {
+    const near = nodesNear(g, p.pos[0], p.pos[2], cell * 1.5, p.pos[1], 0.1);
+    if (!near.length) errors.push(`weapon pickup #${i} ${fmtV(p.pos)}: no room to stand there`);
+    else if (!near.some((n) => fwd[n] && rev[n]))
+      errors.push(
+        `weapon pickup #${i} ${fmtV(p.pos)}: not reachable from spawn #${root} by walking/mantling/ladders`,
+      );
   });
 
   // perimeter: no reachable node at the edge of the bounds, plus tall walls along every edge
