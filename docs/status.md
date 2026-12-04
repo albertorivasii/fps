@@ -1,6 +1,6 @@
 # Status board
 
-**Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-03.
+**Read this first after any session restart.** The manager (`game-manager`) keeps this page current. Last updated 2026-12-04.
 
 ## Where we are
 **The game is playable end to end in the browser** (as of 2026-12-02, main after the N merge): join, lobby, match, combat, scoreboard, results. 374 tests green. Remaining for the MVP: browser playtest run 2 (client visuals + lag), the art pass (I, in progress), balance (Q12, recoil), a Docker build on the homelab, and deploy.
@@ -72,6 +72,21 @@ Goal from the user: maps that look "not quite AAA, but not CS 1.6", on an averag
 - Not measured on an integrated-GPU laptop yet; if Medium is too heavy there, drop SSAO to High only (one line in `presets.ts`).
 - Next perf candidate: the sun's shadow map redraws the whole static map every frame; caching the static part and redrawing only players would cut the shadow pass on integrated GPUs.
 - Puddles reflect the blurred sky only (no screen-space reflections, by design for the laptop target).
+
+## Session 6 (2026-12-04): playtest feedback round, merged on `main`, not pushed
+
+Five items from the user's playtest, done by four subagents in worktrees.
+
+| Branch | What | Notes |
+|---|---|---|
+| `track/s5-skybox` | Sky no longer moves when the camera moves | D135. Root cause: dome re-centred one frame late |
+| `track/s5-accuracy` | Camera shows recoil; AR/SMG tight when aimed, no movement penalty or bloom | D136–D137. Hit-share bands pinned by `combat/accuracy.test.ts` |
+| `track/s5-movement` | Turns brake the old direction, strafe ×0.85, back ×0.80, air control 0.1, reversal and landing costs; shields 50 | D138–D139 |
+| `track/s5-super-shotgun` | Super Shotgun map pickup (90 s), third weapon slot, protocol v6 | D140–D143 |
+
+**State:** 762 tests pass; typecheck, lint and both builds green on Windows. Browser (headless, Low): the sky and the shotgun hip pose render. **Open:** the shotgun's aimed pose blocks the lower screen (fix in progress on `track/s5-shotgun-fix`); the pickup pad has not been seen on screen; none of the feel changes (movement, recoil view, shotgun) have been played by a human.
+
+**Knobs if the playtest disagrees:** `MOVEMENT.reversalSlow` (0.25–0.4), `airControl`, `strafeSpeedMult`; AR/SMG `recoilKickDeg` (next step 0.24 / 0.20: with 150 HP an uncontrolled AR still gets a first body kill to about 30 m); sniper `recoilKickDeg` (4° is now visible in the scope).
 
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
