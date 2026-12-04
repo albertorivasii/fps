@@ -12,6 +12,8 @@ const PAD_HEIGHT_M = 0.04;
 /** Height of the floating gun's middle above the pad, and how far it bobs. */
 const FLOAT_Y_M = 0.95;
 const BOB_M = 0.07;
+/** The floating gun is drawn larger than life (arena-shooter style), so it reads from across a map. */
+const ITEM_SCALE = 1.7;
 const SPIN_RAD_PER_SEC = 1.6;
 const GLOW = '#ff8a2a';
 
@@ -46,10 +48,11 @@ export class PickupsView {
 
   constructor() {
     this.group.name = 'weapon-pickups';
-    // Lit only by its own glow colour a little, so it reads in dark corners of the map.
+    // A little self-light, so it reads in dark corners of the map. Neutral: a coloured glow turned the
+    // dark barrels the same orange-brown as the wood, and the gun read as a stick.
     const m = this.gun.material as THREE.MeshStandardMaterial;
-    m.emissive = new THREE.Color(GLOW);
-    m.emissiveIntensity = 0.12;
+    m.emissive = new THREE.Color('#ffffff');
+    m.emissiveIntensity = 0.03;
   }
 
   /** Builds the pads for a map. Every item starts hidden until `sync` says it is there. */
@@ -67,8 +70,8 @@ export class PickupsView {
       // and tip the muzzle up a little so it reads as a gun from every side.
       const item = new THREE.Group();
       const g = this.gun.clone();
-      g.position.set(0, -0.03, 0.15);
-      g.scale.setScalar(1.25);
+      g.position.set(0, -0.03 * ITEM_SCALE, 0.15 * ITEM_SCALE);
+      g.scale.setScalar(ITEM_SCALE);
       const tilt = new THREE.Group();
       tilt.rotation.x = 0.35;
       tilt.add(g);

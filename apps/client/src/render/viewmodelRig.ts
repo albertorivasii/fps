@@ -6,7 +6,7 @@
 // below was measured from the GLBs in apps/client/public/assets/models/weapons.
 import * as THREE from 'three';
 import type { WeaponId } from '@game/shared';
-import { SHOTGUN_BEAD_Z, SHOTGUN_SIGHT_Y, SHOTGUN_STOCK_Z } from './shotgunModel';
+import { SHOTGUN_BEAD_Z, SHOTGUN_EYE_Z, SHOTGUN_SIGHT_Y, SHOTGUN_STOCK_Z } from './shotgunModel';
 
 /** The viewmodel camera keeps this vertical FOV at all times, also while the world camera zooms for ADS. */
 export const VIEWMODEL_VFOV = 55;
@@ -176,12 +176,14 @@ export const WEAPON_RIGS: Record<WeaponId, WeaponRigSpec> = {
     },
   },
   // The Super Shotgun is procedural (shotgunModel.ts), so these come from its part list, not a GLB.
-  // Aimed, the eye looks along the rib at the brass bead; there is no rear sight.
+  // Aimed, the eye looks along the rib at the brass bead; there is no rear sight. The eye sits well
+  // behind the receiver (over the wrist of the stock): any closer and the receiver's back fills the
+  // lower middle of the screen.
   shotgun: {
     hipPos: [0.12, -0.16, -0.28],
     hipRot: [0.02, 0.05, -0.03],
     sightY: SHOTGUN_SIGHT_Y,
-    eyeZ: 0.085,
+    eyeZ: SHOTGUN_EYE_Z,
     rearZ: -0.09,
     frontZ: SHOTGUN_BEAD_Z,
     stockZ: SHOTGUN_STOCK_Z,

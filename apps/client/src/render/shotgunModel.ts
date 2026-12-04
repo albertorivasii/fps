@@ -8,12 +8,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Top of the front bead: the sight line (viewmodelRig.ts `sightY`). */
-export const SHOTGUN_SIGHT_Y = 0.078;
+export const SHOTGUN_SIGHT_Y = 0.08;
 /** Gun-space z of the bead and of the muzzle. */
 export const SHOTGUN_BEAD_Z = -0.59;
 export const SHOTGUN_MUZZLE_Z = -0.6;
-/** Everything behind this z is grip and stock. */
-export const SHOTGUN_STOCK_Z = 0.018;
+/**
+ * Everything behind this z is the butt of the stock, which must be out of view when aimed. The wrist
+ * of the stock (between the receiver and this z) is in front of the aiming eye and is seen from above.
+ */
+export const SHOTGUN_STOCK_Z = 0.0965;
+/** Gun-space z of the aiming eye: above the wrist of the stock, well behind the receiver. */
+export const SHOTGUN_EYE_Z = 0.22;
 /** The barrels turn about this gun-space point (an x axis through it) when the action breaks open. */
 export const SHOTGUN_HINGE: readonly [number, number, number] = [0, 0.032, -0.09];
 /** How far the barrels drop when fully open, radians. */
@@ -21,12 +26,16 @@ export const SHOTGUN_OPEN_RAD = 0.62;
 /** Name of the hinged barrel group inside `buildShotgunModel()`. */
 export const SHOTGUN_BARRELS_NAME = 'shotgun-barrels';
 
-const STEEL = '#3b3e44';
-const BARREL = '#26282c';
+const STEEL = '#5a5e66';
+const BARREL = '#33363b';
+const RIB = '#7a7f88';
 const WOOD = '#6b4423';
 const WOOD_DARK = '#553519';
 const DARK = '#141416';
 const BRASS = '#c9a34a';
+
+/** How steeply the back of the receiver drops toward the stock, radians. */
+const TANG_SLOPE = 0.58;
 
 interface Part {
   geo: THREE.BufferGeometry;
@@ -67,18 +76,23 @@ const disc = (color: string, r: number, x: number, y: number, z: number, front: 
 
 /** Receiver, grip, stock and trigger group: the half that stays put. */
 function bodyParts(): Part[] {
-  const stockTilt = 0.09;
   return [
-    box(STEEL, [0.044, 0.044, 0.105], [0, 0.05, -0.0375]), // receiver: y 0.028..0.072, z -0.09..0.015
-    box(DARK, [0.008, 0.003, 0.03], [0, 0.0705, 0.0]), // top lever
+    box(STEEL, [0.044, 0.044, 0.07], [0, 0.05, -0.055]), // receiver: y 0.028..0.072, z -0.09..-0.02
+    // The back of the receiver slopes down into the wrist of the stock. Seen from the aiming eye this
+    // is a lit ramp instead of a flat dark wall.
+    box(STEEL, [0.034, 0.03, 0.066], [0, 0.0415, -0.0055], [TANG_SLOPE, 0, 0]), // tang
+    box(DARK, [0.008, 0.004, 0.03], [0, 0.0557, 0.0036], [TANG_SLOPE, 0, 0]), // top lever
     place(new THREE.CylinderGeometry(0.006, 0.006, 0.048, 8, 1), DARK, SHOTGUN_HINGE, [
       0,
       0,
       Math.PI / 2,
     ]), // hinge pin
     box(WOOD, [0.034, 0.07, 0.04], [0, -0.02, 0.005], [-0.3, 0, 0]), // pistol grip
-    box(WOOD, [0.036, 0.07, 0.28], [0, -0.012, 0.16], [stockTilt, 0, 0]), // stock
-    box(DARK, [0.038, 0.074, 0.012], [0, -0.0246, 0.3034], [stockTilt, 0, 0]), // butt plate
+    // The stock is in two pieces so the aimed view can be checked: the wrist ends just before
+    // SHOTGUN_STOCK_Z and the butt starts just after it, dropped below the aiming eye's view.
+    box(WOOD, [0.03, 0.046, 0.084], [0, 0.013, 0.054]), // wrist: y -0.01..0.036, z 0.012..0.096
+    box(WOOD, [0.036, 0.074, 0.203], [0, -0.023, 0.1985]), // butt: y -0.06..0.014, z 0.097..0.3
+    box(DARK, [0.038, 0.078, 0.012], [0, -0.023, 0.306]), // butt plate
     box(DARK, [0.006, 0.004, 0.052], [0, 0.004, -0.046]), // trigger guard, bottom
     box(DARK, [0.006, 0.026, 0.004], [0, 0.016, -0.072]), // trigger guard, front
     box(DARK, [0.004, 0.014, 0.004], [0, 0.02, -0.035], [0.25, 0, 0]), // trigger
@@ -87,14 +101,15 @@ function bodyParts(): Part[] {
 
 /** Barrels, rib, bead and forend: the half that hinges down. */
 function barrelParts(): Part[] {
-  const x = 0.0135;
+  const x = 0.0145;
   const y = 0.058;
   const z0 = SHOTGUN_HINGE[2];
   return [
     tube(BARREL, 0.0125, -x, y, z0, SHOTGUN_MUZZLE_Z),
     tube(BARREL, 0.0125, x, y, z0, SHOTGUN_MUZZLE_Z),
-    box(BARREL, [0.007, 0.004, 0.5], [0, 0.07, -0.34]), // rib, top at 0.072
-    box(BRASS, [0.004, 0.006, 0.004], [0, SHOTGUN_SIGHT_Y - 0.003, SHOTGUN_BEAD_Z]), // bead
+    // A pale rib between the two dark tubes: from above it is what makes the gun read as a double.
+    box(RIB, [0.006, 0.012, 0.5], [0, 0.068, -0.34]), // rib: y 0.062..0.074
+    box(BRASS, [0.006, 0.006, 0.005], [0, SHOTGUN_SIGHT_Y - 0.003, SHOTGUN_BEAD_Z]), // bead
     box(WOOD_DARK, [0.042, 0.026, 0.22], [0, 0.037, -0.23]), // forend
     disc(DARK, 0.0095, -x, y, SHOTGUN_MUZZLE_Z - 0.0005, true), // bores
     disc(DARK, 0.0095, x, y, SHOTGUN_MUZZLE_Z - 0.0005, true),
