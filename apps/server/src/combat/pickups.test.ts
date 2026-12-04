@@ -374,9 +374,10 @@ describe('blast through the room (lag-compensated pellets, aggregated events)', 
   });
 
   it.each([
-    [8, 0.3, 0.95],
-    [15, 0, 0.25],
-    [25, 0, 0.12],
+    // D147: 3.5° cone, full damage to 8 m, ×0.3 at 20 m.
+    [12, 0.4, 0.99],
+    [20, 0, 0.3],
+    [25, 0, 0.2],
   ])('%i m: a centred blast does %f–%f of 150 HP and does not kill', (d, lo, hi) => {
     const { h, A, B, pitch } = duel(d);
     tick(h, A.p, { buttons: Button.Fire, pitch });

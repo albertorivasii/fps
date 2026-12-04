@@ -103,10 +103,10 @@ describe('hitscan', () => {
     tick(h);
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 10) });
-    expect(b.p.state.shield).toBe(HEALTH.maxShield - 25);
+    expect(b.p.state.shield).toBe(HEALTH.maxShield - 30);
     const hc = a.conn.events('hitConfirm');
     expect(hc).toHaveLength(1);
-    expect(hc[0]).toMatchObject({ targetId: b.p.id, damage: 25, headshot: false, killed: false });
+    expect(hc[0]).toMatchObject({ targetId: b.p.id, damage: 30, headshot: false, killed: false });
     const dmg = b.conn.events('damaged');
     expect(dmg).toHaveLength(1);
     // Source is toward +z from the victim: yaw pi (or -pi).
@@ -114,7 +114,7 @@ describe('hitscan', () => {
     expect(h.combat.stats(a.p.id)).toMatchObject({
       shotsFired: 1,
       shotsHit: 1,
-      damageDealt: 25,
+      damageDealt: 30,
       headshots: 0,
     });
   });
@@ -126,7 +126,7 @@ describe('hitscan', () => {
     tick(h);
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.62, 10) });
-    expect(b.p.state.shield).toBeCloseTo(HEALTH.maxShield - 37.5);
+    expect(b.p.state.shield).toBeCloseTo(HEALTH.maxShield - 45);
     expect(a.conn.events('hitConfirm')[0]?.headshot).toBe(true);
     expect(h.combat.stats(a.p.id)?.headshots).toBe(1);
   });
@@ -187,7 +187,7 @@ describe('hitscan', () => {
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 34) });
     // SMG: 100% to 10 m, 55% at 25 m and beyond. 34 m minus the body radius is past 25 m.
-    expect(b.p.state.shield).toBeCloseTo(HEALTH.maxShield - 22 * 0.55);
+    expect(b.p.state.shield).toBeCloseTo(HEALTH.maxShield - 27 * 0.55);
   });
 });
 
@@ -218,6 +218,19 @@ describe('kills', () => {
     expect(drops).toHaveLength(1);
     expect(drops[0]).toMatchObject({ cls: 'smg' });
     expect(drops[0]!.pos.y).toBeCloseTo(0, 1);
+  });
+
+  it('a kill by a head hit is announced as a headshot to everyone (killfeed, D147)', () => {
+    const h = harness();
+    const a = addAt(h, 0, 10, 0, 'sniper');
+    const b = addAt(h, 0, 0, 180, 'smg');
+    tick(h);
+    aim(a.p);
+    tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.62, 10) });
+    expect(b.p.state.alive).toBe(false);
+    for (const c of [a.conn, b.conn])
+      expect(c.events('kill')[0]).toMatchObject({ weapon: 'sniper', headshot: true });
+    expect(h.kills[0]).toMatchObject({ headshot: true });
   });
 
   it('sniper: one shot kills from the waist up, the legs take two (D146)', () => {

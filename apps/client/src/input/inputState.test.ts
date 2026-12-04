@@ -56,6 +56,16 @@ describe('InputState', () => {
     expect(hasButton(b.buttons, Button.SelectPistol)).toBe(false);
   });
 
+  it('V and mouse 4 melee (D147)', () => {
+    for (const code of ['KeyV', 'Mouse4']) {
+      const s = new InputState();
+      s.press(code);
+      expect(hasButton(s.sample(0, 0).buttons, Button.Melee)).toBe(true);
+      s.release(code);
+      expect(hasButton(s.sample(1, 0).buttons, Button.Melee)).toBe(false);
+    }
+  });
+
   it('sends 3 as a one-tick "select the pickup weapon" pulse', () => {
     const s = new InputState();
     s.press('Digit3');

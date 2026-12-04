@@ -57,7 +57,7 @@ export const UI_CSS = `
 .ui .killfeed div { background: rgba(0,0,0,0.5); padding: 3px 10px; border-radius: 3px; font-size: 13px; }
 .ui .killfeed div.mine { background: rgba(45,111,214,0.55); }
 .ui .killfeed .w { color: #b9c6d3; margin: 0 6px; }
-.ui .killfeed .hs { color: #ff7a6b; margin-left: 4px; }
+.ui .killfeed .hs { color: #ff5a4a; font-weight: 800; letter-spacing: 0.04em; margin: 0 6px 0 2px; }
 .ui .prompt { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); padding: 6px 12px;
   background: rgba(0,0,0,0.55); border-radius: 4px; }
 .ui .badge { position: absolute; left: 50%; top: 70%; transform: translateX(-50%); color: #8fe3a0; font-weight: 700;

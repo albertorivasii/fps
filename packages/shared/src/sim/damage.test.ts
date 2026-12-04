@@ -9,15 +9,15 @@ const fresh = (): PlayerState =>
 
 describe('damageAtRange (doc 08 falloff)', () => {
   it('AR: 100% to 30 m, 70% at 60 m, linear between, flat beyond', () => {
-    expect(damageAtRange('ar', 0)).toBe(25);
-    expect(damageAtRange('ar', 30)).toBe(25);
-    expect(damageAtRange('ar', 45)).toBeCloseTo(25 * 0.85);
-    expect(damageAtRange('ar', 60)).toBeCloseTo(17.5);
-    expect(damageAtRange('ar', 200)).toBeCloseTo(17.5);
+    expect(damageAtRange('ar', 0)).toBe(30);
+    expect(damageAtRange('ar', 30)).toBe(30);
+    expect(damageAtRange('ar', 45)).toBeCloseTo(30 * 0.85);
+    expect(damageAtRange('ar', 60)).toBeCloseTo(21);
+    expect(damageAtRange('ar', 200)).toBeCloseTo(21);
   });
   it('SMG: 100% to 10 m, 55% at 25 m', () => {
-    expect(damageAtRange('smg', 10)).toBe(22);
-    expect(damageAtRange('smg', 25)).toBeCloseTo(22 * 0.55);
+    expect(damageAtRange('smg', 10)).toBe(27);
+    expect(damageAtRange('smg', 25)).toBeCloseTo(27 * 0.55);
   });
   it('pistol: 100% to 15 m, 60% at 35 m', () => {
     expect(falloffMult('pistol', 15)).toBe(1);
@@ -27,8 +27,11 @@ describe('damageAtRange (doc 08 falloff)', () => {
   it('sniper has no falloff', () => {
     expect(damageAtRange('sniper', 500)).toBe(250);
   });
-  it('design check: SMG needs 10+ body shots past 20 m (150 HP)', () => {
-    expect(Math.ceil(TOTAL_HP / damageAtRange('smg', 20))).toBeGreaterThanOrEqual(10);
+  it('design check: the SMG wins up close, the AR from 20 m out (150 HP, body shots)', () => {
+    const ttk = (w: 'ar' | 'smg', d: number) =>
+      (Math.ceil(TOTAL_HP / damageAtRange(w, d) - 1e-9) - 1) * WEAPONS[w].fireIntervalSec;
+    for (const d of [0, 5, 10]) expect(ttk('smg', d)).toBeLessThan(ttk('ar', d));
+    for (const d of [20, 25, 35, 50]) expect(ttk('ar', d)).toBeLessThan(ttk('smg', d));
   });
 });
 
@@ -81,8 +84,8 @@ describe('applyDamage', () => {
 
   // 150 HP (50 shield + 100 health). At 200 HP these were 8/6, 10/7 and 7/5.
   it.each([
-    ['ar', 6, 4],
-    ['smg', 7, 5],
+    ['ar', 5, 4],
+    ['smg', 6, 4],
     ['pistol', 5, 4],
   ] as const)('%s kills in %i body / %i head shots at full damage', (w, body, head) => {
     for (const [n, hs] of [

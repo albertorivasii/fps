@@ -57,12 +57,24 @@ export interface ViewmodelState {
   shotIndex?: number;
   /** A reload is running (`WeaponState.reloadEndTick !== null`): the gun dips and tilts. */
   reloading?: boolean;
+  /** `WeaponState.meleeReadyTick`. Each increase plays the melee bash (D147). */
+  meleeReadyTick?: number;
 }
 
 const smoothstep = (x: number): number => {
   const t = Math.max(0, Math.min(1, x));
   return t * t * (3 - 2 * t);
 };
+
+/** Melee bash: a quick shove forward and across, then back (D147). */
+const MELEE_SWING_SEC = 0.35;
+const MELEE_OUT_SEC = 0.09;
+/** 0..1..0 over the swing: fast out, slower return. */
+export function meleeSwingCurve(t: number): number {
+  if (t <= 0 || t >= MELEE_SWING_SEC) return 0;
+  if (t < MELEE_OUT_SEC) return smoothstep(t / MELEE_OUT_SEC);
+  return 1 - smoothstep((t - MELEE_OUT_SEC) / (MELEE_SWING_SEC - MELEE_OUT_SEC));
+}
 
 export class Viewmodel {
   readonly scene = new THREE.Scene();
@@ -78,6 +90,10 @@ export class Viewmodel {
   /** Recoil kick, 1 per shot, decaying. */
   private kick = 0;
   private lastShotIndex: number | null = null;
+  /** Highest `meleeReadyTick` seen, so a server correction can't replay a swing. */
+  private lastMeleeTick: number | null = null;
+  /** Seconds since the last melee started (Infinity = none running). */
+  private meleeT = Infinity;
   private lastYaw: number | null = null;
   private lastPitch: number | null = null;
   /** Smoothed look speed (rad/s) the gun lags behind. */
@@ -209,6 +225,14 @@ export class Viewmodel {
     }
     this.kick *= Math.exp(-dt * 16);
 
+    // Melee: a new, higher meleeReadyTick means a bash just started.
+    if (s.meleeReadyTick !== undefined) {
+      if (this.lastMeleeTick !== null && s.meleeReadyTick > this.lastMeleeTick) this.meleeT = 0;
+      this.lastMeleeTick = Math.max(this.lastMeleeTick ?? -Infinity, s.meleeReadyTick);
+    }
+    this.meleeT += dt;
+    const bash = meleeSwingCurve(this.meleeT);
+
     // Sway: the gun trails the view on fast turns and catches up.
     if (s.yaw !== undefined && s.pitch !== undefined) {
       if (this.lastYaw !== null && this.lastPitch !== null && dt > 0) {
@@ -251,14 +275,18 @@ export class Viewmodel {
       reload * 0.07 -
       lowered * 0.3;
     p.z += this.kick * rig.kickBack * (1 - ads * 0.45);
+    // Bash: shove the gun forward and in toward the centre, stock leading.
+    p.x -= bash * 0.07;
+    p.y += bash * 0.03;
+    p.z -= bash * 0.16;
     r.x +=
       this.kick * rig.kickRise * (1 - ads * KICK_RISE_ADS_DAMP) -
       swayY * 0.03 -
       sprint * 0.22 +
       reload * 0.3 -
       lowered * 0.9;
-    r.y += -swayX * 0.04 + sprint * 0.55 + reload * 0.25;
-    r.z += swayX * 0.03 + sprint * 0.2 - reload * 0.5;
+    r.y += -swayX * 0.04 + sprint * 0.55 + reload * 0.25 - bash * 0.6;
+    r.z += swayX * 0.03 + sprint * 0.2 - reload * 0.5 + bash * 0.7;
     // The double barrel breaks open for as long as it reloads (also when aimed), then snaps shut.
     if (this.breakAction)
       this.breakAction.rotation.x =

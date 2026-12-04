@@ -311,6 +311,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         pitch: look.pitch,
         shotIndex: player.weapon.shotIndex,
         reloading: player.weapon.reloadEndTick !== null,
+        meleeReadyTick: player.weapon.meleeReadyTick,
       },
       sunDirView,
       dt,

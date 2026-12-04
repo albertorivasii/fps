@@ -120,7 +120,7 @@ export const WEAPONS = {
     role: 'medium',
     fireMode: 'auto',
     fireIntervalSec: 0.1, // 600 RPM
-    bodyDamage: 25,
+    bodyDamage: 30, // D147 (was 25): 5 body / 4 head on 150 HP
     headMultiplier: 1.5,
     falloff: { startM: 30, endM: 60, minMult: 0.7 },
     magSize: 30,
@@ -144,7 +144,7 @@ export const WEAPONS = {
     role: 'short',
     fireMode: 'auto',
     fireIntervalSec: 0.0667, // 900 RPM (66.7 ms)
-    bodyDamage: 22,
+    bodyDamage: 27, // D147 (was 22): 6 body / 4 head on 150 HP
     headMultiplier: 1.4,
     falloff: { startM: 10, endM: 25, minMult: 0.55 },
     magSize: 32,
@@ -188,8 +188,8 @@ export const WEAPONS = {
   },
   // Super Shotgun: a map pickup (see PICKUPS), not a class. Double barrel: one pull fires both shells
   // as a single 20-pellet blast, then it breaks open to reload. Tuned against 150 HP (50 shield + 100
-  // health): a blast centred on the chest always kills out to 5 m, does about two thirds of that at
-  // 8 m and is a scratch past 15 m (doc 08 has the measured table).
+  // health): a blast centred on the chest always kills out to 8 m, is a coin flip at 10 m, never kills
+  // past 12 m and is a scratch at 20 m+ (D147; doc 08 has the measured table).
   shotgun: {
     name: 'Super Shotgun',
     role: 'power',
@@ -197,15 +197,15 @@ export const WEAPONS = {
     fireIntervalSec: 0.6, // also how long the empty gun stays in hand after the last blast
     bodyDamage: 16, // per pellet; 20 pellets = 320 point blank
     headMultiplier: 1.0, // pellets get no headshot bonus
-    falloff: { startM: 5, endM: 15, minMult: 0.3 }, // per pellet
+    falloff: { startM: 8, endM: 20, minMult: 0.3 }, // per pellet; D147 (was 5 -> 15)
     magSize: 2,
     spareMags: 1, // the pickup is loaded + 1 spare mag = 2 blasts
-    reloadSec: 1.5,
+    reloadSec: 1.2, // D147: 20% faster (was 1.5)
     adsSec: 0.2,
     adsZoom: 1.0, // no zoom; aiming only tightens the cone a little
     scopeOverlay: false,
-    hipSpreadDeg: 4.0, // the pellet cone (max deviation), fixed; D146 (was 6)
-    adsSpreadDeg: 3.5, // was 5
+    hipSpreadDeg: 3.5, // the pellet cone (max deviation), fixed; D147 (was 4, D146 6)
+    adsSpreadDeg: 3.0, // D147 (was 3.5)
     moveSpeedMult: 1.0,
     recoilKickDeg: 5,
     recoilWobbleDeg: 0.8,

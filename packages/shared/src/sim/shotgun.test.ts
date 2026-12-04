@@ -105,17 +105,16 @@ describe('Super Shotgun config', () => {
     expect(SG.fireMode).toBe('semi');
   });
 
-  it('has about 20 pellets in a wide cone, a slow reload, no zoom and no headshot bonus', () => {
+  it('has about 20 pellets in a fixed cone, a quick break-open reload, no zoom and no headshot bonus', () => {
     expect(PELLETS).toBeGreaterThanOrEqual(16);
     expect(PELLETS).toBeLessThanOrEqual(24);
-    expect(SG.hipSpreadDeg).toBeGreaterThanOrEqual(4);
+    expect(SG.hipSpreadDeg).toBeGreaterThanOrEqual(3);
     expect(SG.adsSpreadDeg).toBeLessThanOrEqual(SG.hipSpreadDeg);
     expect(SG.adsSpreadDeg).toBeGreaterThanOrEqual(SG.hipSpreadDeg * 0.75); // "a slight tighten"
     expect(SG.adsZoom).toBe(1);
     expect(SG.scopeOverlay).toBe(false);
     expect(SG.headMultiplier).toBe(1);
-    expect(SG.reloadSec).toBeGreaterThanOrEqual(1.2);
-    expect(SG.reloadSec).toBeLessThanOrEqual(2);
+    expect(SG.reloadSec).toBe(1.2); // D147: 20% faster than 1.5 s
     expect(SG.falloff).not.toBeNull();
   });
 
@@ -234,32 +233,33 @@ describe('blast damage by range (centred on the chest, standing target)', () => 
     expect(s.mean).toBeGreaterThan(full * 0.9);
   });
 
-  it('7 m: still always a kill on the tuned HP (D146: 4° cone, was 5 m)', () => {
-    for (const d of [4, 5, 6, 7]) expect(blastStats(d).min).toBeGreaterThanOrEqual(TUNED_HP);
+  it('8 m: still always a kill on the tuned HP (D147: 3.5° cone, full damage to 8 m)', () => {
+    for (const d of [4, 5, 6, 7, 8]) expect(blastStats(d).min).toBeGreaterThanOrEqual(TUNED_HP);
+    expect(blastStats(9).mean).toBeGreaterThan(TUNED_HP * 1.15);
   });
 
-  it('8 m: about a coin flip', () => {
-    const s = blastStats(8);
+  it('10 m: about a coin flip', () => {
+    const s = blastStats(10);
     expect(s.min).toBeLessThan(TUNED_HP);
     expect(s.max).toBeGreaterThanOrEqual(TUNED_HP);
-    expect(s.mean).toBeGreaterThan(TUNED_HP * 0.85);
+    expect(s.mean).toBeGreaterThan(TUNED_HP * 0.9);
     expect(s.mean).toBeLessThan(TUNED_HP * 1.2);
   });
 
-  it('10 m: hurts but never kills', () => {
-    const s = blastStats(10);
+  it('12 m: hurts but never kills', () => {
+    const s = blastStats(12);
     expect(s.max).toBeLessThan(TUNED_HP);
-    expect(s.mean).toBeGreaterThan(TUNED_HP * 0.45);
-    expect(s.mean).toBeLessThan(TUNED_HP * 0.85);
+    expect(s.mean).toBeGreaterThan(TUNED_HP * 0.6);
+    expect(s.mean).toBeLessThan(TUNED_HP * 0.9);
   });
 
-  it('15 m and 25 m: weak', () => {
-    const s15 = blastStats(15);
+  it('20 m and 25 m: weak', () => {
+    const s15 = blastStats(20);
     const s25 = blastStats(25);
-    expect(s15.mean).toBeLessThan(TUNED_HP * 0.25);
-    expect(s15.max).toBeLessThan(TUNED_HP * 0.35);
-    expect(s25.mean).toBeLessThan(TUNED_HP * 0.08);
-    expect(s25.max).toBeLessThan(TUNED_HP * 0.15);
+    expect(s15.mean).toBeLessThan(TUNED_HP * 0.2);
+    expect(s15.max).toBeLessThan(TUNED_HP * 0.3);
+    expect(s25.mean).toBeLessThan(TUNED_HP * 0.12);
+    expect(s25.max).toBeLessThan(TUNED_HP * 0.2);
     expect(s25.mean).toBeLessThan(s15.mean);
   });
 

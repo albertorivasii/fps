@@ -11,11 +11,11 @@ Targets are 150 HP (50 shield + 100 health).
 | Role | Long | Medium | Short | Sidearm (all classes) |
 | Fire mode | Bolt (1 shot) | Full auto | Full auto | Semi auto |
 | Fire interval | 1.10 s | 100 ms (600 RPM) | 66.7 ms (900 RPM) | 150 ms max (400 RPM) |
-| Body damage | 250 | 25 | 22 | 30 |
+| Body damage | 250 | 30 | 27 | 30 |
 | Headshot multiplier | ×1.0 (already lethal) | ×1.5 | ×1.4 | ×1.5 |
 | Leg multiplier (below the waist) | ×0.5 (125: two shots) | ×1.0 | ×1.0 | ×1.0 |
-| Shots to kill (body / head) | 1 / 1 (legs 2) | 6 / 4 | 7 / 5 | 5 / 4 |
-| TTK at full damage (body / head) | instant | 500 / 300 ms | 400 / 267 ms | 600 / 450 ms |
+| Shots to kill (body / head) | 1 / 1 (legs 2) | 5 / 4 | 6 / 4 | 5 / 4 |
+| TTK at full damage (body / head) | instant | 400 / 300 ms | 333 / 200 ms | 600 / 450 ms |
 | Damage falloff | none | 100% to 30 m → 70% at 60 m | 100% to 10 m → 55% at 25 m | 100% to 15 m → 60% at 35 m |
 | Magazine | 5 | 30 | 32 | 12 |
 | Spare mags at spawn | 3 (15) | 3 (90) | 3 (96) | 3 (36) |
@@ -28,11 +28,12 @@ Targets are 150 HP (50 shield + 100 health).
 | Recoil side wobble per shot (max) | 0.5° | 0.04° | 0.07° | 0.3° |
 | Move speed × | 0.92 | 1.00 | 1.05 | 1.05 |
 
-**Design check:** the SMG beats the AR inside about 12 m (400 vs 500 ms). Past about 20 m, SMG falloff means it needs 10+ shots, so the AR wins. The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.4 s ADS lose to anyone who closes the distance.
+**Design check (D147):** the SMG beats the AR inside about 12 m (333 vs 400 ms). From 20 m out SMG falloff means it needs 8+ body shots (467 ms+), so the AR wins (5 shots, 400 ms to 30 m). The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.4 s ADS lose to anyone who closes the distance.
 
 ## Melee
 - **100 damage**: it breaks a full 50 shield and takes 50 health with it. No headshot multiplier. Two hits kill a full-HP player, and one hit kills anyone who has lost 50 HP.
 - Range 2.0 m, short sphere sweep from the eye. 0.9 s cooldown. Can be used with any weapon held. No lunge in v1.
+- Default keys **V** and mouse 4. The held gun does a quick bash (forward and across, 0.35 s) every time a melee goes off, hit or miss, so a press is always visible (D147).
 
 ## Weapon swap
 - Primary ↔ pistol takes 0.35 s. Reloads cancel on swap, keeping the ammo state.
@@ -91,19 +92,19 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 |---|---|---|---|---|---|
 | Sniper | 5–30 m | body / head | 1 shot | instant (after the 0.4 s ADS) | instant |
 | Sniper | 50 m | body / head | 1 shot | instant / 1.10 (4.40) | same |
-| AR | 5 m | body / head | 0.50 / 0.30 | 0.50 / 0.30 | 0.50 / 0.30 |
-| AR | 15 m | body / head | 0.50 / 0.30 | 0.50 / 0.30 | 0.50 / 0.30 (5.32) |
-| AR | 30 m | body / head | 0.50 / 0.30 | 0.50 / 0.30 | 0.50 / no kill |
-| AR | 50 m | body / head | 0.70 / 0.40 | 0.70 / 0.40 | 5.52 (no kill) / no kill |
-| SMG | 5 m | body / head | 0.40 / 0.27 | 0.40 / 0.27 | 0.40 / 0.27 |
-| SMG | 15 m | body / head | 0.53 / 0.33 | 0.47 / 0.33 | 0.47 (0.60) / 4.05 |
-| SMG | 30 m | body / head | 0.80 / 0.53 | 0.80 / 0.53 | 4.25 (4.38) / no kill |
-| SMG | 50 m | body / head | 0.80 / 0.53 | 0.80 / 1.20 (1.87) | 8.23 (no kill) / no kill |
+| AR | 5 m | body / head | 0.40 / 0.30 | 0.40 / 0.30 | 0.40 / 0.30 |
+| AR | 15 m | body / head | 0.40 / 0.30 | 0.40 / 0.30 | 0.40 / 0.30 (5.22) |
+| AR | 30 m | body / head | 0.40 / 0.30 | 0.40 / 0.30 | 0.40 (0.50) / 5.32 |
+| AR | 50 m | body / head | 0.60 / 0.40 | 0.60 / 0.40 | 5.42 (5.52) / no kill |
+| SMG | 5 m | body / head | 0.33 / 0.20 | 0.33 / 0.20 | 0.33 / 0.20 |
+| SMG | 15 m | body / head | 0.40 / 0.27 | 0.40 / 0.27 | 0.40 / 3.98 (4.05) |
+| SMG | 30 m | body / head | 0.67 / 0.47 | 0.67 / 0.47 | 4.18 (4.25) / no kill |
+| SMG | 50 m | body / head | 0.67 / 0.47 | 0.67 / 1.07 (1.47) | 8.03 (no kill) / no kill |
 | Pistol | 5–15 m | body / head | 0.60 / 0.45 | 0.60 / 0.45 | same |
-| Pistol | 30 m | body / head | 1.05 / 0.60 | 1.05 / 3.30 (4.95) | same |
-| Pistol | 50 m | body / head | 1.20 / 0.75 | 3.30 (3.90) / 4.80 (no kill) | same |
+| Pistol | 30 m | body / head | 1.05 / 0.60 | 1.05 / 3.17 (4.82) | same |
+| Pistol | 50 m | body / head | 1.20 / 0.75 | 3.17 (3.77) / 4.52 (no kill) | same |
 
-The SMG at 15 m beats its body-shot ideal (0.47 s vs 0.53 s) because one shot lands on the head.
+Re-measured after D147 (AR 30, SMG 27 damage).
 
 **What changed with the accuracy pass (2026-12-04):** with perfect control the AR and SMG now kill at the ideal time at every range except SMG headshots at 50 m; range is limited by damage falloff, not by spread. With no control, a first body kill on a standing 150 HP target still works to about 30 m with the AR (6 shots is only 1.2° of climb) and about 15 m with the SMG; past that, and on any longer spray, the climb leaves the target.
 
@@ -127,11 +128,11 @@ A fifth gun that no class owns: it is picked up on the map (see [09](09-ammo-and
 |---|---|
 | Pellets per blast | 20, each its own hitscan ray (lag-compensated like any shot) |
 | Damage per pellet | 16 (320 if every pellet lands) |
-| Cone | 4° half-angle from the hip, 3.5° aimed (D146; was 6° / 5°). Fixed: moving, jumping, crouching and firing don't change it |
-| Falloff | full damage to 5 m, falling in a line to ×0.3 at 15 m and beyond |
+| Cone | 3.5° half-angle from the hip, 3° aimed (D147; D146 4° / 3.5°, before that 6° / 5°). Fixed: moving, jumping, crouching and firing don't change it |
+| Falloff | full damage to 8 m, falling in a line to ×0.3 at 20 m and beyond (D147; was 5 → 15 m) |
 | Headshots | none: multiplier 1.0, and a blast is never reported as a headshot |
 | Shells | 2 in the gun, one pull fires both. 1 spare pair. So **2 blasts** per pickup |
-| Reload | 1.5 s break-open, starts by itself after each blast. Cancelled by a swap like any reload |
+| Reload | 1.2 s break-open (D147; was 1.5 s), starts by itself after each blast. Cancelled by a swap like any reload |
 | Fire interval | 0.6 s (only matters as the time the empty gun stays in hand before it is removed) |
 | ADS | 0.2 s, no zoom (×1.0) |
 | View kick | 5° up per blast, 0.8° random yaw, recovers at 14°/s |
@@ -139,19 +140,22 @@ A fifth gun that no class owns: it is picked up on the map (see [09](09-ammo-and
 
 **Pellet pattern.** The pellets are laid out on a jittered sunflower spiral inside the cone, so every blast fills the cone evenly instead of clumping. The pattern is seeded from `hash(playerId, shotIndex)` plus the pellet index (`sim/shotgun.ts`), so the client's tracers and the server's rays are the same rays.
 
-**Damage by range** (measured: blast aimed at the chest of a standing player, 1,200 seeds per range, 4° cone):
+**Damage by range** (measured: blast aimed at the chest of a standing player, 1,200 seeds per range, D147 tuning):
 
 | Range | Mean | Lowest | Highest | Result against a full-HP player |
 |---|---|---|---|---|
-| 3–4 m | 320 | 320 | 320 | dead |
-| 5 m | 310 | 288 | 320 | dead |
-| 6 m | 258 | 227 | 287 | dead |
-| 7 m | 199 | 168 | 237 | dead (every sampled blast ≥ 150) |
-| 8 m | 157 | 116 | 193 | dead about half the time |
-| 10 m | 102 | 74 | 138 | survives |
-| 12 m | 64 | 42 | 92 | survives |
-| 15 m | 27 | 15 | 40 | chip damage |
-| 25 m | 9 | 0 | 19 | chip damage |
+| 5 m | 320 | 320 | 320 | dead |
+| 6 m | 302 | 272 | 320 | dead |
+| 7 m | 268 | 240 | 304 | dead |
+| 8 m | 228 | 192 | 272 | dead (every sampled blast ≥ 150) |
+| 9 m | 189 | 138 | 229 | dead about 9 times in 10 |
+| 10 m | 159 | 115 | 200 | dead about half the time |
+| 11 m | 134 | 94 | 174 | usually survives |
+| 12 m | 113 | 75 | 149 | survives |
+| 14 m | 79 | 53 | 116 | survives |
+| 16 m | 53 | 35 | 78 | survives |
+| 20 m | 19 | 5 | 30 | chip damage |
+| 25 m | 12 | 5 | 24 | chip damage |
 
 The kill line is tuned against **150** total HP (shields are being cut to 50). The tests read the limit from `TOTAL_HP` and cap it at 150, so they hold before and after that change. With today's 200 HP the guaranteed kill ends at about 4 m.
 

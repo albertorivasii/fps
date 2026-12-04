@@ -497,6 +497,7 @@ export class OnlineGame {
           pitch: look.pitch,
           shotIndex: s.weapon.shotIndex,
           reloading: s.weapon.reloadEndTick !== null,
+          meleeReadyTick: s.weapon.meleeReadyTick,
         },
         sun,
         dt,

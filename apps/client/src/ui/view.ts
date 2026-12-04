@@ -551,8 +551,9 @@ export class UiDom {
           { class: k.mine ? 'mine' : '', 'data-key': k.key },
           k.killer,
           h('span', { class: 'w', text: `[${k.weapon}]` }),
+          // D147: a kill by a head hit is called out plainly, not just a small mark.
+          k.headshot ? h('span', { class: 'hs', text: '◎ HEADSHOT' }) : null,
           k.victim,
-          k.headshot ? h('span', { class: 'hs', text: '◎' }) : null,
         ),
       ),
     );

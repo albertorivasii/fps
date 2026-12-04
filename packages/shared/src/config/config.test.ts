@@ -16,8 +16,8 @@ const shotsToKill = (dmg: number) => Math.ceil(TOTAL_HP / dmg - 1e-9);
 describe('weapon config matches doc 08', () => {
   it.each([
     ['sniper', 1, 1],
-    ['ar', 6, 4],
-    ['smg', 7, 5],
+    ['ar', 5, 4], // D147 (was 6/4)
+    ['smg', 6, 4], // D147 (was 7/5)
     ['pistol', 5, 4],
   ] as const)('%s shots to kill body/head = %i/%i', (id, body, head) => {
     const w = WEAPONS[id];
