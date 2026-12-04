@@ -7,7 +7,7 @@ import { evaluateJoin } from './handshake';
 import type { JoinContext } from './handshake';
 import { createInviteChecker } from './inviteCode';
 import { normalizeNickname, uniqueNickname } from './nickname';
-import { JoinRateLimiter, MessageRateLimiter } from './rateLimit';
+import { JOIN_BAN_MS, JOIN_FAILURE_LIMIT, JoinRateLimiter, MessageRateLimiter } from './rateLimit';
 
 describe('invite code', () => {
   const check = createInviteChecker('open sesame');
@@ -38,23 +38,26 @@ describe('nickname', () => {
 });
 
 describe('JoinRateLimiter', () => {
-  it('bans an IP for 5 min after 5 failures in a minute', () => {
+  it('bans an IP for 1 min after 10 failures in a minute', () => {
+    expect(JOIN_FAILURE_LIMIT).toBe(10);
+    expect(JOIN_BAN_MS).toBe(60_000);
     let t = 0;
     const rl = new JoinRateLimiter(() => t);
-    for (let i = 0; i < 4; i++) expect(rl.recordFailure('1.1.1.1')).toBe(false);
+    for (let i = 0; i < JOIN_FAILURE_LIMIT - 1; i++)
+      expect(rl.recordFailure('1.1.1.1')).toBe(false);
     expect(rl.isBlocked('1.1.1.1')).toBe(false);
     expect(rl.recordFailure('1.1.1.1')).toBe(true);
     expect(rl.isBlocked('1.1.1.1')).toBe(true);
     expect(rl.isBlocked('2.2.2.2')).toBe(false);
-    t = 5 * 60_000 - 1;
+    t = JOIN_BAN_MS - 1;
     expect(rl.isBlocked('1.1.1.1')).toBe(true);
-    t = 5 * 60_000;
+    t = JOIN_BAN_MS;
     expect(rl.isBlocked('1.1.1.1')).toBe(false);
   });
   it('forgets failures older than a minute', () => {
     let t = 0;
     const rl = new JoinRateLimiter(() => t);
-    for (let i = 0; i < 4; i++) rl.recordFailure('ip');
+    for (let i = 0; i < JOIN_FAILURE_LIMIT - 1; i++) rl.recordFailure('ip');
     t = 60_000;
     expect(rl.recordFailure('ip')).toBe(false);
     rl.prune();
@@ -137,9 +140,9 @@ describe('evaluateJoin', () => {
     });
     expect(evaluateJoin(join(), ctx({ playerCount: 6 }))).toMatchObject({ reason: 'full' });
   });
-  it('bans after 5 bad codes and then hides even a correct code', () => {
+  it('bans after JOIN_FAILURE_LIMIT bad codes and then hides even a correct code', () => {
     const c = ctx();
-    for (let i = 0; i < 4; i++)
+    for (let i = 0; i < JOIN_FAILURE_LIMIT - 1; i++)
       expect(evaluateJoin(join({ inviteCode: 'x' }), c)).toMatchObject({ banned: false });
     expect(evaluateJoin(join({ inviteCode: 'x' }), c)).toMatchObject({
       reason: 'bad_code',

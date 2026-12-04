@@ -11,6 +11,7 @@ import type { ServerMessage } from '@game/shared';
 import { snapshotHz, startFakeClient } from '../../scripts/fakeClient';
 import { loadEnv } from '../env';
 import { silentLogger } from './log';
+import { JOIN_FAILURE_LIMIT } from './rateLimit';
 import { createGameServer } from './server';
 import type { GameServer } from './server';
 
@@ -68,9 +69,9 @@ describe('game server', () => {
     expect(c.msgs).toEqual([{ t: 'joinRejected', reason: 'bad_code' }]);
   });
 
-  it('rate-limits an IP after 5 bad codes', async () => {
+  it('rate-limits an IP after JOIN_FAILURE_LIMIT bad codes', async () => {
     await boot();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < JOIN_FAILURE_LIMIT; i++) {
       const c = raw();
       await c.opened;
       c.ws.send(join('wrong'));

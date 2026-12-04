@@ -1,11 +1,11 @@
 // Rate limits (doc 05 Security). Both take an injectable clock (ms) so tests don't sleep.
 
-export const JOIN_FAILURE_LIMIT = 5;
+export const JOIN_FAILURE_LIMIT = 10;
 export const JOIN_FAILURE_WINDOW_MS = 60_000;
-export const JOIN_BAN_MS = 5 * 60_000;
+export const JOIN_BAN_MS = 60_000;
 
 /**
- * "After 5 failed joins per IP per minute, that IP gets rate_limited for 5 minutes."
+ * "After 10 wrong invite codes per IP per minute, that IP gets rate_limited for 1 minute" (D145).
  * Only wrong invite codes count as failures: they are the only thing worth brute-forcing, and a
  * stale client (version) or a typo'd nickname shouldn't lock out a whole household behind one NAT.
  */

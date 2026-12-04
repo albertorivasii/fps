@@ -74,7 +74,7 @@ Caddy handles WebSocket upgrades and TLS automatically. With nginx, add `proxy_s
 
 ## Security
 
-- The invite code is compared in constant time. After 5 failed joins per IP per minute, that IP gets `rate_limited` for 5 minutes.
+- The invite code is compared in constant time. After 10 wrong invite codes per IP per minute, that IP gets `rate_limited` for 1 minute (D145).
 - Nicknames are validated against `[A-Za-z0-9 _-]{1,16}`, and duplicate names get a `#2` suffix. They're rendered with `textContent` only, never `innerHTML`.
 - Max WS message size is 4 KB. More than 200 messages/s from one socket disconnects it.
 - The client never sees `INVITE_CODE`. It's checked only on the server.
