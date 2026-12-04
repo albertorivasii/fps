@@ -257,13 +257,55 @@ export function fitSunShadow(box: THREE.Box3, dir: THREE.Vector3, pad = 0.5): Sh
   };
 }
 
-const SKY_VERT = /* glsl */ `
+// The sky is infinitely far away: the dome's vertices are world-space directions, turned by the rotation
+// part of the view matrix only. Neither the camera's position nor the mesh's own transform comes into it,
+// so the sky cannot shift when the camera moves, whichever camera draws it (game, spectate, PMREM cube
+// faces). Do not go back to `modelViewMatrix` with a dome that follows the camera: three computes world
+// matrices before `onBeforeRender`, so a dome moved there is drawn one frame behind, and a unit dome a
+// step behind the camera swims by several degrees.
+export const SKY_VERT = /* glsl */ `
 varying vec3 vDir;
 void main() {
   vDir = normalize(position);
-  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
   gl_Position = p.xyww; // always at the far plane
 }`;
+
+/**
+ * Clip-space position `SKY_VERT` gives a dome vertex (the same maths in JS, for tests): the view
+ * matrix's rotation, then the projection, at the far plane.
+ */
+export function skyClipPosition(
+  position: THREE.Vector3,
+  projectionMatrix: THREE.Matrix4,
+  viewMatrix: THREE.Matrix4,
+  out: THREE.Vector4,
+): THREE.Vector4 {
+  const e = viewMatrix.elements;
+  const { x, y, z } = position;
+  out
+    .set(
+      e[0]! * x + e[4]! * y + e[8]! * z,
+      e[1]! * x + e[5]! * y + e[9]! * z,
+      e[2]! * x + e[6]! * y + e[10]! * z,
+      1,
+    )
+    .applyMatrix4(projectionMatrix);
+  out.z = out.w;
+  return out;
+}
+
+/**
+ * The sky dome mesh for a material that uses `SKY_VERT`. It stays at the origin: the shader ignores where
+ * the mesh is, so nothing has to move it to the camera.
+ */
+export function createSkyDome(material: THREE.Material): THREE.Mesh {
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), material);
+  sky.name = 'sky';
+  sky.frustumCulled = false;
+  sky.renderOrder = -1;
+  return sky;
+}
 
 const SKY_FRAG = /* glsl */ `
 uniform vec3 zenith;
@@ -350,8 +392,7 @@ export function setupEnvironment(
 
   // Gradient sky dome: shown until (or unless) the HDRI backdrop loads.
   const zenith = fogColor.clone().lerp(new THREE.Color(look.zenith), look.zenithMix);
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 32, 16),
+  const sky = createSkyDome(
     new THREE.ShaderMaterial({
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
@@ -368,10 +409,6 @@ export function setupEnvironment(
       fog: false,
     }),
   );
-  sky.name = 'sky';
-  sky.frustumCulled = false;
-  sky.renderOrder = -1;
-  sky.onBeforeRender = (_r, _s, camera) => sky.position.copy(camera.position);
   scene.add(sky);
 
   // Image-based ambient light from the same sky (no sun disc, so the sun isn't counted twice).
@@ -380,8 +417,6 @@ export function setupEnvironment(
   const envSky = sky.clone();
   envSky.material = (sky.material as THREE.ShaderMaterial).clone();
   (envSky.material as THREE.ShaderMaterial).uniforms.sunColor!.value = new THREE.Color(0, 0, 0);
-  envSky.onBeforeRender = () => {};
-  envSky.scale.setScalar(10);
   envScene.add(envSky);
   let envRT = pmrem.fromScene(envScene, 0.04);
   scene.environment = envRT.texture;
