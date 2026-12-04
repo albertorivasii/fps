@@ -1,5 +1,6 @@
 // Dev-only UI preview with mock data: open /src/ui/preview/index.html under `pnpm dev`.
 // Not part of the production build (vite builds only apps/client/index.html).
+import { HEALTH } from '@game/shared';
 import type { LobbyStateData, ServerJsonMessage } from '@game/shared';
 import { createGameUi } from '../index';
 import type { LocalFrame } from '../types';
@@ -53,8 +54,8 @@ let frame: LocalFrame = {
   pingMs: 38,
   fps: 144,
   alive: false,
-  health: 100,
-  shield: 100,
+  health: HEALTH.maxHealth,
+  shield: HEALTH.maxShield,
   weapon: 'ar',
   cls: 'ar',
   mag: 30,
@@ -111,7 +112,13 @@ const scene = {
       endsAtTick: tick + 36000,
     });
     send({ t: 'lobbyState', ...lobby, phase: 'playing' });
-    frame = { ...frame, alive: true, spawnProtected: true, health: 100, shield: 100 };
+    frame = {
+      ...frame,
+      alive: true,
+      spawnProtected: true,
+      health: HEALTH.maxHealth,
+      shield: HEALTH.maxShield,
+    };
     send({ t: 'event', kind: 'spawn', playerId: 1, pos: [0, 0, 0], yaw: 0 });
     setTimeout(() => (frame = { ...frame, spawnProtected: false }), 1000);
   },

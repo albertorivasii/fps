@@ -46,6 +46,7 @@ export function createPlayerState(id: PlayerId, cls: ClassId): PlayerState {
     grounded: true,
     stance: 'stand',
     sprinting: false,
+    moveSlow: 0,
     ladder: -1,
     mantle: null,
     health: HEALTH.maxHealth,
@@ -76,6 +77,7 @@ export function spawnPlayer(
   s.grounded = true;
   s.stance = 'stand';
   s.sprinting = false;
+  s.moveSlow = 0;
   s.ladder = -1;
   s.mantle = null;
   s.health = HEALTH.maxHealth;

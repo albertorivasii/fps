@@ -4,6 +4,7 @@ import {
   Button,
   PHASES,
   RESPAWN,
+  TOTAL_HP,
   decodeServerMessage,
   initPhysics,
   secToTicks,
@@ -114,7 +115,7 @@ describe('combat + match flow', () => {
     expect(sa).toMatchObject({
       kills: 1,
       deaths: 0,
-      damageDealt: 200,
+      damageDealt: TOTAL_HP,
       shotsFired: 1,
       shotsHit: 1,
       accuracy: 1,

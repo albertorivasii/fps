@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   Button,
   DISCONNECT_TIMEOUT_MS,
+  HEALTH,
   createPlayerState,
   initPhysics,
   spawnPlayer,
@@ -196,7 +197,7 @@ describe('buildSnapshot', () => {
       spawnProtected: true,
       weapon: 'pistol',
       cls: 'smg',
-      own: { health: 100, shield: 100 },
+      own: { health: HEALTH.maxHealth, shield: HEALTH.maxShield },
     });
     expect(buildSnapshot(60, 3, 0, [s], []).players[0]!.spawnProtected).toBe(false);
   });

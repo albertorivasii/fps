@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { clonePlayerState, createPlayerState, heldWeapon, spawnPlayer } from './state';
+import { TOTAL_HP } from '../config';
 import { maps } from '../maps';
 
 describe('player state factories', () => {
   it('spawns with full HP and the doc 09 loadout', () => {
     const p = spawnPlayer(createPlayerState(1, 'smg'), { x: 1, y: 0, z: 2 }, 0, 60);
     expect(p.alive).toBe(true);
-    expect(p.health + p.shield).toBe(200);
+    expect(p.health + p.shield).toBe(TOTAL_HP);
     expect(p.weapon.primaryAmmo).toEqual({ mag: 32, reserve: 96 });
     expect(p.weapon.pistolAmmo).toEqual({ mag: 12, reserve: 36 });
     expect(heldWeapon(p)).toBe('smg');

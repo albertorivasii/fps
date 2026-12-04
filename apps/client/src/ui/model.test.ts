@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { HEALTH } from '@game/shared';
 import type { LobbyStateData, ServerJsonMessage } from '@game/shared';
 import {
   KILL_FEED_MAX,
   applyDisconnect,
   applyMessage,
+  barPercent,
   buildView,
   crosshairGapPx,
   damageArcCssDeg,
@@ -243,6 +245,25 @@ describe('screens', () => {
 });
 
 describe('HUD', () => {
+  it('bars fill relative to the configured maximums, not a literal 100', () => {
+    const s = playing();
+    const hud = (shield: number, health: number) => {
+      s.frame = frame({ shield, health });
+      return buildView(s, 0, opts).hud;
+    };
+    expect(hud(HEALTH.maxShield, HEALTH.maxHealth)).toMatchObject({
+      shield: 100,
+      health: 100,
+      shieldText: String(HEALTH.maxShield),
+    });
+    expect(hud(HEALTH.maxShield / 2, HEALTH.maxHealth / 4)).toMatchObject({
+      shield: 50,
+      health: 25,
+    });
+    expect(hud(HEALTH.maxShield * 3, -5)).toMatchObject({ shield: 100, health: 0 });
+    expect(barPercent(25, 50)).toBe(50);
+  });
+
   it('shows bars, ammo, weapon, the other gun, match bar, and net text', () => {
     const s = playing();
     applyMessage(

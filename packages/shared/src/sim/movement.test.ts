@@ -71,6 +71,8 @@ function run(
   }
 }
 const hspeed = (p: PlayerState) => Math.hypot(p.vel.x, p.vel.z);
+const STRAFE_TOP = MOVEMENT.walkSpeed * MOVEMENT.strafeSpeedMult;
+const BACK_TOP = MOVEMENT.walkSpeed * MOVEMENT.backSpeedMult;
 
 let box1: PhysicsWorld;
 beforeAll(async () => {
@@ -144,7 +146,7 @@ describe('ground movement', () => {
     expect(sim.p.sprinting).toBe(true);
     run(sim, 30, Button.Sprint, FWD, 0);
     expect(sim.p.sprinting).toBe(false);
-    expect(hspeed(sim.p)).toBeCloseTo(5.5, 5);
+    expect(hspeed(sim.p)).toBeCloseTo(STRAFE_TOP, 5);
     run(sim, 5, Button.Sprint, 0, -FWD);
     expect(sim.p.sprinting).toBe(false);
   });
@@ -152,7 +154,7 @@ describe('ground movement', () => {
   it('strafe right with +moveX', () => {
     const sim = { p: spawn(0, 0, 10), w: box1, tick: 0 };
     run(sim, 20, 0, FWD, 0);
-    expect(sim.p.vel.x).toBeGreaterThan(5); // yaw 0 looks -z, so right is +x
+    expect(sim.p.vel.x).toBeCloseTo(STRAFE_TOP, 5); // yaw 0 looks -z, so right is +x
   });
 
   it('walls stop you and you slide along them', () => {
@@ -205,6 +207,252 @@ describe('jump and air', () => {
   });
 });
 
+// "Ice skates" regression tests (session 5). Bounds, not pinned values: they hold while the tuning in
+// config/player.ts stays in the grounded range, and fail if drift or glide comes back.
+describe('grounded feel: stopping, turning, reversing', () => {
+  let flat: PhysicsWorld;
+  beforeAll(async () => {
+    flat = await createWorld(mapWith());
+  });
+  const at = (x = 0, z = 0): Sim => ({ p: spawn(x, 0, z), w: flat, tick: 0 });
+  /** Steps until `done` and returns the number of ticks (cap 300). */
+  function until(sim: Sim, done: (p: PlayerState) => boolean, buttons = 0, mx = 0, mz = 0): number {
+    let n = 0;
+    while (!done(sim.p) && n < 300) {
+      run(sim, 1, buttons, mx, mz);
+      n++;
+    }
+    return n;
+  }
+
+  it.each([
+    ['walk', 0, 6, 0.25],
+    ['sprint', Button.Sprint, 8, 0.45],
+  ] as const)('releasing the keys from a %s stops dead', (_n, buttons, maxTicks, maxDist) => {
+    const sim = at(0, 20);
+    run(sim, 60, buttons, 0, FWD);
+    const z0 = sim.p.pos.z;
+    const ticks = until(sim, (p) => hspeed(p) === 0);
+    expect(ticks).toBeLessThanOrEqual(maxTicks);
+    expect(z0 - sim.p.pos.z).toBeLessThan(maxDist);
+    // And stays there: no creep afterwards.
+    const rest = { ...sim.p.pos };
+    run(sim, 30);
+    expect(sim.p.pos.x).toBe(rest.x);
+    expect(sim.p.pos.z).toBe(rest.z);
+  });
+
+  it('a 90 degree turn on the keys sheds the old direction, with no residual drift', () => {
+    const sim = at(0, 20);
+    run(sim, 60, 0, 0, FWD); // moving -z
+    const z0 = sim.p.pos.z;
+    const ticks = until(sim, (p) => p.vel.z === 0, 0, FWD, 0); // now strafe right (+x)
+    expect(ticks).toBeLessThanOrEqual(8); // was 9 with the old single move-toward
+    expect(z0 - sim.p.pos.z).toBeLessThan(0.25); // was 0.34 m
+    run(sim, 10, 0, FWD, 0);
+    expect(Math.abs(sim.p.vel.z)).toBe(0);
+    expect(sim.p.vel.x).toBeCloseTo(STRAFE_TOP, 9);
+    const z1 = sim.p.pos.z;
+    run(sim, 30, 0, FWD, 0);
+    expect(sim.p.pos.z).toBeCloseTo(z1, 4); // only character-controller skin noise (~1e-6 m)
+  });
+
+  it('a 90 degree mouse flick while holding forward turns the velocity with it', () => {
+    const sim = at(0, 20);
+    run(sim, 60, 0, 0, FWD);
+    const z0 = sim.p.pos.z;
+    sim.p.yaw = YAW.px;
+    run(sim, 8, 0, 0, FWD);
+    expect(Math.abs(sim.p.vel.z)).toBeLessThan(1e-9);
+    expect(sim.p.vel.x).toBeCloseTo(MOVEMENT.walkSpeed, 9);
+    expect(z0 - sim.p.pos.z).toBeLessThan(0.25);
+  });
+
+  it('strafing and backpedalling are slower than moving forward; diagonals blend', () => {
+    const back = at();
+    run(back, 40, 0, 0, -FWD);
+    expect(hspeed(back.p)).toBeCloseTo(BACK_TOP, 5);
+    expect(back.p.vel.z).toBeGreaterThan(0);
+    const diag = at();
+    run(diag, 40, 0, FWD, FWD);
+    const expected =
+      MOVEMENT.walkSpeed * Math.hypot(Math.SQRT1_2, Math.SQRT1_2 * MOVEMENT.strafeSpeedMult);
+    expect(hspeed(diag.p)).toBeCloseTo(expected, 5);
+    expect(expected).toBeLessThan(MOVEMENT.walkSpeed);
+    expect(expected).toBeGreaterThan(STRAFE_TOP);
+  });
+
+  it('reversing a strafe brakes to a stop first, then costs top speed for a moment', () => {
+    const sim = at();
+    run(sim, 60, 0, FWD, 0);
+    expect(sim.p.vel.x).toBeCloseTo(STRAFE_TOP, 9);
+    const x0 = sim.p.pos.x;
+    const brakeTicks = until(sim, (p) => p.vel.x <= 1e-9, 0, -FWD, 0);
+    expect(brakeTicks).toBeLessThanOrEqual(6);
+    expect(sim.p.pos.x - x0).toBeLessThan(0.2); // overshoot past the reversal point (was 0.23 m)
+    expect(sim.p.moveSlow).toBeGreaterThan(0);
+    // 0.1 s later the speed is capped below the strafe top by the move slow...
+    run(sim, 6, 0, -FWD, 0);
+    expect(-sim.p.vel.x).toBeLessThan(STRAFE_TOP * 0.85);
+    expect(-sim.p.vel.x).toBeGreaterThan(STRAFE_TOP * (1 - MOVEMENT.reversalSlow) - 1e-9);
+    // ...and it is fully back within the recovery time (plus the braking ticks already spent).
+    const recoverTicks = Math.ceil((MOVEMENT.reversalSlow / MOVEMENT.slowRecoverPerSec) * 60);
+    run(sim, recoverTicks, 0, -FWD, 0);
+    expect(sim.p.moveSlow).toBe(0);
+    expect(sim.p.vel.x).toBeCloseTo(-STRAFE_TOP, 9);
+  });
+
+  it('a 90 degree turn or a plain start does not trigger the reversal cost', () => {
+    const sim = at(0, 20);
+    let slow = 0;
+    const track = (p: PlayerState) => (slow = Math.max(slow, p.moveSlow));
+    run(sim, 30, 0, 0, FWD, track);
+    run(sim, 30, 0, FWD, 0, track);
+    run(sim, 30, Button.Sprint, 0, FWD, track);
+    run(sim, 30, 0, 0, FWD, track);
+    expect(slow).toBe(0);
+  });
+
+  it('left-right strafe spam is slow: mean lateral speed stays well under walk speed', () => {
+    // Half-periods of 0.2 / 0.3 / 0.5 s. Before session 5: 2.78 / 3.69 / 4.44 m/s.
+    const mean = (half: number) => {
+      const sim = at();
+      let sum = 0;
+      const n = half * 20;
+      for (let i = 0; i < n; i++) {
+        run(sim, 1, 0, Math.floor(i / half) % 2 === 0 ? FWD : -FWD, 0);
+        sum += Math.abs(sim.p.vel.x);
+      }
+      return sum / n;
+    };
+    expect(mean(12)).toBeLessThan(0.45 * MOVEMENT.walkSpeed);
+    expect(mean(18)).toBeLessThan(0.58 * MOVEMENT.walkSpeed);
+    expect(mean(30)).toBeLessThan(0.68 * MOVEMENT.walkSpeed);
+    // Not sluggish either: a committed strafe still moves.
+    expect(mean(30)).toBeGreaterThan(0.55 * MOVEMENT.walkSpeed);
+  });
+});
+
+describe('grounded feel: jumps and landings', () => {
+  let flat: PhysicsWorld;
+  beforeAll(async () => {
+    flat = await createWorld(mapWith());
+  });
+  const at = (x = 0, z = 0): Sim => ({ p: spawn(x, 0, z), w: flat, tick: 0 });
+  const airborne = (sim: Sim, buttons = 0, mx = 0, mz = 0) => {
+    let n = 0;
+    while (!sim.p.grounded && n++ < 120) run(sim, 1, buttons, mx, mz);
+    return n;
+  };
+
+  it('landing does not carry momentum: speed is cut and recovers within the slow time', () => {
+    const sim = at(0, 25);
+    run(sim, 60, Button.Sprint, 0, FWD);
+    run(sim, 1, Button.Sprint | Button.Jump, 0, FWD);
+    let airSpeed = 0;
+    while (!sim.p.grounded) {
+      airSpeed = hspeed(sim.p);
+      run(sim, 1, Button.Sprint, 0, FWD);
+    }
+    expect(airSpeed).toBeCloseTo(MOVEMENT.sprintSpeed, 5); // momentum is kept in the air
+    expect(hspeed(sim.p)).toBeCloseTo(MOVEMENT.sprintSpeed * (1 - MOVEMENT.landingSlow), 5);
+    expect(sim.p.moveSlow).toBe(MOVEMENT.landingSlow);
+    run(sim, Math.ceil((MOVEMENT.landingSlow / MOVEMENT.slowRecoverPerSec) * 60) + 1);
+    expect(sim.p.moveSlow).toBe(0);
+    run(sim, 10, Button.Sprint, 0, FWD);
+    expect(hspeed(sim.p)).toBeCloseTo(MOVEMENT.sprintSpeed, 5);
+  });
+
+  it('letting go in the air and landing stops within a few centimeters', () => {
+    const sim = at(0, 20);
+    run(sim, 60, 0, 0, FWD);
+    run(sim, 1, Button.Jump, 0, FWD);
+    airborne(sim);
+    const z0 = sim.p.pos.z;
+    run(sim, 6);
+    expect(hspeed(sim.p)).toBe(0);
+    expect(z0 - sim.p.pos.z).toBeLessThan(0.12);
+  });
+
+  it('bunny hopping is slower than sprinting, and chained jumps are lower', () => {
+    const sim = at(0, 28);
+    run(sim, 60, Button.Sprint, 0, FWD);
+    const z0 = sim.p.pos.z;
+    const heights: number[] = [];
+    let peak = 0;
+    let armed = true;
+    const TICKS = 180;
+    for (let i = 0; i < TICKS; i++) {
+      // A fresh press on every tick the player is on the ground (alternating, to make an edge).
+      const press: boolean = sim.p.grounded && armed;
+      const wasAir = !sim.p.grounded;
+      run(sim, 1, Button.Sprint | (press ? Button.Jump : 0), 0, FWD);
+      armed = !press;
+      peak = Math.max(peak, sim.p.pos.y);
+      if (wasAir && sim.p.grounded) {
+        heights.push(peak);
+        peak = 0;
+      }
+    }
+    const avg = (z0 - sim.p.pos.z) / (TICKS / 60);
+    expect(avg).toBeLessThan(MOVEMENT.sprintSpeed * 0.9); // was exactly sprintSpeed: hops were free
+    expect(hspeed(sim.p)).toBeLessThanOrEqual(MOVEMENT.sprintSpeed + 1e-9); // and never a gain
+    expect(heights.length).toBeGreaterThan(3);
+    expect(heights[0]!).toBeGreaterThan(MOVEMENT.jumpHeight - 0.05);
+    for (const h of heights.slice(1)) expect(h).toBeLessThan(MOVEMENT.jumpHeight * 0.75);
+  });
+
+  it('a jump is a committed arc: air control cannot build or reverse a full strafe', () => {
+    // Standing jump, strafe key held the whole way.
+    const a = at();
+    settle(a);
+    run(a, 1, Button.Jump, FWD, 0);
+    let top = 0;
+    while (!a.p.grounded) {
+      top = Math.max(top, hspeed(a.p));
+      run(a, 1, 0, FWD, 0);
+    }
+    expect(top).toBeGreaterThan(1); // some control
+    expect(top).toBeLessThan(STRAFE_TOP * 0.95); // was the full 5.5 m/s by landing
+    // Strafing right at full speed, jump, hold left: still drifting right on landing.
+    const b = at();
+    run(b, 60, 0, FWD, 0);
+    run(b, 1, Button.Jump, -FWD, 0);
+    let last = 0;
+    while (!b.p.grounded) {
+      last = b.p.vel.x;
+      run(b, 1, 0, -FWD, 0);
+    }
+    expect(last).toBeGreaterThan(0); // was -5.5 m/s (a complete reversal in one jump)
+  });
+
+  it('steps and ramps are not landings', async () => {
+    const stairs = await createWorld(
+      mapWith(box([-2, 0, -4], [2, 0.3, -2]), box([-2, 0, -8], [2, 0.6, -4])),
+    );
+    const sim = { p: spawn(0, 0, 0), w: stairs, tick: 0 };
+    let slow = 0;
+    const track = (p: PlayerState) => (slow = Math.max(slow, p.moveSlow));
+    run(sim, 70, 0, 0, FWD, track); // up both steps
+    expect(sim.p.pos.y).toBeGreaterThan(0.58);
+    run(sim, 10); // stop first: turning around at full speed is a reversal, which is not the point here
+    sim.p.yaw = YAW.pz;
+    run(sim, 80, 0, 0, FWD, track); // back down both steps
+    expect(sim.p.pos.y).toBeLessThan(0.05);
+    expect(slow).toBe(0);
+    disposePhysicsWorld(stairs);
+    // The test-box ramp, up and back down.
+    const ramp = { p: spawn(11, 0, -14, YAW.pz), w: box1, tick: 0 };
+    run(ramp, 150, 0, 0, FWD, track);
+    expect(ramp.p.pos.y).toBeGreaterThan(3.45);
+    run(ramp, 10);
+    ramp.p.yaw = YAW.nz;
+    run(ramp, 150, 0, 0, FWD, track);
+    expect(ramp.p.pos.y).toBeLessThan(0.05);
+    expect(slow).toBe(0);
+  });
+});
+
 describe('step-up, crouch, mantle', () => {
   it('walks up a 0.3 m step without jumping but not a 0.6 m one', () => {
     const w = (h: number) => createWorld(mapWith(box([-2, 0, -6], [2, h, -2])));
@@ -220,6 +468,24 @@ describe('step-up, crouch, mantle', () => {
       disposePhysicsWorld(low);
       disposePhysicsWorld(high);
     });
+  });
+
+  // Before session 5 a 0.3-0.4 m step took 71 ticks for these 5 m: the capsule rides up the step edge
+  // over several ticks, and the wall clamp zeroed the velocity on each of them (speed fell to 0.2 m/s).
+  it.each([0.1, 0.2, 0.3, 0.4])('a %f m step does not stall the player', async (h) => {
+    const w = await createWorld(mapWith(box([-2, 0, -12], [2, h, -2])));
+    const sim = { p: spawn(0, 0, 0), w, tick: 0 };
+    let ticks = 0;
+    let slowest = Infinity;
+    while (sim.p.pos.z > -5 && ticks < 200) {
+      run(sim, 1, 0, 0, FWD);
+      if (++ticks > 10) slowest = Math.min(slowest, hspeed(sim.p));
+    }
+    expect(ticks).toBeLessThanOrEqual(63); // flat ground: 58
+    expect(slowest).toBeGreaterThan(2);
+    expect(sim.p.pos.y).toBeCloseTo(h + 0.01, 2);
+    expect(sim.p.moveSlow).toBe(0);
+    disposePhysicsWorld(w);
   });
 
   it('cannot stand up under a low ceiling', async () => {
