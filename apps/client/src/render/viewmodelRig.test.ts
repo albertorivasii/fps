@@ -279,6 +279,33 @@ describe('viewmodel ADS pose', () => {
     for (const t of tris) expect(onScreen(project(t))).toBe(false);
   });
 
+  // Guards the Super Shotgun bug where the back of the receiver, a few centimeters from the eye, was a
+  // black block a third of the screen wide from the crosshair to the bottom edge. Aimed, a gun is a
+  // narrow wedge under the screen center: bounded in width on every row, and in total area.
+  it.each(IRON)('%s: aimed, the gun is a narrow wedge below the center', (id) => {
+    const all = triangles(buildRig(id, 1));
+    const gun = all.filter((t) => t.part !== 'arms');
+    const STEP = 0.02;
+    for (let y = -0.05; y > -1; y -= 0.05) {
+      let half = 0;
+      for (let x = 0; x <= 0.6; x += STEP) {
+        if (hit(gun, x, y) || hit(gun, -x, y)) half = x + STEP;
+      }
+      // 0.17 of the half width just under the crosshair, 0.27 anywhere (the AR and SMG reach 0.25).
+      expect(half, `${id} row ${y.toFixed(2)}`).toBeLessThanOrEqual(y > -0.3 ? 0.17 : 0.27);
+    }
+    // Gun, sights and arms together cover a small share of the screen.
+    const W = 48;
+    const H = 27;
+    let covered = 0;
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        if (hit(all, ((i + 0.5) / W) * 2 - 1, 1 - ((j + 0.5) / H) * 2)) covered++;
+      }
+    }
+    expect(covered / (W * H)).toBeLessThan(0.15);
+  });
+
   it('the old shared pose would fail these checks (the bug this guards against)', () => {
     // Before: every gun at (0, -0.07, -0.36) with the model pushed 0.12 m forward.
     const gun = buildRig('ar', 1);
