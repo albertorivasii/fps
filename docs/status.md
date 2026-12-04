@@ -84,7 +84,7 @@ Five items from the user's playtest, done by four subagents in worktrees.
 | `track/s5-movement` | Turns brake the old direction, strafe ×0.85, back ×0.80, air control 0.1, reversal and landing costs; shields 50 | D138–D139 |
 | `track/s5-super-shotgun` | Super Shotgun map pickup (90 s), third weapon slot, protocol v6 | D140–D143 |
 
-**State:** 762 tests pass; typecheck, lint and both builds green on Windows. Browser (headless, Low): the sky and the shotgun hip pose render. **Open:** the shotgun's aimed pose blocks the lower screen (fix in progress on `track/s5-shotgun-fix`); the pickup pad has not been seen on screen; none of the feel changes (movement, recoil view, shotgun) have been played by a human.
+**State:** 766 tests pass; typecheck, lint and both builds green on Windows. Browser (headless, Low): the sky and the shotgun hip pose render. The shotgun's aimed pose was fixed after the first check (`track/s5-shotgun-fix`: eye moved back over the stock wrist, 10.4% of the screen) and the pickup pad was seen in both states; sandbox flag `?at=x,y,z,yawDeg[,pitchDeg]` gained the optional pitch. **Open:** not seen in a browser: the sky while moving, the shotgun reload animation, pellet tracers, the remote hold and the dropped gun. None of the feel changes (movement, recoil view, shotgun) have been played by a human.
 
 **Knobs if the playtest disagrees:** `MOVEMENT.reversalSlow` (0.25–0.4), `airControl`, `strafeSpeedMult`; AR/SMG `recoilKickDeg` (next step 0.24 / 0.20: with 150 HP an uncontrolled AR still gets a first body kill to about 30 m); sniper `recoilKickDeg` (4° is now visible in the scope).
 
