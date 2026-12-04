@@ -1,0 +1,82 @@
+# test → build → deploy → prune (homelab-iac docs/ci.md convention).
+# build pushes to ECR Public on main only: :<sha> and :live (the task pulls :live).
+# deploy restarts the task only if the server is up; otherwise the next "up" pulls :live.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  IMAGE: public.ecr.aws/g7r2q8a1/fps
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: node:22-slim
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v7
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      AWS_RA_CERT: ${{ secrets.AWS_RA_CERT }}
+      AWS_RA_CHAIN: ${{ secrets.AWS_RA_CHAIN }}
+      AWS_RA_KEY: ${{ secrets.AWS_RA_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --platform linux/amd64 -t "$IMAGE:${{ github.sha }}" .
+      - name: push (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          bash deploy/ci/aws-auth.sh
+          aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws
+          docker tag "$IMAGE:${{ github.sha }}" "$IMAGE:live"
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:live"
+          # ECR Public has no lifecycle policies: keep the newest 5 images.
+          old=$(aws ecr-public describe-images --region us-east-1 --repository-name fps \
+            --query 'sort_by(imageDetails,&imagePushedAt)[:-5].imageDigest' --output text)
+          for d in $old; do
+            aws ecr-public batch-delete-image --region us-east-1 --repository-name fps --image-ids imageDigest="$d" >/dev/null
+          done
+          docker image rm "$IMAGE:live" >/dev/null
+      - if: always()
+        run: docker image rm "$IMAGE:${{ github.sha }}" >/dev/null 2>&1 || true
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      AWS_RA_CERT: ${{ secrets.AWS_RA_CERT }}
+      AWS_RA_CHAIN: ${{ secrets.AWS_RA_CHAIN }}
+      AWS_RA_KEY: ${{ secrets.AWS_RA_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          set -euo pipefail
+          bash deploy/ci/aws-auth.sh
+          desired=$(aws ecs describe-services --cluster fps --services fps --query 'services[0].desiredCount' --output text)
+          if [ "$desired" = "0" ]; then
+            echo "server is down: nothing to restart (next 'up' pulls :live)"
+            exit 0
+          fi
+          echo "server is up: restarting on the new image (ends any match in progress)"
+          aws ecs update-service --cluster fps --service fps --force-new-deployment >/dev/null
+          aws ecs wait services-stable --cluster fps --services fps
+
+  prune:
+    needs: [test, build, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker builder prune -f --filter until=24h --reserved-space 10GB

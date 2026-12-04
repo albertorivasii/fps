@@ -1,0 +1,36 @@
+# Start/stop the game server (ECS service fps, desired count 1/0).
+# Run from the Actions tab: "server" → Run workflow → up/down.
+# Also stopped every day at 17:00 Pacific and by the $10/month budget kill switch
+# (after that, "up" fails with AccessDenied until the block is removed: homelab-iac runbook).
+name: server
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: up or down
+        required: true
+        default: up
+        type: choice
+        options: [up, down]
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    env:
+      AWS_RA_CERT: ${{ secrets.AWS_RA_CERT }}
+      AWS_RA_CHAIN: ${{ secrets.AWS_RA_CHAIN }}
+      AWS_RA_KEY: ${{ secrets.AWS_RA_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          set -euo pipefail
+          bash deploy/ci/aws-auth.sh
+          if [ "${{ inputs.action }}" = "up" ]; then
+            aws ecs update-service --cluster fps --service fps --desired-count 1 >/dev/null
+            aws ecs wait services-stable --cluster fps --services fps
+            echo "up: https://fps.albertorivasii.com"
+          else
+            aws ecs update-service --cluster fps --service fps --desired-count 0 >/dev/null
+            aws ecs wait services-stable --cluster fps --services fps
+            echo "down"
+          fi
