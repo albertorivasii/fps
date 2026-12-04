@@ -57,7 +57,7 @@ The rules below are what the numbers above are for. `movement.test.ts` checks ea
 The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of top speed lost). It takes the larger of the two, never their sum, and recovers at `slowRecoverPerSec` on every step. It is not sent in snapshots: the client predicts it, and a wrong value heals itself as it decays.
 
 ## Crouch
-- Hold Ctrl or C (a toggle option is in settings).
+- Hold Ctrl or C (a toggle option is in settings). Ctrl+W would close the tab, so while you're connected the page asks before closing (D144).
 - Reduces hipfire spread by 25%.
 - Can't stand up if blocked overhead.
 

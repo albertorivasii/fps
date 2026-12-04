@@ -120,6 +120,14 @@ async function startOnline(): Promise<void> {
   };
   const ui = createGameUi(document.body, actions);
 
+  // Ctrl is a crouch binding, so crouch + forward is Ctrl+W, which Chrome won't let a page block
+  // outside fullscreen. While connected, ask before the tab closes or navigates away (D144).
+  window.addEventListener('beforeunload', (e) => {
+    if (!net) return;
+    e.preventDefault();
+    e.returnValue = ''; // older Chrome/Safari need returnValue set to show the prompt
+  });
+
   // Dev shortcut: ?nick=&code= joins right away.
   const nick = params.get('nick');
   const code = params.get('code');
