@@ -214,10 +214,11 @@ describe('pellet pattern', () => {
     expect(currentSpreadDeg(p)).toBe(SG.hipSpreadDeg);
     p.weapon.adsT = 1;
     expect(currentSpreadDeg(p)).toBe(SG.adsSpreadDeg);
-    // The class guns still react to movement.
+    // The class guns still have modifiers (airborne applies to all of them; the AR and SMG no longer
+    // have a walking penalty, D137).
     const q = spawn();
     const still = currentSpreadDeg(q);
-    q.vel = { x: 5, y: 0, z: 0 };
+    q.grounded = false;
     expect(currentSpreadDeg(q)).toBeGreaterThan(still);
   });
 });
