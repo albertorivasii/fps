@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeSkinned, mergeStatic, paletteOf, tintedPalette } from './modelMerge';
-import { BODY, HITBOX } from '@game/shared';
+import type { Palette } from './modelMerge';
+import { BODY, HITBOX, PLAYER_COLORS } from '@game/shared';
 import type { WeaponId } from '@game/shared';
 import { loadManifest, loadModel } from './assets';
 import { AvatarPose } from './avatarPose';
@@ -26,6 +27,8 @@ export interface AvatarState {
   vz?: number;
   /** Gun shown in the avatar's hands (defaults to the AR). */
   weapon?: WeaponId;
+  /** Server-assigned palette index (`LobbyPlayer.color`, v7). Falls back to the id when absent. */
+  color?: number;
 }
 
 /** The loaded art the avatars share. */
@@ -84,7 +87,9 @@ export class Soldier {
   readonly gunHolder = new THREE.Group();
   private gunId: WeaponId | null = null;
   private readonly materials: THREE.Material[] = [];
-  private readonly textures: THREE.Texture[] = [];
+  /** Uniform materials to re-tint on a color change: merged (palette copy) or legacy (base color). */
+  private readonly tints: { mat: THREE.MeshStandardMaterial; palette: Palette }[] = [];
+  private readonly legacyTints: { mat: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
   dead = false;
 
   constructor(
@@ -103,14 +108,12 @@ export class Soldier {
       // Per-avatar uniform color so players can be told apart (doc 12).
       const mat = (o.material as THREE.MeshStandardMaterial).clone();
       const palette = paletteOf(mat);
-      if (palette) {
-        // Merged model (D133): tint the uniform's texel in this soldier's own copy of the palette.
-        mat.map = tintedPalette(palette, 'Swat', color, 0.45);
-        this.textures.push(mat.map);
-      } else if (mat.name === 'Swat') mat.color.lerp(new THREE.Color(color), 0.45);
+      if (palette) this.tints.push({ mat, palette });
+      else if (mat.name === 'Swat') this.legacyTints.push({ mat, base: mat.color.clone() });
       o.material = mat;
       this.materials.push(mat);
     });
+    this.setColor(color);
     this.mixer = new THREE.AnimationMixer(this.root);
     for (const [name, clip] of art.clips) this.actions.set(name, this.mixer.clipAction(clip));
     const death = this.actions.get(CLIP.death);
@@ -123,6 +126,19 @@ export class Soldier {
     // Evaluate the idle pose once so the pose layer can measure the limbs.
     this.mixer.update(0);
     this.pose = new AvatarPose(this.root);
+  }
+
+  /**
+   * Tints the uniform. Merged model (D133): a fresh copy of the palette with the uniform's texel
+   * tinted replaces this soldier's previous copy, which is disposed.
+   */
+  setColor(color: string): void {
+    for (const t of this.tints) {
+      const old = t.mat.map;
+      t.mat.map = tintedPalette(t.palette, 'Swat', color, 0.45);
+      if (old && old !== t.palette.map) old.dispose();
+    }
+    for (const t of this.legacyTints) t.mat.color.copy(t.base).lerp(new THREE.Color(color), 0.45);
   }
 
   private play(name: string, fade = 0.15): THREE.AnimationAction | null {
@@ -180,14 +196,18 @@ export class Soldier {
   dispose(): void {
     this.mixer.stopAllAction();
     for (const m of this.materials) m.dispose();
-    for (const t of this.textures) t.dispose();
+    for (const t of this.tints) t.mat.map?.dispose();
   }
 }
 
-/** Distinct armband colors; players are told apart by these (doc 12). */
-export const PLAYER_COLORS = ['#e6492d', '#2d8ae6', '#3fbf5a', '#e6c22d', '#a64ce6', '#e67e2d'];
-
-export const playerColor = (id: number): string => PLAYER_COLORS[id % PLAYER_COLORS.length]!;
+/**
+ * CSS color of a palette index (`LobbyPlayer.color`, unique per player, assigned by the server). The
+ * palette lives in shared config (doc 12); out-of-range values wrap.
+ */
+export const playerColor = (color: number): string =>
+  PLAYER_COLORS[
+    ((Math.trunc(color) % PLAYER_COLORS.length) + PLAYER_COLORS.length) % PLAYER_COLORS.length
+  ]!;
 
 class Avatar {
   readonly root = new THREE.Group();
@@ -198,6 +218,8 @@ class Avatar {
   private hasPos = false;
   /** False until the soldier has been posed once: the first pose snaps instead of blending in. */
   private posed = false;
+  /** Palette index currently shown. */
+  private color: number;
   private readonly body: THREE.Mesh;
   private readonly head: THREE.Mesh;
   private readonly band: THREE.Mesh;
@@ -206,6 +228,7 @@ class Avatar {
   constructor(
     readonly id: number,
     shared: { bodyGeo: THREE.BufferGeometry; bodyMat: THREE.Material },
+    color: number = id,
   ) {
     const r = BODY.capsuleRadius;
     this.body = new THREE.Mesh(shared.bodyGeo, shared.bodyMat);
@@ -213,9 +236,10 @@ class Avatar {
       new THREE.SphereGeometry(HITBOX.stand.headRadius, 16, 12),
       new THREE.MeshStandardMaterial({ color: '#c9a98a', roughness: 0.7 }),
     );
+    this.color = color;
     this.band = new THREE.Mesh(
       new THREE.CylinderGeometry(r + 0.01, r + 0.01, 0.08, 20, 1, true),
-      new THREE.MeshStandardMaterial({ color: playerColor(id), roughness: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: playerColor(color), roughness: 0.6 }),
     );
     this.visor = new THREE.Mesh(
       new THREE.BoxGeometry(0.18, 0.06, 0.06),
@@ -234,14 +258,23 @@ class Avatar {
   /** Switches from the placeholder to the soldier model. */
   useSoldier(art: SoldierArt): void {
     if (this.soldier) return;
-    this.soldier = new Soldier(art, playerColor(this.id));
+    this.soldier = new Soldier(art, playerColor(this.color));
     for (const m of [this.body, this.head, this.band]) m.visible = false;
     this.root.add(this.soldier.root);
     if (this.last) this.apply(this.last);
   }
 
+  /** Re-tints the armband and uniform when the server changes this player's color. */
+  private setColor(color: number): void {
+    if (color === this.color) return;
+    this.color = color;
+    (this.band.material as THREE.MeshStandardMaterial).color.set(playerColor(color));
+    this.soldier?.setColor(playerColor(color));
+  }
+
   apply(s: AvatarState): void {
     this.last = s;
+    this.setColor(s.color ?? this.id);
     // The soldier stays visible while dead to play its death clip; the placeholder just disappears.
     this.root.visible = s.alive || this.soldier !== null;
     this.root.position.set(s.x, s.y, s.z);
@@ -320,7 +353,7 @@ export class PlayerAvatars {
       seen.add(s.id);
       let a = this.avatars.get(s.id);
       if (!a) {
-        a = new Avatar(s.id, { bodyGeo: this.bodyGeo, bodyMat: this.bodyMat });
+        a = new Avatar(s.id, { bodyGeo: this.bodyGeo, bodyMat: this.bodyMat }, s.color ?? s.id);
         if (this.art) a.useSoldier(this.art);
         this.avatars.set(s.id, a);
         this.group.add(a.root);

@@ -1,7 +1,14 @@
 // Track F entry point: createGameUi(root, actions) -> GameUi (the N <-> F seam, see types.ts).
 import type { ClassId, ServerJsonMessage } from '@game/shared';
 import { CLASS_IDS } from '@game/shared';
-import { applyDisconnect, applyMessage, buildView, initialState, prune } from './model';
+import {
+  applyDisconnect,
+  applyMessage,
+  buildView,
+  initialState,
+  preferredColorRequest,
+  prune,
+} from './model';
 import type { UiView } from './model';
 import { NICKNAME_KEY, cloneSettings, loadSettings, saveSettings } from './settings';
 import type { KeyValueStore } from './settings';
@@ -11,6 +18,9 @@ import { UiDom } from './view';
 
 export type { ClientSettings, GameUi, LocalFrame, UiActions } from './types';
 export { DEFAULT_SETTINGS, loadSettings } from './settings';
+
+/** localStorage key of the preferred player color (palette index, v7). Asked for on every join. */
+export const COLOR_KEY = 'fps.color';
 
 export interface GameUiOptions {
   /** Defaults to window.localStorage (null if unavailable). */
@@ -73,6 +83,14 @@ export function createGameUi(
       actions.join(nick, code);
     },
     selectClass: (cls) => actions.selectClass(cls),
+    selectColor(color) {
+      try {
+        storage?.setItem(COLOR_KEY, String(color));
+      } catch {
+        // Storage unavailable.
+      }
+      actions.selectColor(color);
+    },
     updateSettings: (s) => actions.updateSettings(s),
     startMatch: () => actions.startMatch(),
     kick: (id) => actions.kick(id),
@@ -125,6 +143,12 @@ export function createGameUi(
       const wasJoined = state.connection === 'joined';
       applyMessage(state, msg, now());
       render();
+      if (msg.t === 'welcome') {
+        // The server assigned the first free color; ask for the remembered one if it's free.
+        const saved = storage?.getItem(COLOR_KEY);
+        const want = preferredColorRequest(state, saved ? Number(saved) : null);
+        if (want !== null) actions.selectColor(want);
+      }
       if (!wasJoined && state.connection !== 'joined' && state.connection === 'idle')
         dom.focusJoin();
     },

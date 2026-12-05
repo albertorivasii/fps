@@ -111,6 +111,8 @@ export class OnlineGame {
   private effects: ShotEffects | null = null;
   private predictor: Predictor | null = null;
   private myCls: ClassId = 'ar';
+  /** Each player's palette color from the latest lobby state (v7, unique per player). */
+  private readonly colors = new Map<PlayerId, number>();
   private ownEntry: SnapshotPlayer | null = null;
   private lastAck = 0;
   private interp: InterpFrame | null = null;
@@ -214,10 +216,12 @@ export class OnlineGame {
     switch (m.t) {
       case 'welcome':
         this.updateMyClass(m.lobby.players);
+        this.updateColors(m.lobby.players);
         void this.loadMap(m.lobby.settings.map);
         break;
       case 'lobbyState':
         this.updateMyClass(m.players);
+        this.updateColors(m.players);
         if (m.phase === 'lobby') void this.loadMap(m.settings.map);
         break;
       case 'matchStart':
@@ -235,6 +239,11 @@ export class OnlineGame {
   private updateMyClass(players: readonly { id: PlayerId; cls: ClassId }[]): void {
     const me = players.find((p) => p.id === this.myId);
     if (me) this.myCls = me.cls;
+  }
+
+  private updateColors(players: readonly { id: PlayerId; color: number }[]): void {
+    this.colors.clear();
+    for (const p of players) this.colors.set(p.id, p.color);
   }
 
   private onSnapshot(s: Snapshot): void {
@@ -440,6 +449,7 @@ export class OnlineGame {
             vx: p.vel.x,
             vz: p.vel.z,
             weapon: p.weapon,
+            color: this.colors.get(p.id),
           })),
       );
       this.avatars.update(dt);
