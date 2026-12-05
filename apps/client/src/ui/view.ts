@@ -8,13 +8,14 @@ import { PRESETS } from '../render/presets';
 import type { PresetId } from '../render/presets';
 import { h, replaceIfChanged, setStyle, setText, show, toggleClass } from './dom';
 import { CLASS_LABEL } from './format';
-import type { UiView } from './model';
+import type { ColorSwatch, UiView } from './model';
 import { ADS_MULT_RANGE, SENSITIVITY_RANGE, keyLabel, rebind } from './settings';
 import type { ClientSettings } from './types';
 
 export interface ViewCallbacks {
   join(nickname: string, code: string): void;
   selectClass(cls: ClassId): void;
+  selectColor(color: number): void;
   updateSettings(s: MatchSettings): void;
   startMatch(): void;
   kick(id: number): void;
@@ -63,6 +64,7 @@ export class UiDom {
   private readonly lobbyEl: HTMLDivElement;
   private readonly lobbyList: HTMLUListElement;
   private readonly lobbyClasses: HTMLDivElement;
+  private readonly lobbyColors: HTMLDivElement;
   private readonly mapSel: HTMLSelectElement;
   private readonly scoreSel: HTMLSelectElement;
   private readonly timeSel: HTMLSelectElement;
@@ -103,6 +105,8 @@ export class UiDom {
   private readonly resultsTitle: HTMLElement;
   private readonly resultsBody: HTMLTableSectionElement;
   private readonly menuWrap: HTMLElement;
+  private readonly menuColors: HTMLDivElement;
+  private readonly menuColorsWrap: HTMLDivElement;
   private readonly settingsWrap: HTMLElement;
   private readonly settingsBody: HTMLElement;
 
@@ -145,6 +149,7 @@ export class UiDom {
     // ---- Lobby ----
     this.lobbyList = h('ul');
     this.lobbyClasses = this.classButtons();
+    this.lobbyColors = h('div', { class: 'colors' });
     const sel = (onchange: () => void) => h('select', { onchange });
     const changed = () =>
       cb.updateSettings({
@@ -189,6 +194,8 @@ export class UiDom {
           this.lobbyList,
           h('label', { text: 'Your class' }),
           this.lobbyClasses,
+          h('label', { text: 'Your color' }),
+          this.lobbyColors,
         ),
         h(
           'div',
@@ -317,6 +324,8 @@ export class UiDom {
     );
 
     // ---- Esc menu ----
+    this.menuColors = h('div', { class: 'colors' });
+    this.menuColorsWrap = h('div', {}, h('label', { text: 'Your color' }), this.menuColors);
     this.menuWrap = h(
       'div',
       { class: 'center' },
@@ -325,6 +334,7 @@ export class UiDom {
         { class: 'panel menu' },
         h('h2', { text: 'Paused' }),
         h('div', { class: 'muted', text: 'The match keeps going.' }),
+        this.menuColorsWrap,
         h('button', { class: 'primary', text: 'Resume', onclick: () => cb.resume() }),
         h('button', { text: 'Settings', onclick: () => cb.openSettings() }),
         h('button', { text: 'Leave', onclick: () => cb.leave() }),
@@ -380,6 +390,24 @@ export class UiDom {
     return wrap;
   }
 
+  /** Rebuilds a color picker when the swatches change (taken / mine). */
+  private renderColors(wrap: HTMLElement, colors: ColorSwatch[]): void {
+    replaceIfChanged(wrap, JSON.stringify(colors), () =>
+      colors.map((c) =>
+        h('button', {
+          class: 'swatch' + (c.mine ? ' selected' : '') + (c.takenBy ? ' taken' : ''),
+          style: `--c:${c.hex}`,
+          title: c.takenBy ? `${c.name} (${c.takenBy})` : c.name,
+          'aria-label': c.name,
+          disabled: c.takenBy !== null,
+          onclick: () => {
+            if (!c.mine && !c.takenBy) this.cb.selectColor(c.index);
+          },
+        }),
+      ),
+    );
+  }
+
   private markClass(wrap: HTMLElement, cls: ClassId): void {
     for (const b of Array.from(wrap.children) as HTMLElement[])
       toggleClass(b, 'selected', b.dataset.cls === cls);
@@ -409,6 +437,7 @@ export class UiDom {
             'li',
             { class: p.me ? 'me' : '' },
             h('span', { class: 'crown', text: p.host ? '♛' : '' }),
+            dot(p.color),
             h('span', { class: 'grow', text: p.nickname + (p.me ? ' (you)' : '') }),
             h('span', { class: 'muted', text: p.cls }),
             L.isHost && !p.me
@@ -418,6 +447,7 @@ export class UiDom {
         ),
       );
       this.markClass(this.lobbyClasses, L.myClass);
+      this.renderColors(this.lobbyColors, L.colors);
       for (const [el, val] of [
         [this.mapSel, L.settings.map],
         [this.scoreSel, String(L.settings.scoreLimit)],
@@ -468,7 +498,7 @@ export class UiDom {
             'tr',
             { class: r.me ? 'me' : '' },
             h('td', { text: String(i + 1) }),
-            h('td', { text: (r.host ? '♛ ' : '') + r.nickname }),
+            h('td', {}, dot(r.color), (r.host ? '♛ ' : '') + r.nickname),
             h('td', { text: String(r.kills) }),
             h('td', { text: String(r.deaths) }),
             h('td', { text: r.kd }),
@@ -502,6 +532,8 @@ export class UiDom {
     }
 
     show(this.menuWrap, v.menuOpen && !v.settingsOpen);
+    show(this.menuColorsWrap, v.menuColors !== null);
+    if (v.menuColors) this.renderColors(this.menuColors, v.menuColors);
     show(this.settingsWrap, v.settingsOpen);
   }
 
@@ -549,10 +581,12 @@ export class UiDom {
         h(
           'div',
           { class: k.mine ? 'mine' : '', 'data-key': k.key },
+          dot(k.killerColor),
           k.killer,
           h('span', { class: 'w', text: `[${k.weapon}]` }),
           // D147: a kill by a head hit is called out plainly, not just a small mark.
           k.headshot ? h('span', { class: 'hs', text: '◎ HEADSHOT' }) : null,
+          dot(k.victimColor),
           k.victim,
         ),
       ),
@@ -711,6 +745,11 @@ export class UiDom {
   get nickname(): string {
     return this.nickInput.value;
   }
+}
+
+/** A player's color dot (v7), or nothing when the color is unknown. */
+function dot(color: string | null): HTMLElement | null {
+  return color ? h('i', { class: 'dot', style: `--c:${color}` }) : null;
 }
 
 function headRow(cols: string[]): HTMLTableRowElement {

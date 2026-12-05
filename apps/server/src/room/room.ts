@@ -162,6 +162,8 @@ export class Room {
       joinedTick: this.serverTick,
       lastSeenMs: this.now(),
       pingMs: null,
+      // First free palette color (v7); the player can pick another free one with selectColor.
+      color: this.players.freeColor(),
       inputs: new InputQueue(),
       state: createPlayerState(id, DEFAULT_CLASS),
     });
@@ -236,6 +238,9 @@ export class Room {
     switch (msg.t) {
       case 'selectClass':
         this.match.selectClass(p, msg.cls);
+        break;
+      case 'selectColor':
+        this.match.selectColor(p, msg.color);
         break;
       case 'updateSettings':
         this.match.updateSettings(p, msg);
@@ -338,7 +343,7 @@ export class Room {
       hostId: this.hostId,
       players: this.players
         .byJoinOrder()
-        .map((p) => ({ id: p.id, nickname: p.nickname, cls: p.state.cls })),
+        .map((p) => ({ id: p.id, nickname: p.nickname, cls: p.state.cls, color: p.color })),
       settings: { ...this.settings },
     };
   }

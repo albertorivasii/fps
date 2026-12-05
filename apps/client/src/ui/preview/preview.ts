@@ -20,6 +20,12 @@ const ui = createGameUi(document.body, {
     lobby.players = lobby.players.map((p) => (p.id === 1 ? { ...p, cls } : p));
     send({ t: 'lobbyState', ...lobby });
   },
+  selectColor: (color) => {
+    log('selectColor', color);
+    if (lobby.players.some((p) => p.id !== 1 && p.color === color)) return;
+    lobby.players = lobby.players.map((p) => (p.id === 1 ? { ...p, color } : p));
+    send({ t: 'lobbyState', ...lobby });
+  },
   updateSettings: (s) => {
     log('updateSettings', s);
     lobby.settings = s;
@@ -41,9 +47,9 @@ const lobby: LobbyStateData = {
   phase: 'lobby',
   hostId: 1,
   players: [
-    { id: 1, nickname: 'You', cls: 'ar' },
-    { id: 2, nickname: 'Bo', cls: 'sniper' },
-    { id: 3, nickname: 'Cyd<script>', cls: 'smg' },
+    { id: 1, nickname: 'You', cls: 'ar', color: 0 },
+    { id: 2, nickname: 'Bo', cls: 'sniper', color: 1 },
+    { id: 3, nickname: 'Cyd<script>', cls: 'smg', color: 6 },
   ],
   settings: { map: 'desert-outpost', scoreLimit: 20, timeLimitSec: 600 },
 };

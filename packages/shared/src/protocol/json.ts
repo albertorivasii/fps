@@ -56,6 +56,12 @@ export function decodeClientJson(text: string): ClientJsonMessage {
     case 'selectClass':
       if (!isClass(o.cls)) throw new ProtocolError('bad selectClass');
       return { t: 'selectClass', cls: o.cls };
+    case 'selectColor':
+      // Shape only (a u8). Whether the index is in the palette and free is the server's call.
+      if (!Number.isInteger(o.color) || (o.color as number) < 0 || (o.color as number) > 255) {
+        throw new ProtocolError('bad selectColor');
+      }
+      return { t: 'selectColor', color: o.color as number };
     case 'updateSettings':
       if (typeof o.map !== 'string' || !isFiniteNum(o.scoreLimit) || !isFiniteNum(o.timeLimitSec)) {
         throw new ProtocolError('bad updateSettings');

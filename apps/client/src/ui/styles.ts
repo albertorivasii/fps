@@ -36,6 +36,14 @@ export const UI_CSS = `
 .ui .crown { color: #f1c84b; width: 1.2em; }
 .ui .classes { display: flex; gap: 6px; margin-top: 6px; }
 .ui .classes button { flex: 1; padding: 8px 4px; }
+.ui .colors { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ui .swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--c);
+  border: 2px solid rgba(0,0,0,0.5); }
+.ui .swatch:hover:not(:disabled) { background: var(--c); filter: brightness(1.15); }
+.ui .swatch.selected { background: var(--c); border-color: #fff; box-shadow: 0 0 0 2px #2d6fd6; }
+.ui .swatch.taken { opacity: 0.3; }
+.ui .dot { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--c);
+  margin-right: 6px; vertical-align: baseline; flex: none; }
 .ui .start { width: 100%; margin-top: 16px; padding: 12px; font-size: 16px; }
 
 /* HUD */

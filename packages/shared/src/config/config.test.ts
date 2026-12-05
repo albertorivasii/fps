@@ -8,6 +8,10 @@ import {
   SNAPSHOT_EVERY_N_TICKS,
   DROPS,
   secToTicks,
+  MAX_PLAYERS,
+  PLAYER_COLORS,
+  PLAYER_COLOR_NAMES,
+  isPlayerColor,
 } from './index';
 
 // Cross-checks the derived rows of the doc 08 stat table against the config numbers.
@@ -43,5 +47,30 @@ describe('weapon config matches doc 08', () => {
     expect(MOVEMENT.jumpVelocity ** 2 / (2 * MOVEMENT.gravity)).toBeCloseTo(MOVEMENT.jumpHeight);
     expect(SNAPSHOT_EVERY_N_TICKS).toBe(2);
     expect(secToTicks(DROPS.interactHoldSec)).toBe(DROPS.interactHoldTicks);
+  });
+});
+
+describe('player colors', () => {
+  it('has a distinct, valid color for every player slot, plus spares to choose from', () => {
+    expect(PLAYER_COLORS.length).toBeGreaterThan(MAX_PLAYERS);
+    expect(PLAYER_COLOR_NAMES.length).toBe(PLAYER_COLORS.length);
+    expect(new Set(PLAYER_COLORS.map((c) => c.toLowerCase())).size).toBe(PLAYER_COLORS.length);
+    for (const c of PLAYER_COLORS) expect(c).toMatch(/^#[0-9a-f]{6}$/i);
+    // The original six client colors keep their indexes.
+    expect(PLAYER_COLORS.slice(0, 6)).toEqual([
+      '#e6492d',
+      '#2d8ae6',
+      '#3fbf5a',
+      '#e6c22d',
+      '#a64ce6',
+      '#e67e2d',
+    ]);
+  });
+
+  it('isPlayerColor accepts palette indexes only', () => {
+    expect(isPlayerColor(0)).toBe(true);
+    expect(isPlayerColor(PLAYER_COLORS.length - 1)).toBe(true);
+    for (const bad of [-1, PLAYER_COLORS.length, 1.5, '1', null, undefined, NaN])
+      expect(isPlayerColor(bad)).toBe(false);
   });
 });

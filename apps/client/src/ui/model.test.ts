@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEALTH } from '@game/shared';
+import { HEALTH, PLAYER_COLORS } from '@game/shared';
 import type { LobbyStateData, ServerJsonMessage } from '@game/shared';
 import {
   KILL_FEED_MAX,
@@ -8,8 +8,10 @@ import {
   barPercent,
   buildView,
   crosshairGapPx,
+  colorSwatches,
   damageArcCssDeg,
   initialState,
+  preferredColorRequest,
   prune,
 } from './model';
 import type { UiState } from './model';
@@ -20,8 +22,8 @@ const lobby = (over: Partial<LobbyStateData> = {}): LobbyStateData => ({
   phase: 'lobby',
   hostId: 1,
   players: [
-    { id: 1, nickname: 'Ace', cls: 'ar' },
-    { id: 2, nickname: 'Bo', cls: 'sniper' },
+    { id: 1, nickname: 'Ace', cls: 'ar', color: 0 },
+    { id: 2, nickname: 'Bo', cls: 'sniper', color: 1 },
   ],
   settings: { map: 'desert-outpost', scoreLimit: 20, timeLimitSec: 600 },
   ...over,
@@ -393,7 +395,7 @@ describe('kill feed, death screen, scoreboard', () => {
       s,
       {
         t: 'lobbyState',
-        ...lobby({ phase: 'playing', players: [{ id: 1, nickname: 'Ace', cls: 'ar' }] }),
+        ...lobby({ phase: 'playing', players: [{ id: 1, nickname: 'Ace', cls: 'ar', color: 0 }] }),
       },
       800,
     );
@@ -451,6 +453,7 @@ describe('kill feed, death screen, scoreboard', () => {
       {
         id: 2,
         nickname: 'Bo',
+        color: PLAYER_COLORS[1],
         kills: 2,
         deaths: 1,
         kd: '2.00',
@@ -462,6 +465,7 @@ describe('kill feed, death screen, scoreboard', () => {
       {
         id: 1,
         nickname: 'Ace',
+        color: PLAYER_COLORS[0],
         kills: 1,
         deaths: 2,
         kd: '0.50',
@@ -493,5 +497,79 @@ describe('menus and pointer lock', () => {
     s.menuOpen = false;
     s.settingsOpen = true;
     expect(buildView(s, 0, opts).wantsPointerLock).toBe(false);
+  });
+});
+
+describe('player colors (v7)', () => {
+  it('picker: every palette color, mine selected, others disabled with the owner', () => {
+    const s = joined(1);
+    const sw = colorSwatches(s);
+    expect(sw).toHaveLength(PLAYER_COLORS.length);
+    expect(sw[0]).toMatchObject({ index: 0, hex: PLAYER_COLORS[0], mine: true, takenBy: null });
+    expect(sw[1]).toMatchObject({ mine: false, takenBy: 'Bo' });
+    expect(sw[2]).toMatchObject({ mine: false, takenBy: null, name: 'Green' });
+    const v = buildView(s, 0, opts);
+    expect(v.lobby.colors).toEqual(sw);
+    expect(v.lobby.players.map((p) => p.color)).toEqual([PLAYER_COLORS[0], PLAYER_COLORS[1]]);
+  });
+
+  it('lobby updates move the selection', () => {
+    const s = joined(1);
+    applyMessage(
+      s,
+      {
+        t: 'lobbyState',
+        ...lobby({
+          players: [
+            { id: 1, nickname: 'Ace', cls: 'ar', color: 5 },
+            { id: 2, nickname: 'Bo', cls: 'sniper', color: 0 },
+          ],
+        }),
+      },
+      0,
+    );
+    const sw = colorSwatches(s);
+    expect(sw.filter((c) => c.mine).map((c) => c.index)).toEqual([5]);
+    expect(sw[0]!.takenBy).toBe('Bo');
+    expect(sw[1]!.takenBy).toBeNull();
+  });
+
+  it('scoreboard rows, kill feed and death screen carry colors', () => {
+    const s = playing();
+    applyMessage(s, kill(2, 1), 1000);
+    s.frame = frame({ alive: false });
+    s.scoreboardHeld = true;
+    const v = buildView(s, 1100, opts);
+    expect(v.killFeed[0]).toMatchObject({
+      killerColor: PLAYER_COLORS[1],
+      victimColor: PLAYER_COLORS[0],
+    });
+    expect(v.menuColors).toBeNull();
+    expect(Object.fromEntries(v.scoreboard!.map((r) => [r.id, r.color]))).toEqual({
+      1: PLAYER_COLORS[0],
+      2: PLAYER_COLORS[1],
+    });
+  });
+
+  it('mid-match the Esc menu offers the picker only while dead', () => {
+    const s = playing();
+    s.frame = frame({ alive: true });
+    s.menuOpen = true;
+    expect(buildView(s, 0, opts).menuColors).toBeNull();
+    s.frame = frame({ alive: false });
+    expect(buildView(s, 0, opts).menuColors).toHaveLength(PLAYER_COLORS.length);
+    s.menuOpen = false;
+    expect(buildView(s, 0, opts).menuColors).toBeNull();
+  });
+
+  it('asks for the remembered color after joining only when it is free and not mine', () => {
+    const s = joined(1);
+    expect(preferredColorRequest(s, 4)).toBe(4);
+    expect(preferredColorRequest(s, 0)).toBeNull(); // already mine
+    expect(preferredColorRequest(s, 1)).toBeNull(); // Bo has it
+    expect(preferredColorRequest(s, null)).toBeNull();
+    expect(preferredColorRequest(s, NaN)).toBeNull();
+    expect(preferredColorRequest(s, PLAYER_COLORS.length)).toBeNull();
+    expect(preferredColorRequest(initialState(), 4)).toBeNull(); // not joined
   });
 });

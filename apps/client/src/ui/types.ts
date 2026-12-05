@@ -9,6 +9,8 @@ export interface UiActions {
   /** Open the socket and send Join. */
   join(nickname: string, inviteCode: string): void;
   selectClass(cls: ClassId): void;
+  /** v7: ask for palette color `color` (index into PLAYER_COLORS). The server grants it only if free. */
+  selectColor(color: number): void;
   updateSettings(s: MatchSettings): void;
   startMatch(): void;
   kick(playerId: PlayerId): void;

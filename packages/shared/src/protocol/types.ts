@@ -4,7 +4,7 @@ import type { ClassId, DropWeaponId, KillWeapon, WeaponId } from '../config/weap
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 6; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11)
+export const PROTOCOL_VERSION = 7; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor)
 
 /** First byte of every binary frame. JSON frames are text and carry a string `t` instead. */
 export const BinaryMsgType = {
@@ -49,6 +49,8 @@ export interface LobbyPlayer {
   id: PlayerId;
   nickname: string;
   cls: ClassId;
+  /** v7: index into PLAYER_COLORS. Unique among connected players; the server assigns and changes it. */
+  color: number;
 }
 
 export interface LobbyStateData {
@@ -185,6 +187,15 @@ export interface UpdateSettingsMsg extends MatchSettings {
 export interface StartMatchMsg {
   t: 'startMatch';
 }
+/**
+ * v7: ask for palette color `color` (index into PLAYER_COLORS). Granted only if no other player holds
+ * it, in the lobby / countdown / results or while dead; otherwise ignored (the sender gets the
+ * unchanged LobbyState back).
+ */
+export interface SelectColorMsg {
+  t: 'selectColor';
+  color: number;
+}
 /** Host only (Q9, Q13). Removes `playerId` from the room. */
 export interface KickMsg {
   t: 'kick';
@@ -197,7 +208,7 @@ export interface PingMsg {
 }
 
 export type ClientJsonMessage =
-  JoinMsg | SelectClassMsg | UpdateSettingsMsg | StartMatchMsg | KickMsg;
+  JoinMsg | SelectClassMsg | SelectColorMsg | UpdateSettingsMsg | StartMatchMsg | KickMsg;
 export type ClientBinaryMessage = InputMsg | PingMsg;
 export type ClientMessage = ClientJsonMessage | ClientBinaryMessage;
 
@@ -278,6 +289,7 @@ export type ServerMessage = ServerJsonMessage | ServerBinaryMessage;
 export const CLIENT_JSON_TYPES = [
   'join',
   'selectClass',
+  'selectColor',
   'updateSettings',
   'startMatch',
   'kick',

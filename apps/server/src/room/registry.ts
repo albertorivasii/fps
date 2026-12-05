@@ -1,4 +1,5 @@
 // The room's player registry: id allocation (u8 on the wire), join order, nickname lookups.
+import { PLAYER_COLORS } from '@game/shared';
 import type { PlayerId, PlayerState } from '@game/shared';
 import type { InputQueue } from './inputQueue';
 
@@ -22,6 +23,8 @@ export interface RoomPlayer {
   lastSeenMs: number;
   /** Last server-measured round trip (ms), null until measured (scoreboard, D87). */
   pingMs: number | null;
+  /** Index into PLAYER_COLORS (v7). Unique among connected players; freed when they leave. */
+  color: number;
   inputs: InputQueue;
   state: PlayerState;
 }
@@ -78,6 +81,23 @@ export class PlayerRegistry {
   /** Oldest connection first. */
   byJoinOrder(): RoomPlayer[] {
     return [...this.byId.values()].sort((a, b) => a.joinOrder - b.joinOrder);
+  }
+
+  /** The player holding palette color `color`, if any. */
+  colorHolder(color: number): RoomPlayer | undefined {
+    for (const p of this.byId.values()) if (p.color === color) return p;
+    return undefined;
+  }
+
+  /**
+   * Lowest palette index nobody holds, trying `preferred` first. Every connected player holds one
+   * color, and MAX_PLAYERS < PLAYER_COLORS.length (tested in shared), so one is always free; past the
+   * palette (never with the env cap) colors start repeating.
+   */
+  freeColor(preferred?: number): number {
+    if (preferred !== undefined && !this.colorHolder(preferred)) return preferred;
+    for (let c = 0; c < PLAYER_COLORS.length; c++) if (!this.colorHolder(c)) return c;
+    return this.byId.size % PLAYER_COLORS.length;
   }
 
   nicknames(): string[] {

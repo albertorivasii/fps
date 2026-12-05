@@ -107,6 +107,7 @@ async function startOnline(): Promise<void> {
       });
     },
     selectClass: (cls) => net?.selectClass(cls),
+    selectColor: (color) => net?.send({ t: 'selectColor', color }),
     updateSettings: (s) => net?.send({ t: 'updateSettings', ...s }),
     startMatch: () => net?.send({ t: 'startMatch' }),
     kick: (playerId) => net?.send({ t: 'kick', playerId }),

@@ -1,6 +1,14 @@
 // Pure UI state: server JSON messages + the latest LocalFrame in, a display-ready view model out.
 // No DOM here, so all of the screen logic is unit-tested in Node. view.ts only renders `UiView`.
-import { CLASS_IDS, HEALTH, TICK_RATE, WEAPONS } from '@game/shared';
+import {
+  CLASS_IDS,
+  HEALTH,
+  PLAYER_COLORS,
+  PLAYER_COLOR_NAMES,
+  TICK_RATE,
+  WEAPONS,
+  isPlayerColor,
+} from '@game/shared';
 import type {
   ClassId,
   KillWeapon,
@@ -226,6 +234,8 @@ export type Screen = 'join' | 'lobby' | 'game' | 'results';
 export interface ScoreRow {
   id: PlayerId;
   nickname: string;
+  /** CSS color of the player's palette color (v7), or null if unknown. */
+  color: string | null;
   kills: number;
   deaths: number;
   kd: string;
@@ -236,6 +246,17 @@ export interface ScoreRow {
   host: boolean;
 }
 
+/** One swatch of the color picker (lobby and death screen). */
+export interface ColorSwatch {
+  index: number;
+  hex: string;
+  name: string;
+  /** This is my current color. */
+  mine: boolean;
+  /** Nickname of the other player holding it (the swatch is disabled), or null if free. */
+  takenBy: string | null;
+}
+
 export interface UiView {
   screen: Screen;
   connecting: boolean;
@@ -243,8 +264,16 @@ export interface UiView {
   lobby: {
     isHost: boolean;
     me: PlayerId | null;
-    players: { id: PlayerId; nickname: string; cls: string; host: boolean; me: boolean }[];
+    players: {
+      id: PlayerId;
+      nickname: string;
+      cls: string;
+      color: string | null;
+      host: boolean;
+      me: boolean;
+    }[];
     myClass: ClassId;
+    colors: ColorSwatch[];
     settings: MatchSettings;
   };
   /** Large center text: countdown "3", "2", "1". */
@@ -274,6 +303,8 @@ export interface UiView {
     key: number;
     killer: string;
     victim: string;
+    killerColor: string | null;
+    victimColor: string | null;
     weapon: string;
     headshot: boolean;
     mine: boolean;
@@ -298,6 +329,12 @@ export interface UiView {
     }[];
   } | null;
   menuOpen: boolean;
+  /**
+   * Color picker in the Esc menu during a match, only while the server would accept a change (dead
+   * or not yet spawned, countdown, results). The death screen keeps the pointer locked, so the picker
+   * lives in the menu, where the mouse is free. Null otherwise.
+   */
+  menuColors: ColorSwatch[] | null;
   settingsOpen: boolean;
   wantsPointerLock: boolean;
 }
@@ -327,6 +364,34 @@ export function barPercent(value: number, max: number): number {
   return Math.max(0, Math.min(100, (value / max) * 100));
 }
 
+/** CSS color for a palette index, or null if it's missing/out of range. */
+export const colorHex = (c: number | undefined): string | null =>
+  isPlayerColor(c) ? PLAYER_COLORS[c] : null;
+
+/** The color picker: every palette color, mine highlighted, ones other players hold disabled. */
+export function colorSwatches(s: UiState): ColorSwatch[] {
+  return PLAYER_COLORS.map((hex, index) => {
+    const holder = s.players.find((p) => p.color === index);
+    return {
+      index,
+      hex,
+      name: PLAYER_COLOR_NAMES[index]!,
+      mine: !!holder && holder.id === s.me,
+      takenBy: holder && holder.id !== s.me ? holder.nickname : null,
+    };
+  });
+}
+
+/**
+ * The remembered color to ask for right after joining, or null: only when it's a palette color,
+ * not already mine, and nobody else holds it. The server has the final say.
+ */
+export function preferredColorRequest(s: UiState, preferred: number | null): number | null {
+  if (s.connection !== 'joined' || s.me === null || !isPlayerColor(preferred)) return null;
+  const holder = s.players.find((p) => p.color === preferred);
+  return holder ? null : preferred;
+}
+
 export function scoreRows(s: UiState): ScoreRow[] {
   return s.players
     .map((p) => {
@@ -336,6 +401,7 @@ export function scoreRows(s: UiState): ScoreRow[] {
       return {
         id: p.id,
         nickname: p.nickname,
+        color: colorHex(p.color),
         kills,
         deaths,
         kd: formatKd(kills, deaths),
@@ -379,6 +445,8 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
             ? 'game'
             : 'lobby';
   const name = (id: PlayerId) => s.names.get(id) ?? `#${id}`;
+  const colorOf = (id: PlayerId) => colorHex(s.players.find((p) => p.id === id)?.color);
+  const colors = colorSwatches(s);
 
   const tick = f?.serverTick ?? 0;
   const countdown =
@@ -430,10 +498,12 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
         id: p.id,
         nickname: p.nickname,
         cls: CLASS_LABEL[p.cls],
+        color: colorHex(p.color),
         host: p.id === s.hostId,
         me: p.id === s.me,
       })),
       myClass,
+      colors,
       settings: { ...s.settings },
     },
     countdown,
@@ -487,6 +557,8 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
             key: k.key,
             killer: name(k.killerId),
             victim: name(k.victimId),
+            killerColor: colorOf(k.killerId),
+            victimColor: colorOf(k.victimId),
             weapon: WEAPON_LABEL[k.weapon],
             headshot: k.headshot,
             mine: k.killerId === s.me || k.victimId === s.me,
@@ -497,6 +569,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
     scoreboard: screen === 'game' && s.scoreboardHeld && !overlay ? rows : null,
     results: screen === 'results' && s.results ? buildResults(s) : null,
     menuOpen: s.menuOpen && s.connection === 'joined',
+    menuColors: s.menuOpen && s.connection === 'joined' && s.me !== null && !alive ? colors : null,
     settingsOpen: s.settingsOpen,
     wantsPointerLock: screen === 'game' && !overlay,
   };

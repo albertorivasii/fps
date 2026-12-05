@@ -36,7 +36,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 6 (v6: Super Shotgun)', () => expect(PROTOCOL_VERSION).toBe(6));
+  it('is 7 (v7: player colors)', () => expect(PROTOCOL_VERSION).toBe(7));
 });
 
 describe('Input', () => {
@@ -302,6 +302,8 @@ describe('JSON messages', () => {
     const msgs = [
       { t: 'join', protocolVersion: PROTOCOL_VERSION, nickname: 'Ace_1', inviteCode: 'abc' },
       { t: 'selectClass', cls: 'sniper' },
+      { t: 'selectColor', color: 0 },
+      { t: 'selectColor', color: 7 },
       { t: 'updateSettings', map: 'desert-outpost', scoreLimit: 25, timeLimitSec: 600 },
       { t: 'startMatch' },
       { t: 'kick', playerId: 3 },
@@ -313,6 +315,10 @@ describe('JSON messages', () => {
     expect(decodeClientMessage('{"t":"selectClass","cls":"ar","evil":1}')).toEqual({
       t: 'selectClass',
       cls: 'ar',
+    });
+    expect(decodeClientMessage('{"t":"selectColor","color":3,"evil":1}')).toEqual({
+      t: 'selectColor',
+      color: 3,
     });
   });
 
@@ -327,6 +333,11 @@ describe('JSON messages', () => {
       '{}',
       '{"t":"nope"}',
       '{"t":"selectClass","cls":"pistol"}',
+      '{"t":"selectColor"}',
+      '{"t":"selectColor","color":"2"}',
+      '{"t":"selectColor","color":-1}',
+      '{"t":"selectColor","color":2.5}',
+      '{"t":"selectColor","color":256}',
       '{"t":"join","nickname":"a"}',
       '{"t":"updateSettings","map":"x","scoreLimit":"20","timeLimitSec":600}',
       `{"t":"startMatch","pad":"${'x'.repeat(2000)}"}`,
@@ -339,7 +350,10 @@ describe('JSON messages', () => {
     const lobby: LobbyStateData = {
       phase: 'lobby',
       hostId: 1,
-      players: [{ id: 1, nickname: 'Ace', cls: 'ar' }],
+      players: [
+        { id: 1, nickname: 'Ace', cls: 'ar', color: 0 },
+        { id: 2, nickname: 'Bo', cls: 'smg', color: 7 },
+      ],
       settings: { map: 'desert-outpost', scoreLimit: 20, timeLimitSec: 600 },
     };
     const msgs: ServerJsonMessage[] = [
