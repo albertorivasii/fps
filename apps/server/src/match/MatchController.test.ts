@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { RESPAWN, SETTINGS, initPhysics, secToTicks } from '@game/shared';
+import { PLAYER_COLORS, RESPAWN, SETTINGS, initPhysics, secToTicks } from '@game/shared';
 import { CLOSE_KICKED, Room } from '../room/room';
 import type { RoomOptions } from '../room/room';
 import { FakeConn } from '../room/testing';
@@ -222,6 +222,89 @@ describe('class selection', () => {
     run(RESPAWN_TICKS);
     expect(p1!.state.alive).toBe(true);
     expect(p1!.state.weapon.primary).toBe('sniper');
+  });
+});
+
+describe('player colors (v7)', () => {
+  const colorsOf = (c: FakeConn) =>
+    Object.fromEntries(
+      c
+        .of('lobbyState')
+        .at(-1)!
+        .players.map((p) => [p.id, p.color]),
+    );
+
+  it('a joiner gets the first free color; leaving frees it for the next joiner', () => {
+    const { room, players, conns } = setup(3);
+    expect(players.map((p) => p.color)).toEqual([0, 1, 2]);
+    expect(conns[0]!.of('welcome')[0]!.lobby.players[0]!.color).toBe(0);
+    expect(colorsOf(conns[0]!)).toEqual({
+      [players[0]!.id]: 0,
+      [players[1]!.id]: 1,
+      [players[2]!.id]: 2,
+    });
+    room.removePlayer(players[1]!.id);
+    const p4 = room.addPlayer(new FakeConn(), 'P4')!;
+    expect(p4.color).toBe(1);
+    const p5 = room.addPlayer(new FakeConn(), 'P5')!;
+    expect(p5.color).toBe(3);
+  });
+
+  it('a free color is granted and broadcast; the old one is freed', () => {
+    const { room, players, conns } = setup(2);
+    const [p1, p2] = players;
+    room.onJson(p1!.id, { t: 'selectColor', color: 5 });
+    expect(p1!.color).toBe(5);
+    expect(colorsOf(conns[1]!)[p1!.id]).toBe(5);
+    room.onJson(p2!.id, { t: 'selectColor', color: 0 });
+    expect(p2!.color).toBe(0);
+  });
+
+  it('a color someone holds is refused and the sender gets the unchanged lobby back', () => {
+    const { room, players, conns } = setup(2);
+    const [p1, p2] = players;
+    const before = conns[1]!.of('lobbyState').length;
+    const p1Before = conns[0]!.of('lobbyState').length;
+    room.onJson(p2!.id, { t: 'selectColor', color: p1!.color });
+    expect(p2!.color).toBe(1);
+    expect(conns[1]!.of('lobbyState')).toHaveLength(before + 1);
+    expect(colorsOf(conns[1]!)[p2!.id]).toBe(1);
+    // Nobody else hears about a refused request.
+    expect(conns[0]!.of('lobbyState')).toHaveLength(p1Before);
+  });
+
+  it('two players racing for the same color: the first wins, colors stay unique', () => {
+    const { room, players } = setup(6);
+    // Every player asks for color 7 in the same tick, then the losers all ask for 6.
+    for (const p of players) room.onJson(p.id, { t: 'selectColor', color: 7 });
+    expect(players.map((p) => p.color)).toEqual([7, 1, 2, 3, 4, 5]);
+    for (const p of players.slice(1)) room.onJson(p.id, { t: 'selectColor', color: 6 });
+    expect(players.map((p) => p.color)).toEqual([7, 6, 2, 3, 4, 5]);
+    const colors = players.map((p) => p.color);
+    expect(new Set(colors).size).toBe(players.length);
+    // A full swap cycle through every palette slot never duplicates.
+    for (let c = 0; c < PLAYER_COLORS.length; c++)
+      for (const p of players) {
+        room.onJson(p.id, { t: 'selectColor', color: (c + p.id) % PLAYER_COLORS.length });
+        expect(new Set(players.map((q) => q.color)).size).toBe(players.length);
+      }
+  });
+
+  it('an index outside the palette is refused', () => {
+    const { room, players } = setup(1);
+    room.onJson(players[0]!.id, { t: 'selectColor', color: PLAYER_COLORS.length });
+    room.onJson(players[0]!.id, { t: 'selectColor', color: 255 });
+    expect(players[0]!.color).toBe(0);
+  });
+
+  it('mid-match: only while dead (death screen), like a class change', () => {
+    const { room, players, match } = started(2);
+    const [p1, p2] = players;
+    room.onJson(p1!.id, { t: 'selectColor', color: 4 });
+    expect(p1!.color).toBe(0);
+    match.recordKill({ killerId: p2!.id, victimId: p1!.id, weapon: 'ar', headshot: false });
+    room.onJson(p1!.id, { t: 'selectColor', color: 4 });
+    expect(p1!.color).toBe(4);
   });
 });
 

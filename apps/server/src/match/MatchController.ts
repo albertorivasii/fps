@@ -6,6 +6,7 @@
 // Combat's own counters (damage, shots, headshots) reach the results via RoomOptions.combat.
 import {
   PHASES,
+  isPlayerColor,
   RESPAWN,
   SCOREBOARD,
   SPAWN_PROTECTION,
@@ -104,6 +105,28 @@ export class MatchController {
     if (this.phase === 'playing' && p.state.alive) return false;
     p.state.cls = cls;
     this.room.broadcastLobby();
+    return true;
+  }
+
+  /**
+   * v7: switch to palette color `color` if it's a palette index nobody else holds. Same phases as a
+   * class change (lobby, countdown, results, or dead/not yet spawned). The player's old color is freed
+   * by the switch. A refused request re-sends the unchanged lobby to the sender so their picker resyncs.
+   */
+  selectColor(p: RoomPlayer, color: number): boolean {
+    const holder = isPlayerColor(color) ? this.room.players.colorHolder(color) : undefined;
+    const ok =
+      isPlayerColor(color) &&
+      (holder === undefined || holder === p) &&
+      !(this.phase === 'playing' && p.state.alive);
+    if (!ok) {
+      this.room.send(p, { t: 'lobbyState', ...this.room.lobbyState() });
+      return false;
+    }
+    if (p.color !== color) {
+      p.color = color;
+      this.room.broadcastLobby();
+    }
     return true;
   }
 

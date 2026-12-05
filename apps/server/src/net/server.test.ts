@@ -176,6 +176,54 @@ describe('game server', () => {
     expect(guest.msgs.at(-1)).toEqual({ t: 'kicked' });
   }, 10_000);
 
+  it('player colors over real sockets: assigned on join, unique, changeable, freed on leave (v7)', async () => {
+    await boot();
+    const a = raw();
+    const b = raw();
+    await Promise.all([a.opened, b.opened]);
+    a.ws.send(join('letmein', 'Amber'));
+    await new Promise((r) => setTimeout(r, 50));
+    b.ws.send(join('letmein', 'Bea'));
+    await new Promise((r) => setTimeout(r, 50));
+    const idOf = (c: typeof a) =>
+      (c.msgs.find((m) => m.t === 'welcome') as { playerId: number }).playerId;
+    const colors = (c: typeof a) => {
+      const last = c.msgs.filter((m) => m.t === 'lobbyState').at(-1);
+      return last?.t === 'lobbyState'
+        ? Object.fromEntries(last.players.map((p) => [p.id, p.color]))
+        : {};
+    };
+    const aId = idOf(a);
+    const bId = idOf(b);
+    expect(colors(a)).toEqual({ [aId]: 0, [bId]: 1 });
+    // Both ask for 6 at once: one gets it, the other keeps their color.
+    a.ws.send(encodeJson({ t: 'selectColor', color: 6 }));
+    b.ws.send(encodeJson({ t: 'selectColor', color: 6 }));
+    await new Promise((r) => setTimeout(r, 100));
+    const both = colors(a);
+    expect(Object.values(both).filter((c) => c === 6)).toHaveLength(1);
+    expect(new Set(Object.values(both)).size).toBe(2);
+    expect(colors(b)).toEqual(both);
+    // A taken color is refused; an out-of-palette index too (without disconnecting).
+    const holder = both[aId] === 6 ? b : a;
+    holder.ws.send(encodeJson({ t: 'selectColor', color: 6 }));
+    holder.ws.send(encodeJson({ t: 'selectColor', color: 200 }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(colors(a)).toEqual(both);
+    expect(holder.ws.readyState).toBe(WebSocket.OPEN);
+    // The one holding 6 leaves: a newcomer can take it.
+    const leaver = holder === a ? b : a;
+    leaver.ws.close();
+    await leaver.closed;
+    const c = raw();
+    await c.opened;
+    c.ws.send(join('letmein', 'Cy'));
+    await new Promise((r) => setTimeout(r, 50));
+    c.ws.send(encodeJson({ t: 'selectColor', color: 6 }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(colors(c)[idOf(c)]).toBe(6);
+  });
+
   it('melee over real sockets: a binary input with the Melee bit (V) hits for 100 (D147)', async () => {
     await boot();
     const host = raw();
