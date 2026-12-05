@@ -25,6 +25,7 @@ import {
   v3,
 } from '@game/shared';
 import type { ClassId, MapData, WeaponId } from '@game/shared';
+import { GameAudio, getAudioEngine } from '../../audio';
 import { InputState, RecoilView, attachInput, createPointerLock } from '../../input';
 import { setupEnvironment } from '../environment';
 import { FirstPersonCamera, zoomLookScale } from '../fpCamera';
@@ -212,6 +213,8 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   const sunDirView = new THREE.Vector3();
   const invQ = new THREE.Quaternion();
   let raf = 0;
+  // Sound effects (our own gun, reloads, melee and footsteps; main.ts unlocks the context).
+  const audio = new GameAudio(getAudioEngine());
 
   const simTick = () => {
     const cmd = input.sample(seq++, tick);
@@ -237,7 +240,10 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       player.pitch = cmd.pitch;
       player.prevButtons = cmd.buttons;
     } else {
-      stepPlayer(player, cmd, world, tick);
+      const res = stepPlayer(player, cmd, world, tick);
+      for (const shot of res.shots) audio.localShot(shot.weapon);
+      if (res.reloadStarted) audio.localReloadStart(heldWeapon(player));
+      if (res.melee) audio.localMelee();
       recoil.step(player, input);
       if (player.pos.y < built.aabb.min.y - 20) respawn(); // fell out of the map
       (map.weaponPickups ?? []).forEach((p, i) => {
@@ -282,6 +288,21 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       },
       dt,
     );
+    audio.localMove(
+      dt,
+      noclip
+        ? null
+        : {
+            speed: Math.hypot(player.vel.x, player.vel.z),
+            grounded: player.grounded,
+            crouching: player.stance === 'crouch',
+            sprinting: player.sprinting,
+            ads: player.weapon.adsT > 0.5,
+            onLadder: player.ladder >= 0,
+            vy: player.vel.y,
+          },
+    );
+    if (player.weapon.reloadEndTick === null) audio.localReloadCancel();
     input.setLookScale(
       zoomLookScale(fp.fovSetting, fp.effectiveZoom(adsT, zoom)) *
         (adsT > 0 ? 1 + (input.currentSettings.adsSensitivityMult - 1) * adsT : 1),
@@ -349,6 +370,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   return {
     dispose() {
       cancelAnimationFrame(raf);
+      audio.reset();
       detachInput();
       lock.dispose();
       offResize();

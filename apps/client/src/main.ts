@@ -8,6 +8,7 @@
 // preset=low|medium|high, class=sniper|ar|smg.
 import { CLASS_IDS, DEFAULT_CLASS, getMap } from '@game/shared';
 import type { ClassId, MapData } from '@game/shared';
+import { getAudioEngine, installAudioUnlock } from './audio';
 import type { NetClient as Net } from './net/netClient';
 import type { OnlineGame as Game } from './net/onlineGame';
 import type { UiActions } from './ui';
@@ -120,6 +121,12 @@ async function startOnline(): Promise<void> {
   };
   const ui = createGameUi(document.body, actions);
 
+  // Sound effects: the AudioContext starts on the first click or key (browsers require a gesture).
+  const audio = getAudioEngine();
+  installAudioUnlock(window, audio);
+  audio.setVolumes(ui.settings.masterVolume, ui.settings.sfxVolume);
+  ui.onSettingsChange((s) => audio.setVolumes(s.masterVolume, s.sfxVolume));
+
   // Ctrl is a crouch binding, so crouch + forward is Ctrl+W, which Chrome won't let a page block
   // outside fullscreen. While connected, ask before the tab closes or navigates away (D144).
   window.addEventListener('beforeunload', (e) => {
@@ -162,7 +169,20 @@ async function main(): Promise<void> {
   const presetParam = params.get('preset');
   const clsParam = params.get('class');
   // Lazy: three.js and the Rapier WASM stay out of the first-load chunk (doc 12: <= 5 MB before join).
-  const { startSandbox } = await import('./render/sandbox/sandbox');
+  const [{ startSandbox }, { loadSettings }] = await Promise.all([
+    import('./render/sandbox/sandbox'),
+    import('./ui/settings'),
+  ]);
+  let store: Storage | null = null;
+  try {
+    store = window.localStorage;
+  } catch {
+    // storage disabled: default volumes
+  }
+  const saved = loadSettings(store);
+  const audio = getAudioEngine();
+  installAudioUnlock(window, audio);
+  audio.setVolumes(saved.masterVolume, saved.sfxVolume);
   await startSandbox({
     container: app,
     hud,
