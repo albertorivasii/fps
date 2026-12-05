@@ -3,6 +3,8 @@
 import type { ClassId, MatchSettings, PlayerId, ServerJsonMessage, WeaponId } from '@game/shared';
 import type { InputSettings } from '../input/inputState';
 import type { PresetId } from '../render/presets';
+import type { VoiceSettings } from '../voice/settings';
+import type { VoiceUiState } from '../voice/types';
 
 /** What the UI asks the game to do. Track N implements these by sending protocol messages. */
 export interface UiActions {
@@ -18,6 +20,8 @@ export interface UiActions {
   leave(): void;
   /** Esc menu "Resume": request pointer lock. */
   resume(): void;
+  /** Voice chat: mute/unmute one player (lobby list, Esc menu). */
+  toggleVoiceMute(playerId: PlayerId): void;
 }
 
 /** Local, per-frame game state from track N (prediction + own snapshot extras). */
@@ -64,6 +68,8 @@ export interface ClientSettings {
   masterVolume: number;
   /** Sound-effects volume, 0..100. */
   sfxVolume: number;
+  /** Voice chat (see voice/settings.ts). */
+  voice: VoiceSettings;
 }
 
 export interface GameUi {
@@ -74,6 +80,8 @@ export interface GameUi {
   setFrame(f: LocalFrame): void;
   /** The 'scoreboard' binding (Tab) is held. */
   setScoreboardHeld(held: boolean): void;
+  /** Voice chat state (who is talking, your mic) from voice/. */
+  setVoice(v: VoiceUiState): void;
   /** Call when pointer lock is lost during play: opens the Esc menu. */
   openMenu(): void;
   /** False while any screen or menu needs the mouse. Don't request pointer lock then. */

@@ -1,4 +1,5 @@
 // Rate limits (doc 05 Security). Both take an injectable clock (ms) so tests don't sleep.
+import { VOICE } from '@game/shared';
 
 export const JOIN_FAILURE_LIMIT = 10;
 export const JOIN_FAILURE_WINDOW_MS = 60_000;
@@ -60,7 +61,11 @@ export class JoinRateLimiter {
 }
 
 export const MAX_MESSAGES_PER_SEC = 200;
-export const MAX_MESSAGE_BYTES = 4 * 1024;
+/**
+ * WebSocket max frame. 4 KB covers every message except v7 voice signaling, whose SDP offers can
+ * reach VOICE.maxSignalChars; the shared codec still caps every other text frame at 1 KB.
+ */
+export const MAX_MESSAGE_BYTES = Math.max(4 * 1024, VOICE.maxSignalChars);
 
 /**
  * Per-socket message rate: more than `max` messages in any 1 s window disconnects (doc 05).

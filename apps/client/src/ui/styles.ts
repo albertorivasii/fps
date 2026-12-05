@@ -116,6 +116,20 @@ export const UI_CSS = `
 .ui .settings .grid { display: grid; grid-template-columns: 180px 1fr 60px; gap: 8px 12px; align-items: center; }
 .ui .settings .keys { display: grid; grid-template-columns: 180px 1fr; gap: 6px 12px; margin-top: 8px; }
 .ui .settings input[type=range] { width: 100%; }
+
+/* Voice chat: speaker mark on talking names, the voice box, the Esc menu mute list */
+.ui .spk { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px;
+  visibility: hidden; background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2367e08a' d='M2 6h3l4-3v10l-4-3H2z'/%3E%3Cpath fill='none' stroke='%2367e08a' stroke-width='1.5' stroke-linecap='round' d='M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6 6 0 0 1 0 9'/%3E%3C/svg%3E"); }
+.ui .spk.on { visibility: visible; }
+.ui .voicebox { position: absolute; left: 24px; bottom: 96px; display: flex; flex-direction: column; gap: 4px;
+  font-size: 13px; text-shadow: 0 1px 2px #000; }
+.ui .voicebox > div > div { background: rgba(0,0,0,0.45); padding: 3px 10px; border-radius: 3px; }
+.ui .voicebox .self { align-self: flex-start; padding: 3px 10px; border-radius: 3px; background: rgba(0,0,0,0.45);
+  color: #b9c6d3; }
+.ui .voicebox .self.live { color: #0b0f13; background: #67e08a; font-weight: 700; }
+.ui .voicebox .self.warn { color: #f1c84b; }
+.ui .voicelist { display: flex; flex-direction: column; gap: 6px; }
+.ui .voicelist .spk { margin-right: 0; }
 `;
 
 let injected = false;

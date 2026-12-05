@@ -12,6 +12,9 @@ import { CLASS_LABEL } from './format';
 import type { ColorSwatch, UiView } from './model';
 import { ADS_MULT_RANGE, SENSITIVITY_RANGE, keyLabel, rebind } from './settings';
 import type { ClientSettings } from './types';
+import { listMicrophones } from '../voice/browser';
+import { VOICE_VOLUME_RANGE } from '../voice/settings';
+import type { VoiceMode } from '../voice/settings';
 
 export interface ViewCallbacks {
   join(nickname: string, code: string): void;
@@ -25,6 +28,7 @@ export interface ViewCallbacks {
   openSettings(): void;
   closeSettings(): void;
   changeSettings(s: ClientSettings): void;
+  toggleVoiceMute(id: number): void;
   rememberedNickname: string;
 }
 
@@ -46,7 +50,21 @@ const ACTION_LABEL: Record<Action, string> = {
   selectPistol: 'Pistol',
   selectSpecial: 'Super Shotgun (pickup)',
   scoreboard: 'Scoreboard',
+  pushToTalk: 'Push to talk (voice)',
 };
+
+/** Speaker mark next to a talking player's name (a CSS icon, see styles.ts). */
+const speaker = (on: boolean, pid?: number) =>
+  h('span', { class: on ? 'spk on' : 'spk', title: 'Talking', 'data-pid': pid });
+
+/**
+ * Lights the speaker marks under `root` in place, so lists with buttons aren't rebuilt (and a click
+ * on Mute isn't lost) every time someone starts or stops talking.
+ */
+function markTalking(root: HTMLElement, talking: (pid: number) => boolean): void {
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>('.spk[data-pid]')))
+    toggleClass(el, 'on', talking(Number(el.dataset.pid)));
+}
 
 const mapName = (id: string) => (isMapId(id) ? maps[id].name : id);
 
@@ -110,6 +128,10 @@ export class UiDom {
   private readonly menuColorsWrap: HTMLDivElement;
   private readonly settingsWrap: HTMLElement;
   private readonly settingsBody: HTMLElement;
+  private readonly voiceBox: HTMLElement;
+  private readonly voiceSelf: HTMLElement;
+  private readonly voiceTalkers: HTMLElement;
+  private readonly menuVoice: HTMLElement;
 
   private settings: ClientSettings | null = null;
   private capturing: Action | null = null;
@@ -324,6 +346,12 @@ export class UiDom {
       ),
     );
 
+    // ---- Voice box (left edge): your mic state and who is talking ----
+    this.voiceSelf = h('div', { class: 'self' });
+    this.voiceTalkers = h('div');
+    this.voiceBox = h('div', { class: 'voicebox' }, this.voiceTalkers, this.voiceSelf);
+    this.menuVoice = h('div', { class: 'voicelist' });
+
     // ---- Esc menu ----
     this.menuColors = h('div', { class: 'colors' });
     this.menuColorsWrap = h('div', {}, h('label', { text: 'Your color' }), this.menuColors);
@@ -339,6 +367,7 @@ export class UiDom {
         h('button', { class: 'primary', text: 'Resume', onclick: () => cb.resume() }),
         h('button', { text: 'Settings', onclick: () => cb.openSettings() }),
         h('button', { text: 'Leave', onclick: () => cb.leave() }),
+        this.menuVoice,
       ),
     );
 
@@ -367,6 +396,7 @@ export class UiDom {
       this.killFeed,
       this.matchBar,
       this.net,
+      this.voiceBox,
       this.deathEl,
       this.scoreWrap,
       this.joinEl,
@@ -432,21 +462,26 @@ export class UiDom {
     show(this.lobbyEl, v.screen === 'lobby' && !v.settingsOpen);
     if (v.screen === 'lobby') {
       const L = v.lobby;
-      replaceIfChanged(this.lobbyList, JSON.stringify([L.players, L.isHost]), () =>
+      const V = v.voice;
+      const voiceKey = [V.enabled, V.muted];
+      replaceIfChanged(this.lobbyList, JSON.stringify([L.players, L.isHost, voiceKey]), () =>
         L.players.map((p) =>
           h(
             'li',
             { class: p.me ? 'me' : '' },
             h('span', { class: 'crown', text: p.host ? '♛' : '' }),
             dot(p.color),
+            speaker(false, p.id),
             h('span', { class: 'grow', text: p.nickname + (p.me ? ' (you)' : '') }),
             h('span', { class: 'muted', text: p.cls }),
+            V.enabled && !p.me ? this.muteButton(p.id, V.muted.includes(p.id)) : null,
             L.isHost && !p.me
               ? h('button', { class: 'small', text: 'Kick', onclick: () => this.cb.kick(p.id) })
               : null,
           ),
         ),
       );
+      markTalking(this.lobbyList, (id) => (id === L.me ? V.box.selfLive : V.talking.includes(id)));
       this.markClass(this.lobbyClasses, L.myClass);
       this.renderColors(this.lobbyColors, L.colors);
       for (const [el, val] of [
@@ -493,13 +528,22 @@ export class UiDom {
     // Scoreboard
     show(this.scoreWrap, v.scoreboard !== null);
     if (v.scoreboard) {
-      replaceIfChanged(this.scoreBody, JSON.stringify(v.scoreboard), () =>
+      const V = v.voice;
+      const key = JSON.stringify([v.scoreboard, V.talking, V.muted, V.box.selfLive]);
+      replaceIfChanged(this.scoreBody, key, () =>
         v.scoreboard!.map((r, i) =>
           h(
             'tr',
             { class: r.me ? 'me' : '' },
             h('td', { text: String(i + 1) }),
-            h('td', {}, dot(r.color), (r.host ? '♛ ' : '') + r.nickname),
+            h(
+              'td',
+              {},
+              dot(r.color),
+              speaker(r.me ? V.box.selfLive : V.talking.includes(r.id)),
+              (r.host ? '♛ ' : '') + r.nickname,
+              V.muted.includes(r.id) ? h('span', { class: 'muted', text: ' (muted)' }) : null,
+            ),
             h('td', { text: String(r.kills) }),
             h('td', { text: String(r.deaths) }),
             h('td', { text: r.kd }),
@@ -536,6 +580,53 @@ export class UiDom {
     show(this.menuColorsWrap, v.menuColors !== null);
     if (v.menuColors) this.renderColors(this.menuColors, v.menuColors);
     show(this.settingsWrap, v.settingsOpen);
+    this.renderVoice(v);
+  }
+
+  private muteButton(id: number, muted: boolean): HTMLButtonElement {
+    return h('button', {
+      class: muted ? 'small selected' : 'small',
+      text: muted ? 'Unmute' : 'Mute',
+      title: muted ? 'Unmute their voice' : 'Mute their voice',
+      onclick: () => this.cb.toggleVoiceMute(id),
+    });
+  }
+
+  private renderVoice(v: UiView): void {
+    const V = v.voice;
+    show(this.voiceBox, V.box.visible);
+    if (V.box.visible) {
+      show(this.voiceSelf, V.box.self !== null);
+      setText(this.voiceSelf, V.box.self ?? '');
+      toggleClass(this.voiceSelf, 'live', V.box.selfLive);
+      toggleClass(
+        this.voiceSelf,
+        'warn',
+        !V.box.selfLive && /listening only/.test(V.box.self ?? ''),
+      );
+      replaceIfChanged(this.voiceTalkers, JSON.stringify(V.box.talkers), () =>
+        V.box.talkers.map((name) => h('div', {}, speaker(true), name)),
+      );
+    }
+    // Esc menu: mute list (the scoreboard can't be clicked while the pointer is locked).
+    const showList = v.menuOpen && V.enabled && V.others.length > 0;
+    show(this.menuVoice, showList);
+    if (showList) {
+      const key = JSON.stringify(V.others.map((o) => [o.id, o.nickname, o.muted]));
+      replaceIfChanged(this.menuVoice, key, () => [
+        h('label', { text: 'Voice' }),
+        ...V.others.map((o) =>
+          h(
+            'div',
+            { class: 'row' },
+            speaker(false, o.id),
+            h('span', { class: 'grow', text: o.nickname }),
+            this.muteButton(o.id, o.muted),
+          ),
+        ),
+      ]);
+      markTalking(this.menuVoice, (id) => V.talking.includes(id));
+    }
   }
 
   private renderHud(v: UiView): void {
@@ -690,6 +781,39 @@ export class UiDom {
       ...range('Effects volume', s.sfxVolume, VOLUME_RANGE, (v) => ({ ...s, sfxVolume: v })),
     );
 
+    const withVoice = (patch: Partial<ClientSettings['voice']>): ClientSettings => ({
+      ...s,
+      voice: { ...s.voice, ...patch },
+    });
+    const micSelect = h('select', {
+      onchange: (e) => change(withVoice({ micDeviceId: (e.target as HTMLSelectElement).value })),
+    });
+    micSelect.append(h('option', { value: '', text: 'Default' }));
+    micSelect.value = s.voice.micDeviceId;
+    void listMicrophones().then((mics) => {
+      for (const m of mics) micSelect.append(h('option', { value: m.id, text: m.label }));
+      micSelect.value = mics.some((m) => m.id === s.voice.micDeviceId) ? s.voice.micDeviceId : '';
+    });
+    const pttKey = s.input.bindings.pushToTalk.map(keyLabel).join(', ') || 'unbound';
+    const voiceGrid = h(
+      'div',
+      { class: 'grid' },
+      ...check('Voice chat', s.voice.enabled, (v) => withVoice({ enabled: v })),
+      ...select<VoiceMode>(
+        'Mic mode',
+        s.voice.mode,
+        [
+          ['ptt', `Push to talk (${pttKey})`],
+          ['open', 'Open mic'],
+        ],
+        (v) => withVoice({ mode: v }),
+      ),
+      ...range('Voice volume', s.voice.volume, VOICE_VOLUME_RANGE, (v) => withVoice({ volume: v })),
+      h('div', { text: 'Microphone' }),
+      micSelect,
+      h('span'),
+    );
+
     const keys = h('div', { class: 'keys' });
     for (const action of Object.keys(ACTION_LABEL) as Action[]) {
       const codes = s.input.bindings[action];
@@ -705,6 +829,8 @@ export class UiDom {
     }
     this.settingsBody.replaceChildren(
       grid,
+      h('h2', { text: 'Voice', style: 'margin-top:18px' }),
+      voiceGrid,
       h('h2', { text: 'Controls', style: 'margin-top:18px' }),
       keys,
     );

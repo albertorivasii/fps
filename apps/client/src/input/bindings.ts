@@ -21,7 +21,9 @@ export type Action =
   | 'selectPrimary'
   | 'selectPistol'
   | 'selectSpecial'
-  | 'scoreboard';
+  | 'scoreboard'
+  /** Voice chat (client-only, not an InputCmd button). Handled by voice/, which works in the lobby too. */
+  | 'pushToTalk';
 
 export type Bindings = Record<Action, string[]>;
 
@@ -45,6 +47,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   // The Super Shotgun pickup, while carried.
   selectSpecial: ['Digit3'],
   scoreboard: ['Tab'],
+  // V is melee, so T.
+  pushToTalk: ['KeyT'],
 };
 
 /** Reverse lookup: input code -> actions bound to it. */

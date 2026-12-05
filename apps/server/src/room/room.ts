@@ -4,6 +4,7 @@
 // RoomHooks and report kills/damage/shots to `room.match`.
 import {
   DEFAULT_CLASS,
+  DEFAULT_ICE_SERVERS,
   DISCONNECT_TIMEOUT_MS,
   MAX_INPUTS_PER_TICK,
   MAX_SNAPSHOT_SHOTS,
@@ -20,6 +21,7 @@ import {
 import type {
   ClientJsonMessage,
   GameEvent,
+  IceServerConfig,
   InputCmd,
   LobbyStateData,
   MapData,
@@ -44,6 +46,7 @@ import { InputQueue } from './inputQueue';
 import { PlayerRegistry } from './registry';
 import type { PlayerConn, RoomPlayer } from './registry';
 import { buildSnapshot, toSnapshotShot } from './snapshot';
+import { VoiceRelay } from './voiceRelay';
 
 /** Above this many unsent bytes a client misses snapshots (the next one supersedes them). */
 export const SNAPSHOT_SKIP_BUFFERED_BYTES = 64 * 1024;
@@ -91,6 +94,8 @@ export interface RoomOptions {
   combat?: MatchCombatPort;
   /** Server randomness for the mode (spawn picks). Defaults to Math.random. */
   random?: () => number;
+  /** Voice chat ICE servers sent in Welcome (env ICE_SERVERS). Defaults to DEFAULT_ICE_SERVERS. */
+  iceServers?: readonly IceServerConfig[];
 }
 
 export class Room {
@@ -108,6 +113,8 @@ export class Room {
   private readonly snapshotEvery: number;
   /** Shots since the last snapshot broadcast (v5 remote tracers). */
   private pendingShots: SnapshotShot[] = [];
+  /** v7 voice signaling relay (WebRTC offers/answers/ICE between two players). */
+  readonly voice: VoiceRelay;
 
   constructor(readonly opts: RoomOptions) {
     this.log = opts.log ?? silentLogger;
@@ -117,6 +124,15 @@ export class Room {
     this.map = this.loadMap(this.settings.map);
     this.world = createPhysicsWorld(this.map);
     this.match = new MatchController(this, opts.mode, opts.random);
+    this.voice = new VoiceRelay({
+      now: this.now,
+      deliver: (to, msg) => {
+        const target = this.players.get(to);
+        if (!target) return false;
+        this.send(target, msg);
+        return true;
+      },
+    });
     this.loop = new FixedStepLoop((t) => this.runTick(t), {
       tickMs: TICK_MS,
       timers: opts.timers,
@@ -175,6 +191,7 @@ export class Room {
       snapshotRate: TICK_RATE / this.snapshotEvery,
       serverTick: this.serverTick,
       lobby: this.lobbyState(),
+      iceServers: (this.opts.iceServers ?? DEFAULT_ICE_SERVERS).map((e) => ({ ...e })),
     });
     // Join in progress: the joiner gets MatchStart right after Welcome.
     this.match.onPlayerJoined(player);
@@ -188,6 +205,7 @@ export class Room {
   removePlayer(id: PlayerId, code = 1000, reason = 'bye'): void {
     const p = this.players.remove(id);
     if (!p) return;
+    this.voice.forget(id);
     try {
       p.conn.close(code, reason);
     } catch {
@@ -251,6 +269,11 @@ export class Room {
       case 'kick':
         this.match.kick(p, msg.playerId);
         break;
+      case 'voiceSignal': {
+        const r = this.voice.relay(p.id, msg);
+        if (r !== 'sent') this.log.debug('voice signal dropped', { from: p.id, to: msg.to, r });
+        break;
+      }
       case 'join':
         // A second Join on a live connection is ignored.
         break;

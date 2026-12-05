@@ -1,12 +1,15 @@
 // JSON codec for the rare messages (lobby, events, results). Sent as text frames with a string `t`.
+import { VOICE } from '../config/voice';
 import { CLASS_IDS } from '../config/weapons';
 import type { ClassId } from '../config/weapons';
 import { ProtocolError } from './binary';
 import { SERVER_JSON_TYPES } from './types';
-import type { ClientJsonMessage, ServerJsonMessage } from './types';
+import type { ClientJsonMessage, ServerJsonMessage, VoiceSignalData } from './types';
 
-/** Max accepted text frame from a client, in characters. Bigger frames are rejected unparsed. */
+/** Max accepted text frame from a client, in characters, for every type except `voiceSignal`. */
 export const MAX_CLIENT_JSON_CHARS = 1024;
+/** Max accepted `voiceSignal` frame (v7). Anything bigger is rejected unparsed. */
+export const MAX_CLIENT_VOICE_JSON_CHARS = VOICE.maxSignalChars;
 
 export function encodeJson(msg: ClientJsonMessage | ServerJsonMessage): string {
   return JSON.stringify(msg);
@@ -18,6 +21,42 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const isClass = (v: unknown): v is ClassId =>
   typeof v === 'string' && (CLASS_IDS as readonly string[]).includes(v);
 const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isIntIn = (v: unknown, min: number, max: number): v is number =>
+  Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+const isStrMax = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
+
+/** Shape-checks the opaque voice payload and copies only its known fields. */
+function decodeVoiceData(d: unknown): VoiceSignalData {
+  if (!isObj(d)) throw new ProtocolError('bad voiceSignal');
+  switch (d.kind) {
+    case 'hello':
+    case 'bye':
+      return { kind: d.kind };
+    case 'offer':
+    case 'answer':
+      if (!isIntIn(d.sid, 0, 0xffffffff) || !isStrMax(d.sdp, VOICE.maxSdpChars))
+        throw new ProtocolError('bad voiceSignal');
+      return { kind: d.kind, sid: d.sid, sdp: d.sdp };
+    case 'ice':
+      if (
+        !isIntIn(d.sid, 0, 0xffffffff) ||
+        !isStrMax(d.candidate, VOICE.maxCandidateChars) ||
+        !(d.sdpMid === null || isStrMax(d.sdpMid, 64)) ||
+        !(d.sdpMLineIndex === null || isIntIn(d.sdpMLineIndex, 0, 255))
+      ) {
+        throw new ProtocolError('bad voiceSignal');
+      }
+      return {
+        kind: 'ice',
+        sid: d.sid,
+        candidate: d.candidate,
+        sdpMid: d.sdpMid,
+        sdpMLineIndex: d.sdpMLineIndex,
+      };
+    default:
+      throw new ProtocolError('bad voiceSignal');
+  }
+}
 
 function parseObj(text: string, maxChars: number): Obj {
   if (text.length > maxChars) throw new ProtocolError('message too large');
@@ -37,7 +76,9 @@ function parseObj(text: string, maxChars: number): Obj {
  * Returns a fresh object holding only the known fields.
  */
 export function decodeClientJson(text: string): ClientJsonMessage {
-  const o = parseObj(text, MAX_CLIENT_JSON_CHARS);
+  const o = parseObj(text, MAX_CLIENT_VOICE_JSON_CHARS);
+  if (o.t !== 'voiceSignal' && text.length > MAX_CLIENT_JSON_CHARS)
+    throw new ProtocolError('message too large');
   switch (o.t) {
     case 'join':
       if (
@@ -83,6 +124,9 @@ export function decodeClientJson(text: string): ClientJsonMessage {
         throw new ProtocolError('bad kick');
       }
       return { t: 'kick', playerId: o.playerId as number };
+    case 'voiceSignal':
+      if (!isIntIn(o.to, 0, 255)) throw new ProtocolError('bad voiceSignal');
+      return { t: 'voiceSignal', to: o.to, data: decodeVoiceData(o.data) };
     default:
       throw new ProtocolError(`unknown client message ${String(o.t)}`);
   }

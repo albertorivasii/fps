@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { VOICE } from '../config/voice';
 import {
   BinaryMsgType,
   Button,
+  MAX_CLIENT_JSON_CHARS,
+  MAX_CLIENT_VOICE_JSON_CHARS,
   INPUT_ENTRY_BYTES,
   PROTOCOL_VERSION,
   ProtocolError,
@@ -36,7 +39,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 7 (v7: player colors)', () => expect(PROTOCOL_VERSION).toBe(7));
+  it('is 7 (v7: player colors + voice chat signaling)', () => expect(PROTOCOL_VERSION).toBe(7));
 });
 
 describe('Input', () => {
@@ -307,8 +310,78 @@ describe('JSON messages', () => {
       { t: 'updateSettings', map: 'desert-outpost', scoreLimit: 25, timeLimitSec: 600 },
       { t: 'startMatch' },
       { t: 'kick', playerId: 3 },
+      { t: 'voiceSignal', to: 2, data: { kind: 'hello' } },
+      { t: 'voiceSignal', to: 2, data: { kind: 'bye' } },
+      {
+        t: 'voiceSignal',
+        to: 9,
+        data: { kind: 'offer', sid: 7, sdp: 'v=0\r\no=- 1 2 IN IP4 0.0.0.0' },
+      },
+      { t: 'voiceSignal', to: 9, data: { kind: 'answer', sid: 4294967295, sdp: 'v=0' } },
+      {
+        t: 'voiceSignal',
+        to: 1,
+        data: {
+          kind: 'ice',
+          sid: 7,
+          candidate: 'candidate:1 1 udp 2122260223 192.168.1.2 54321 typ host',
+          sdpMid: '0',
+          sdpMLineIndex: 0,
+        },
+      },
+      {
+        t: 'voiceSignal',
+        to: 1,
+        data: { kind: 'ice', sid: 7, candidate: '', sdpMid: null, sdpMLineIndex: null },
+      },
     ] as const;
     for (const m of msgs) expect(decodeClientMessage(encodeJson(m))).toEqual(m);
+  });
+
+  it('voiceSignal (v7): accepts a large SDP, strips unknown fields, ignores a client-sent from', () => {
+    const sdp = 'a'.repeat(VOICE.maxSdpChars);
+    const text = JSON.stringify({
+      t: 'voiceSignal',
+      to: 3,
+      from: 99,
+      data: { kind: 'offer', sid: 1, sdp, evil: true },
+    });
+    expect(text.length).toBeGreaterThan(MAX_CLIENT_JSON_CHARS);
+    expect(text.length).toBeLessThanOrEqual(MAX_CLIENT_VOICE_JSON_CHARS);
+    expect(decodeClientMessage(text)).toEqual({
+      t: 'voiceSignal',
+      to: 3,
+      data: { kind: 'offer', sid: 1, sdp },
+    });
+  });
+
+  it('voiceSignal (v7): rejects bad shapes and oversized payloads', () => {
+    const sig = (to: unknown, data: unknown) => JSON.stringify({ t: 'voiceSignal', to, data });
+    for (const bad of [
+      sig(256, { kind: 'hello' }),
+      sig(-1, { kind: 'hello' }),
+      sig('2', { kind: 'hello' }),
+      sig(2, null),
+      sig(2, 'hello'),
+      sig(2, { kind: 'shout' }),
+      sig(2, { kind: 'offer', sdp: 'v=0' }),
+      sig(2, { kind: 'offer', sid: -1, sdp: 'v=0' }),
+      sig(2, { kind: 'offer', sid: 1.5, sdp: 'v=0' }),
+      sig(2, { kind: 'answer', sid: 1, sdp: 42 }),
+      sig(2, { kind: 'offer', sid: 1, sdp: 'a'.repeat(VOICE.maxSdpChars + 1) }),
+      sig(2, { kind: 'ice', sid: 1, candidate: 'c', sdpMid: 0, sdpMLineIndex: 0 }),
+      sig(2, { kind: 'ice', sid: 1, candidate: 'c', sdpMid: '0', sdpMLineIndex: 'x' }),
+      sig(2, {
+        kind: 'ice',
+        sid: 1,
+        candidate: 'c'.repeat(VOICE.maxCandidateChars + 1),
+        sdpMid: null,
+        sdpMLineIndex: null,
+      }),
+      sig(2, { kind: 'hello', pad: 'x'.repeat(MAX_CLIENT_VOICE_JSON_CHARS) }),
+    ]) {
+      expect(() => decodeClientMessage(bad), bad.slice(0, 60)).toThrow(ProtocolError);
+    }
   });
 
   it('strips unknown fields from client messages', () => {
@@ -358,6 +431,19 @@ describe('JSON messages', () => {
     };
     const msgs: ServerJsonMessage[] = [
       { t: 'welcome', playerId: 1, tickRate: 60, snapshotRate: 30, serverTick: 5, lobby },
+      {
+        t: 'welcome',
+        playerId: 1,
+        tickRate: 60,
+        snapshotRate: 30,
+        serverTick: 5,
+        lobby,
+        iceServers: [
+          { urls: 'stun:stun.example.com:3478' },
+          { urls: ['turn:turn.example.com:3478'], username: 'u', credential: 'p' },
+        ],
+      },
+      { t: 'voiceSignal', from: 4, data: { kind: 'answer', sid: 2, sdp: 'v=0' } },
       { t: 'joinRejected', reason: 'full' },
       { t: 'kicked' },
       {

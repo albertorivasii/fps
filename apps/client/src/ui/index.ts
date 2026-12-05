@@ -94,6 +94,7 @@ export function createGameUi(
     updateSettings: (s) => actions.updateSettings(s),
     startMatch: () => actions.startMatch(),
     kick: (id) => actions.kick(id),
+    toggleVoiceMute: (id) => actions.toggleVoiceMute(id),
     resume() {
       state.menuOpen = false;
       render();
@@ -159,6 +160,11 @@ export function createGameUi(
     },
     setFrame(f: LocalFrame) {
       state.frame = f;
+      render();
+    },
+    setVoice(v) {
+      if (JSON.stringify(v) === JSON.stringify(state.voice)) return;
+      state.voice = { ...v, talking: [...v.talking], muted: [...v.muted] };
       render();
     },
     setScoreboardHeld(held: boolean) {

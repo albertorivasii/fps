@@ -6,6 +6,7 @@ import type { Action, Bindings } from '../input/bindings';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputState';
 import { DEFAULT_FOV, MAX_FOV, MIN_FOV } from '../render/fpCamera';
 import { DEFAULT_PRESET, isPresetId } from '../render/presets';
+import { DEFAULT_VOICE_SETTINGS, sanitizeVoiceSettings } from '../voice/settings';
 import type { ClientSettings } from './types';
 
 export const SETTINGS_KEY = 'fps.settings.v1';
@@ -22,6 +23,7 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   showPing: true,
   masterVolume: DEFAULT_MASTER_VOLUME,
   sfxVolume: DEFAULT_SFX_VOLUME,
+  voice: { ...DEFAULT_VOICE_SETTINGS },
 };
 
 /** The subset of Storage we use (injectable for tests). */
@@ -34,7 +36,11 @@ export function cloneBindings(b: Bindings): Bindings {
 }
 
 export function cloneSettings(s: ClientSettings): ClientSettings {
-  return { ...s, input: { ...s.input, bindings: cloneBindings(s.input.bindings) } };
+  return {
+    ...s,
+    input: { ...s.input, bindings: cloneBindings(s.input.bindings) },
+    voice: { ...s.voice },
+  };
 }
 
 const num = (v: unknown, def: number, min: number, max: number) =>
@@ -91,6 +97,7 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
       num(r.masterVolume, d.masterVolume, VOLUME_RANGE.min, VOLUME_RANGE.max),
     ),
     sfxVolume: Math.round(num(r.sfxVolume, d.sfxVolume, VOLUME_RANGE.min, VOLUME_RANGE.max)),
+    voice: sanitizeVoiceSettings(r.voice),
   };
 }
 
