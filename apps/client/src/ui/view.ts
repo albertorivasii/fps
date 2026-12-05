@@ -2,6 +2,7 @@
 // made in model.ts (tested); this file just mirrors UiView into elements.
 import { CLASS_IDS, MATCH_MAP_IDS, SETTINGS, isMapId, maps } from '@game/shared';
 import type { ClassId, MatchSettings } from '@game/shared';
+import { VOLUME_RANGE } from '../audio/logic';
 import type { Action } from '../input/bindings';
 import { MAX_FOV, MIN_FOV } from '../render/fpCamera';
 import { PRESETS } from '../render/presets';
@@ -685,6 +686,8 @@ export class UiDom {
       ),
       ...check('Show FPS', s.showFps, (v) => ({ ...s, showFps: v })),
       ...check('Show ping', s.showPing, (v) => ({ ...s, showPing: v })),
+      ...range('Master volume', s.masterVolume, VOLUME_RANGE, (v) => ({ ...s, masterVolume: v })),
+      ...range('Effects volume', s.sfxVolume, VOLUME_RANGE, (v) => ({ ...s, sfxVolume: v })),
     );
 
     const keys = h('div', { class: 'keys' });

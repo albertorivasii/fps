@@ -31,6 +31,7 @@ import type {
   SnapshotPlayer,
   SnapshotShot,
 } from '@game/shared';
+import { GameAudio, getAudioEngine } from '../audio';
 import { InputState, RecoilView, attachInput, createPointerLock } from '../input';
 import type { InputSettings, PointerLock } from '../input';
 import { setupEnvironment } from '../render/environment';
@@ -103,6 +104,9 @@ export class OnlineGame {
   /** Recoil shown on the camera, so the crosshair is where the shots go. */
   private readonly recoil = new RecoilView();
   private readonly fps = new FpsCounter();
+  /** Sound effects (post-v1 audio): the page's one AudioEngine, unlocked by main.ts. */
+  private readonly sound = getAudioEngine();
+  private readonly audio = new GameAudio(this.sound);
   private readonly lock: PointerLock;
   private readonly cleanups: (() => void)[] = [];
 
@@ -307,6 +311,7 @@ export class OnlineGame {
     this.loadingMap = null;
     this.view?.dispose();
     this.effects?.dispose();
+    this.audio.reset();
 
     const scene = new THREE.Scene();
     const materials = new MaterialLibrary();
@@ -385,7 +390,12 @@ export class OnlineGame {
     this.prevPos = { ...pred.state.pos };
     const res = pred.predict(cmd, tick);
     this.recoil.step(pred.state, this.input);
-    for (const shot of res.shots) this.effects?.shot(shot, now, { adsT: pred.state.weapon.adsT });
+    for (const shot of res.shots) {
+      this.effects?.shot(shot, now, { adsT: pred.state.weapon.adsT });
+      this.audio.localShot(shot.weapon);
+    }
+    if (res.reloadStarted) this.audio.localReloadStart(heldWeapon(pred.state));
+    if (res.melee) this.audio.localMelee();
   }
 
   private readonly frame = (now: number): void => {
@@ -453,6 +463,10 @@ export class OnlineGame {
           })),
       );
       this.avatars.update(dt);
+      this.audio.remotes(
+        dt,
+        this.interp.players.filter((p) => p.id !== me),
+      );
       this.drops.sync(this.interp.drops, this.time);
       this.pickups.sync(this.interp.pickups, this.time);
     }
@@ -484,6 +498,22 @@ export class OnlineGame {
       },
       dt,
     );
+    this.sound.setListener(this.fp.camera.position, look.yaw, look.pitch);
+    this.audio.localMove(
+      dt,
+      alive
+        ? {
+            speed: Math.hypot(s.vel.x, s.vel.z),
+            grounded: s.grounded,
+            crouching: s.stance === 'crouch',
+            sprinting: s.sprinting,
+            ads: s.weapon.adsT > 0.5,
+            onLadder: s.ladder >= 0,
+            vy: s.vel.y,
+          }
+        : null,
+    );
+    if (!alive || s.weapon.reloadEndTick === null) this.audio.localReloadCancel();
     const effZoom = this.fp.effectiveZoom(adsT, zoom);
     this.input.setLookScale(
       zoomLookScale(this.fp.fovSetting, effZoom) *
@@ -564,6 +594,7 @@ export class OnlineGame {
         playerHitDist: shot.hitDist,
         flash: false,
       });
+      this.audio.remoteShot(shot.weapon, origin);
     }
   }
 
@@ -614,6 +645,7 @@ export class OnlineGame {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     for (const c of this.cleanups) c();
+    this.audio.reset();
     this.lock.dispose();
     this.view?.dispose();
     this.effects?.dispose();

@@ -1,5 +1,6 @@
 // Client settings (doc 11) saved in localStorage. Loading never throws: anything missing or invalid
 // falls back to its default, so an old or hand-edited entry can't break the game.
+import { DEFAULT_MASTER_VOLUME, DEFAULT_SFX_VOLUME, VOLUME_RANGE } from '../audio/logic';
 import { DEFAULT_BINDINGS } from '../input/bindings';
 import type { Action, Bindings } from '../input/bindings';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputState';
@@ -19,6 +20,8 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   preset: DEFAULT_PRESET,
   showFps: false,
   showPing: true,
+  masterVolume: DEFAULT_MASTER_VOLUME,
+  sfxVolume: DEFAULT_SFX_VOLUME,
 };
 
 /** The subset of Storage we use (injectable for tests). */
@@ -84,6 +87,10 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
     preset: isPresetId(r.preset) ? r.preset : d.preset,
     showFps: bool(r.showFps, d.showFps),
     showPing: bool(r.showPing, d.showPing),
+    masterVolume: Math.round(
+      num(r.masterVolume, d.masterVolume, VOLUME_RANGE.min, VOLUME_RANGE.max),
+    ),
+    sfxVolume: Math.round(num(r.sfxVolume, d.sfxVolume, VOLUME_RANGE.min, VOLUME_RANGE.max)),
   };
 }
 

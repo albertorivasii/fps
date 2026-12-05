@@ -1,0 +1,194 @@
+// Game-facing sound effects: turns game events (our predicted shots/reloads/melee and movement,
+// remote players' snapshot shots, reload flags and interpolated movement) into engine calls.
+// Used by the online game and the offline sandbox. Pure decisions live in `logic.ts`.
+import { WEAPONS, eyeHeight } from '@game/shared';
+import type { PlayerId, V3, WeaponId } from '@game/shared';
+import type { SoundHandle } from './engine';
+import {
+  FOOTSTEP,
+  FootstepTracker,
+  GUN_AUDIO,
+  MELEE_RANGE_M,
+  RELOAD_RANGE_M,
+  ReloadEdges,
+  STEP_SOUNDS,
+  reloadCues,
+  remoteMover,
+  shotSound,
+} from './logic';
+import type { MoverState, SoundId, StepEvents } from './logic';
+
+/** The subset of AudioEngine this needs (a fake in tests). */
+export interface SoundSink {
+  play(
+    id: SoundId,
+    o?: {
+      gain?: number;
+      rate?: number;
+      delay?: number;
+      pos?: V3;
+      falloff?: { model: 'linear'; maxM: number } | { model: 'inverse'; refM: number };
+    },
+  ): SoundHandle | null;
+}
+
+/** What remote sounds need from an interpolated player. */
+export interface RemoteAudioPlayer {
+  id: PlayerId;
+  alive: boolean;
+  crouching: boolean;
+  sprinting: boolean;
+  ads: boolean;
+  reloading: boolean;
+  onLadder: boolean;
+  pos: V3;
+  vel: V3;
+  weapon: WeaponId;
+}
+
+/** Our own footsteps relative to a remote player's at the same state (heard from inside the head). */
+const LOCAL_STEP_GAIN = 0.45;
+const LOCAL_SHOT_GAIN = 0.9;
+const LOCAL_RELOAD_GAIN = 0.7;
+
+/** Small random pitch spread so repeated sounds don't sound like a machine. */
+const jitter = (amount: number) => 1 + (Math.random() * 2 - 1) * amount;
+
+export class GameAudio {
+  private readonly localSteps = new FootstepTracker();
+  private readonly remoteSteps = new Map<PlayerId, FootstepTracker>();
+  private readonly reloadEdges = new ReloadEdges();
+  private readonly remoteReloads = new Map<PlayerId, SoundHandle[]>();
+  private localReload: SoundHandle[] = [];
+  private stepIndex = 0;
+
+  constructor(private readonly sink: SoundSink) {}
+
+  // ---- Our own player (non-positional) ----
+
+  /** A shot we predicted (first time only, never a replay). */
+  localShot(weapon: WeaponId): void {
+    this.sink.play(shotSound(weapon), { gain: LOCAL_SHOT_GAIN, rate: jitter(0.03) });
+  }
+
+  localReloadStart(weapon: WeaponId): void {
+    this.localReloadCancel();
+    this.localReload = this.cues(weapon, LOCAL_RELOAD_GAIN);
+  }
+
+  /** The reload ended early (swap, death): drop clicks that haven't played yet. */
+  localReloadCancel(): void {
+    for (const h of this.localReload) h.cancelPending();
+    this.localReload = [];
+  }
+
+  localMelee(): void {
+    this.sink.play('whoosh', { gain: 0.6, rate: jitter(0.05) });
+  }
+
+  /** Once per frame with our predicted state; null while dead or spectating. */
+  localMove(dt: number, m: MoverState | null): void {
+    if (!m) {
+      this.localSteps.reset();
+      return;
+    }
+    this.emitSteps(this.localSteps.update(dt, m), LOCAL_STEP_GAIN);
+  }
+
+  // ---- Other players (positional) ----
+
+  /** A remote shot (snapshot `shots`), played when the interpolated view reaches it. */
+  remoteShot(weapon: WeaponId, muzzle: V3): void {
+    const g = GUN_AUDIO[weapon];
+    this.sink.play(shotSound(weapon), {
+      gain: g.gain,
+      rate: jitter(0.03),
+      pos: muzzle,
+      falloff: { model: 'inverse', refM: g.refM },
+    });
+  }
+
+  /** A remote melee swing (no wire event yet; see report). */
+  remoteMelee(pos: V3): void {
+    this.sink.play('whoosh', {
+      gain: 0.6,
+      rate: jitter(0.05),
+      pos,
+      falloff: { model: 'linear', maxM: MELEE_RANGE_M },
+    });
+  }
+
+  /** Once per frame with the interpolated remote players (not including ourselves). */
+  remotes(dt: number, players: readonly RemoteAudioPlayer[]): void {
+    const { started, stopped } = this.reloadEdges.update(players);
+    for (const id of stopped) {
+      for (const h of this.remoteReloads.get(id) ?? []) h.cancelPending();
+      this.remoteReloads.delete(id);
+    }
+    const seen = new Set<PlayerId>();
+    for (const p of players) {
+      seen.add(p.id);
+      let t = this.remoteSteps.get(p.id);
+      if (!t) {
+        t = new FootstepTracker();
+        this.remoteSteps.set(p.id, t);
+      }
+      if (!p.alive) {
+        t.reset();
+        continue;
+      }
+      this.emitSteps(t.update(dt, remoteMover(p)), 1, p.pos);
+      if (started.some((s) => s.id === p.id)) {
+        const hand = {
+          x: p.pos.x,
+          y: p.pos.y + eyeHeight(p.crouching ? 'crouch' : 'stand') - 0.4,
+          z: p.pos.z,
+        };
+        this.remoteReloads.set(p.id, this.cues(p.weapon, 1, hand));
+      }
+    }
+    for (const id of this.remoteSteps.keys()) if (!seen.has(id)) this.remoteSteps.delete(id);
+  }
+
+  /** Forget all per-player state (map change, leaving). */
+  reset(): void {
+    this.localSteps.reset();
+    this.remoteSteps.clear();
+    this.reloadEdges.clear();
+    this.localReloadCancel();
+    for (const hs of this.remoteReloads.values()) for (const h of hs) h.cancelPending();
+    this.remoteReloads.clear();
+  }
+
+  private cues(weapon: WeaponId, gain: number, pos?: V3): SoundHandle[] {
+    const out: SoundHandle[] = [];
+    for (const c of reloadCues(weapon, WEAPONS[weapon].reloadSec)) {
+      const h = this.sink.play(c.sound, {
+        gain: c.gain * gain,
+        rate: c.rate * jitter(0.03),
+        delay: c.at,
+        ...(pos ? { pos, falloff: { model: 'linear' as const, maxM: RELOAD_RANGE_M } } : {}),
+      });
+      if (h) out.push(h);
+    }
+    return out;
+  }
+
+  private emitSteps(e: StepEvents, scale: number, pos?: V3): void {
+    if (e.land !== null) {
+      this.sink.play('land', {
+        gain: e.land * scale,
+        rate: jitter(0.04),
+        ...(pos ? { pos, falloff: { model: 'linear' as const, maxM: FOOTSTEP.landRangeM } } : {}),
+      });
+    }
+    if (e.step) {
+      const id = STEP_SOUNDS[this.stepIndex++ % STEP_SOUNDS.length]!;
+      this.sink.play(id, {
+        gain: e.step.gain * scale,
+        rate: jitter(0.06),
+        ...(pos ? { pos, falloff: { model: 'linear' as const, maxM: e.step.rangeM } } : {}),
+      });
+    }
+  }
+}

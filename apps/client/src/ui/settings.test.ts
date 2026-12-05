@@ -57,6 +57,16 @@ describe('settings', () => {
     expect(s.input.bindings.back).toEqual(DEFAULT_BINDINGS.back);
   });
 
+  it('volumes default to 70 % and are clamped to 0..100 whole percents', () => {
+    expect(DEFAULT_SETTINGS.masterVolume).toBe(70);
+    expect(DEFAULT_SETTINGS.sfxVolume).toBe(70);
+    const s = sanitizeSettings({ masterVolume: 150, sfxVolume: 33.6 });
+    expect(s.masterVolume).toBe(100);
+    expect(s.sfxVolume).toBe(34);
+    expect(sanitizeSettings({ masterVolume: 'loud' }).masterVolume).toBe(70);
+    expect(sanitizeSettings({ sfxVolume: -5 }).sfxVolume).toBe(0);
+  });
+
   it('never mutates the defaults', () => {
     const s = loadSettings(null);
     s.input.bindings.jump.push('KeyX');
