@@ -32,6 +32,7 @@ const ui = createGameUi(document.body, {
   kick: (id) => log('kick', id),
   leave: () => log('leave'),
   resume: () => log('resume'),
+  toggleVoiceMute: (id) => log('toggleVoiceMute', id),
 });
 ui.onSettingsChange((s) => log('settings', s));
 (window as unknown as { ui: typeof ui }).ui = ui;

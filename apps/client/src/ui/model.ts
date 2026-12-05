@@ -21,6 +21,8 @@ import {
   formatPercent,
 } from './format';
 import type { LocalFrame } from './types';
+import { VOICE_UI_OFF } from '../voice/types';
+import type { VoiceUiState } from '../voice/types';
 
 export const KILL_FEED_MAX = 5;
 export const KILL_FEED_MS = 5000;
@@ -71,6 +73,8 @@ export interface UiState {
   settingsOpen: boolean;
   scoreboardHeld: boolean;
   frame: LocalFrame | null;
+  /** Voice chat (from voice/ via GameUi.setVoice). */
+  voice: VoiceUiState;
 }
 
 let feedKey = 0;
@@ -97,6 +101,7 @@ export function initialState(): UiState {
     settingsOpen: false,
     scoreboardHeld: false,
     frame: null,
+    voice: { ...VOICE_UI_OFF },
   };
 }
 
@@ -300,6 +305,59 @@ export interface UiView {
   menuOpen: boolean;
   settingsOpen: boolean;
   wantsPointerLock: boolean;
+  voice: VoiceView;
+}
+
+/** Voice chat display: the speaker marks on names, mute buttons, and the small voice box. */
+export interface VoiceView {
+  enabled: boolean;
+  /** Other players talking right now. */
+  talking: PlayerId[];
+  muted: PlayerId[];
+  /** Everyone but you, for the mute list in the Esc menu. */
+  others: { id: PlayerId; nickname: string; talking: boolean; muted: boolean }[];
+  /** The voice box (left edge): your mic line and, in a match, who is talking. */
+  box: { visible: boolean; self: string | null; selfLive: boolean; talkers: string[] };
+}
+
+export function buildVoiceView(s: UiState, screen: Screen): VoiceView {
+  const v = s.voice;
+  const talking = new Set(v.talking);
+  const muted = new Set(v.muted);
+  const self = !v.enabled
+    ? null
+    : v.transmitting
+      ? v.selfTalking
+        ? 'Talking'
+        : 'Open mic'
+      : v.mic === 'denied'
+        ? 'Mic blocked: listening only'
+        : v.mic === 'unavailable'
+          ? 'No microphone: listening only'
+          : null;
+  const talkers =
+    screen === 'game'
+      ? s.players.filter((p) => talking.has(p.id) && p.id !== s.me).map((p) => p.nickname)
+      : [];
+  return {
+    enabled: v.enabled,
+    talking: [...v.talking],
+    muted: [...v.muted],
+    others: s.players
+      .filter((p) => p.id !== s.me)
+      .map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        talking: talking.has(p.id),
+        muted: muted.has(p.id),
+      })),
+    box: {
+      visible: (screen === 'game' || screen === 'lobby') && (self !== null || talkers.length > 0),
+      self,
+      selfLive: v.selfTalking,
+      talkers,
+    },
+  };
 }
 
 /** Crosshair gap in px for a spread cone, given the horizontal FOV and the viewport width. */
@@ -499,6 +557,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
     menuOpen: s.menuOpen && s.connection === 'joined',
     settingsOpen: s.settingsOpen,
     wantsPointerLock: screen === 'game' && !overlay,
+    voice: buildVoiceView(s, screen),
   };
 }
 

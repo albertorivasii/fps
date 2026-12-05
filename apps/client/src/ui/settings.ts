@@ -5,6 +5,7 @@ import type { Action, Bindings } from '../input/bindings';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputState';
 import { DEFAULT_FOV, MAX_FOV, MIN_FOV } from '../render/fpCamera';
 import { DEFAULT_PRESET, isPresetId } from '../render/presets';
+import { DEFAULT_VOICE_SETTINGS, sanitizeVoiceSettings } from '../voice/settings';
 import type { ClientSettings } from './types';
 
 export const SETTINGS_KEY = 'fps.settings.v1';
@@ -19,6 +20,7 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   preset: DEFAULT_PRESET,
   showFps: false,
   showPing: true,
+  voice: { ...DEFAULT_VOICE_SETTINGS },
 };
 
 /** The subset of Storage we use (injectable for tests). */
@@ -31,7 +33,11 @@ export function cloneBindings(b: Bindings): Bindings {
 }
 
 export function cloneSettings(s: ClientSettings): ClientSettings {
-  return { ...s, input: { ...s.input, bindings: cloneBindings(s.input.bindings) } };
+  return {
+    ...s,
+    input: { ...s.input, bindings: cloneBindings(s.input.bindings) },
+    voice: { ...s.voice },
+  };
 }
 
 const num = (v: unknown, def: number, min: number, max: number) =>
@@ -84,6 +90,7 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
     preset: isPresetId(r.preset) ? r.preset : d.preset,
     showFps: bool(r.showFps, d.showFps),
     showPing: bool(r.showPing, d.showPing),
+    voice: sanitizeVoiceSettings(r.voice),
   };
 }
 
