@@ -15,7 +15,7 @@ import type { ServerMessage } from '@game/shared';
 import { snapshotHz, startFakeClient } from '../../scripts/fakeClient';
 import { loadEnv } from '../env';
 import { silentLogger } from './log';
-import { JOIN_FAILURE_LIMIT } from './rateLimit';
+import { JOIN_FAILURE_LIMIT, MAX_MESSAGE_BYTES } from './rateLimit';
 import { createGameServer } from './server';
 import type { GameServer } from './server';
 
@@ -105,7 +105,7 @@ describe('game server', () => {
     expect(await a.closed).toBe(1002);
     const b = raw();
     await b.opened;
-    b.ws.send(new Uint8Array(5000));
+    b.ws.send(new Uint8Array(MAX_MESSAGE_BYTES + 1));
     expect(await b.closed).toBe(1009);
   });
 
@@ -219,4 +219,63 @@ describe('game server', () => {
     const confirm = host.msgs.find((m) => m.t === 'event' && m.kind === 'hitConfirm');
     expect(confirm).toMatchObject({ targetId: guestId, damage: MELEE.damage, headshot: false });
   }, 10_000);
+
+  it('relays voice signals (v7) between joined players, stamping from itself', async () => {
+    await boot({ ICE_SERVERS: '[{"urls":"stun:stun.example.com:3478"}]' });
+    const a = raw();
+    const b = raw();
+    await Promise.all([a.opened, b.opened]);
+    a.ws.send(join('letmein', 'Ann'));
+    await new Promise((r) => setTimeout(r, 50));
+    b.ws.send(join('letmein', 'Bob'));
+    await new Promise((r) => setTimeout(r, 50));
+    const welcome = (c: typeof a) =>
+      c.msgs.find((m) => m.t === 'welcome') as Extract<ServerMessage, { t: 'welcome' }>;
+    expect(welcome(a).iceServers).toEqual([{ urls: 'stun:stun.example.com:3478' }]);
+    const aId = welcome(a).playerId;
+    const bId = welcome(b).playerId;
+    // A big (but legal, > 4 KB) offer from A to B, with a forged `from`.
+    const sdp = 'v=0\r\n' + 'a=x\r\n'.repeat(1500);
+    a.ws.send(
+      JSON.stringify({
+        t: 'voiceSignal',
+        to: bId,
+        from: 200,
+        data: { kind: 'offer', sid: 1, sdp },
+      }),
+    );
+    // To yourself and to a missing player: dropped silently, the socket stays open.
+    a.ws.send(encodeJson({ t: 'voiceSignal', to: aId, data: { kind: 'hello' } }));
+    a.ws.send(encodeJson({ t: 'voiceSignal', to: 250, data: { kind: 'hello' } }));
+    b.ws.send(
+      encodeJson({ t: 'voiceSignal', to: aId, data: { kind: 'answer', sid: 1, sdp: 'v=0' } }),
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    const voice = (c: typeof a) => c.msgs.filter((m) => m.t === 'voiceSignal');
+    expect(voice(b)).toEqual([
+      { t: 'voiceSignal', from: aId, data: { kind: 'offer', sid: 1, sdp } },
+    ]);
+    expect(voice(a)).toEqual([
+      { t: 'voiceSignal', from: bId, data: { kind: 'answer', sid: 1, sdp: 'v=0' } },
+    ]);
+    expect(game!.room.players.size).toBe(2);
+    // A voice frame over the cap is refused.
+    a.ws.send(
+      JSON.stringify({
+        t: 'voiceSignal',
+        to: bId,
+        data: { kind: 'offer', sid: 2, sdp: 'x'.repeat(MAX_MESSAGE_BYTES) },
+      }),
+    );
+    expect([1002, 1009]).toContain(await a.closed);
+    b.ws.close();
+  });
+
+  it('closes a socket that sends a voice signal before Join', async () => {
+    await boot();
+    const c = raw();
+    await c.opened;
+    c.ws.send(encodeJson({ t: 'voiceSignal', to: 1, data: { kind: 'hello' } }));
+    expect(await c.closed).toBe(1008);
+  });
 });

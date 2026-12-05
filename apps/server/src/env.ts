@@ -3,14 +3,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  DEFAULT_ICE_SERVERS,
   MATCH_MAP_IDS,
   MAX_PLAYERS,
   MIN_PLAYERS_TO_START,
   SETTINGS,
   SNAPSHOT_RATE,
   TICK_RATE,
+  VOICE,
   maps,
 } from '@game/shared';
+import type { IceServerConfig } from '@game/shared';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export const LOG_LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'];
@@ -45,6 +48,55 @@ export interface Env {
    * (no host click needed). With MIN_PLAYERS_TO_START=1 a lone client spawns 3 s after joining.
    */
   devAutoStart: boolean;
+  /** Voice chat ICE servers sent to clients in Welcome (ICE_SERVERS, default: a public STUN). */
+  iceServers: IceServerConfig[];
+}
+
+const ICE_URL = /^(stun|stuns|turn|turns):[^\s]+$/;
+
+/**
+ * Parses ICE_SERVERS: a JSON array of RTCIceServer-shaped objects, e.g.
+ * `[{"urls":"stun:stun.l.google.com:19302"},{"urls":"turn:turn.example.com:3478","username":"u","credential":"p"}]`.
+ * TURN entries need a username and credential. `[]` = no STUN/TURN (LAN-only host candidates).
+ * Returns the list, or a problem string.
+ */
+export function parseIceServers(raw: string): IceServerConfig[] | string {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return 'ICE_SERVERS must be a JSON array of {urls, username?, credential?}';
+  }
+  if (!Array.isArray(v))
+    return 'ICE_SERVERS must be a JSON array of {urls, username?, credential?}';
+  if (v.length > VOICE.maxIceServers)
+    return `ICE_SERVERS may list at most ${VOICE.maxIceServers} servers`;
+  const out: IceServerConfig[] = [];
+  for (const [i, e] of v.entries()) {
+    if (typeof e !== 'object' || e === null || Array.isArray(e))
+      return `ICE_SERVERS[${i}] must be an object`;
+    const o = e as Record<string, unknown>;
+    const urls = typeof o.urls === 'string' ? [o.urls] : o.urls;
+    if (
+      !Array.isArray(urls) ||
+      urls.length === 0 ||
+      !urls.every((u) => typeof u === 'string' && ICE_URL.test(u))
+    ) {
+      return `ICE_SERVERS[${i}].urls must be one or more stun:/stuns:/turn:/turns: URLs`;
+    }
+    for (const k of ['username', 'credential'] as const) {
+      if (o[k] !== undefined && typeof o[k] !== 'string')
+        return `ICE_SERVERS[${i}].${k} must be a string`;
+    }
+    const isTurn = (urls as string[]).some((u) => u.startsWith('turn'));
+    if (isTurn && (typeof o.username !== 'string' || typeof o.credential !== 'string'))
+      return `ICE_SERVERS[${i}] is a TURN server and needs a username and credential`;
+    const entry: IceServerConfig = { urls: o.urls as string | string[] };
+    if (typeof o.username === 'string') entry.username = o.username;
+    if (typeof o.credential === 'string') entry.credential = o.credential;
+    out.push(entry);
+  }
+  return out;
 }
 
 /**
@@ -188,6 +240,14 @@ export function loadEnv(
   }
   const devAutoStart = autoRaw === '1' || autoRaw === 'true';
 
+  const iceRaw = str('ICE_SERVERS');
+  let iceServers: IceServerConfig[] = DEFAULT_ICE_SERVERS.map((e) => ({ ...e }));
+  if (iceRaw !== undefined) {
+    const parsed = parseIceServers(iceRaw);
+    if (typeof parsed === 'string') problems.push(parsed);
+    else iceServers = parsed;
+  }
+
   if (problems.length > 0) throw new EnvError(problems);
   return {
     inviteCode: inviteCode!,
@@ -204,5 +264,6 @@ export function loadEnv(
     logLevel,
     trustProxy,
     devAutoStart,
+    iceServers,
   };
 }
