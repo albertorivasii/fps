@@ -88,6 +88,18 @@ Five items from the user's playtest, done by four subagents in worktrees.
 
 **Knobs if the playtest disagrees:** `MOVEMENT.reversalSlow` (0.25–0.4), `airControl`, `strafeSpeedMult`; AR/SMG `recoilKickDeg` (next step 0.24 / 0.20: with 150 HP an uncontrolled AR still gets a first body kill to about 30 m); sniper `recoilKickDeg` (4° is now visible in the scope).
 
+## Session 7 (2026-12-04): sound, voice, colors, merged on `main`, not pushed
+
+User goal: footsteps, gun and reload sounds; push-to-talk voice chat; choose your color (unique). Three subagents in worktrees, merged together through `track/s7-integration`.
+
+| Branch | What | Notes |
+|---|---|---|
+| `track/s7-colors` | Color picker (lobby, Esc menu while dead), server-enforced unique colors, 8-color palette | D148 |
+| `track/s7-sfx` | Synthesized gunshots, reloads, footsteps, melee whoosh; master/effects volume | D149–D150 |
+| `track/s7-voice` | WebRTC P2P voice, push-to-talk on T, open mic option, per-player mute, `ICE_SERVERS` env | D151–D152 |
+
+Protocol v7 covers colors and voice together (D153). **State:** 858 tests pass; typecheck, lint and build green (macOS). **Open:** nothing heard or seen in a browser yet: sound quality and loudness, real two-browser voice (STUN-only may fail behind strict NAT; add TURN via `ICE_SERVERS`), the swatch picker and how the two new colors read on the maps. Remote melee has no sound (needs a protocol bit).
+
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
 2. **Integration playtest:** 2–6 browser tabs on Desert Outpost, a full match from lobby to results.

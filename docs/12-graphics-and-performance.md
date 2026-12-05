@@ -40,7 +40,7 @@
 
 ## Assets and licenses
 - **Textures and HDRIs:** Poly Haven and ambientCG (CC0).
-- **Character:** one rigged humanoid soldier with animations: idle, run, sprint, crouch walk, jump, climb, aim offset, and death. Retargeted Mixamo animations are fine for a private game (check the terms before any public release). Players are told apart by a colored armband or helmet and a nameplate.
+- **Character:** one rigged humanoid soldier with animations: idle, run, sprint, crouch walk, jump, climb, aim offset, and death. Retargeted Mixamo animations are fine for a private game (check the terms before any public release). Players are told apart by a colored armband or helmet and a nameplate. The armband/uniform tint is the player's chosen palette color, unique per player (D148).
 - **Weapons:** CC0 or CC-BY models (e.g. Sketchfab or Poly Haven). Each gun has a viewmodel and a world model.
 - **Placeholder art is fine through M5.** Capsules and boxes until the art pass.
 - Assets live in plain git, no LFS (D95). Commit the final set once and never re-commit regenerated binaries.

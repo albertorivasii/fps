@@ -1,6 +1,6 @@
 # 11 — HUD, UI and audio
 
-**Status: decided (D30, D33). Layout is proposed.** The HUD shows health, shield, ammo, a kill feed, a match timer with the leading score, and a Tab scoreboard. There's no killcam, voice chat, or text chat. **v1 has no audio.** All feedback is visual. All UI is DOM + CSS over the canvas in `apps/client/src/ui`.
+**Status: decided (D30, D33, D149–D152). Layout is proposed.** The HUD shows health, shield, ammo, a kill feed, a match timer with the leading score, and a Tab scoreboard. There's no killcam or text chat. Sound effects (footsteps, gunshots, reloads, melee) and push-to-talk voice chat were added by user request (D149–D152, superseding D33). All UI is DOM + CSS over the canvas in `apps/client/src/ui`.
 
 ## In-game HUD
 
@@ -25,13 +25,20 @@
 - **Esc menu:** Resume, Settings, Leave.
 
 ## Settings (saved in `localStorage`)
-Mouse sensitivity, ADS sensitivity multiplier, invert Y, FOV (70–110, default 90), ADS hold/toggle, crouch hold/toggle, key bindings, graphics preset (Low/Medium/High), and show FPS/ping. (Volume settings come with audio after v1.)
+Mouse sensitivity, ADS sensitivity multiplier, invert Y, FOV (70–110, default 90), ADS hold/toggle, crouch hold/toggle, key bindings, graphics preset (Low/Medium/High), show FPS/ping, master and effects volume (0–100, default 70), and Voice: on/off (default on), mode push-to-talk (default, **T**) or open mic, voice volume, microphone.
 
-## Audio: NOT in v1 (D33)
+## Sound effects (D149–D150)
+All sounds are synthesized in code at startup in `apps/client/src/audio/` (no asset files). One AudioContext, created on the first user gesture; master → effects gain → soft limiter; 10 positional HRTF voices + 6 for your own sounds, at most 16 at once, the quietest replaced first.
 
-**v1 has no audio:** no sound effects, no music, no volume settings. Don't build `apps/client/src/audio/` or add sound assets in v1. The notes below are the plan for when audio is added after v1.
+- **Remote gunshots** (positional, per weapon) come from the snapshot `shots` when the interpolated view reaches the tick. **Remote reloads** from the `reloading` flag turning on (audible to 10 m).
+- **Remote footsteps** from interpolated speed and stance: sprinting audible to 20 m, running 12 m, crouched 5 m and quiet, walking while aimed silent. One step per 2.3 / 1.9 / 1.1 m. Landing thump from a fall at ≥ 4 m/s. The wire has no grounded flag, so remote players count as grounded when |vy| < 0.5.
+- **Your own** gunshots, reloads (clicks timed over `reloadSec`), melee whoosh and footsteps (×0.45) come from prediction and are not positional.
+- Not built yet: remote melee (needs a protocol bit), weapon swap, and the non-positional cues (hit tick, shield break, heartbeat, countdown, match sting).
 
-- **Positional (HRTF panner):** gunshots per weapon with distance attenuation, footsteps (louder while sprinting, quiet while crouched, silent while walking ADS), reloads, and melee.
-- **Non-positional:** hit marker tick, headshot tick, shield break, low-health heartbeat, kill confirm, countdown beeps, and match win/lose sting.
-- **Hearing footsteps matters in a 3-lane FPS.** Their audible range is about 20 m sprinting and about 12 m running.
-- Sound sources must be CC0/CC-BY and logged in `CREDITS.md` (see [12](12-graphics-and-performance.md)).
+## Voice chat (D151–D152)
+WebRTC peer-to-peer audio mesh (≤ 5 peers each); the server only relays signaling ([04](04-protocol.md)). Default STUN, optional TURN via `ICE_SERVERS` ([05](05-deployment.md)).
+
+- **Push-to-talk on T** by default (V is melee); open mic is a setting. Voice is on by default. The key works in the lobby and in a match and is ignored while typing.
+- The mic is requested on the first push-to-talk press (or when open mic is turned on), never at page load, with echo cancellation, noise suppression and auto gain. The track is enabled only while transmitting. A blocked mic still lets you listen.
+- HUD voice box (left edge): your mic state ("Talking", "Open mic", "Mic blocked: listening only") and, in a match, who is talking. A speaker icon marks talking players in the lobby list and scoreboard (AnalyserNode level > 0.02, held 300 ms).
+- Per-player mute for the session, from the lobby list or the Esc menu's Voice list.

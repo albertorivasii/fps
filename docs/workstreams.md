@@ -159,7 +159,7 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 - [x] Material set per map (CC0 PBR textures)
 - [x] Character model + animations. Weapon view and world models
 - [x] `CREDITS.md` with every asset's source and license
-- **No audio in v1 (D33).** Don't build a sound system or add sound files.
+- Audio was added in session 7 (D149–D152): `apps/client/src/audio/` (SFX) and `apps/client/src/voice/` (voice chat).
 
 ## (I2) Polish (session 3, after the MVP)
 **Owns:** `apps/client/public/assets/`, `CREDITS.md`, `apps/client/src/render/`

@@ -29,10 +29,11 @@
 
 - **Start Match** is enabled when at least `MIN_PLAYERS_TO_START` (2) players are in the lobby.
 - Everyone picks a class in the lobby (default: AR).
+- **Everyone picks a color** from the palette (8 colors in `config/colors.ts`, D148). Colors are unique: the server gives a joiner the first free one, a color someone holds can't be picked, and leaving frees it. The last choice is remembered in the browser and requested on join if free. Taken swatches show the owner's name.
 
 ## Playing
 - 3 s countdown with movement frozen, then everyone spawns at once.
-- **Death:** shows the death screen with "Killed by *name* (*weapon*)", a 2 s respawn timer, and the class picker. A class change applies to the next spawn. You respawn automatically when the timer ends.
+- **Death:** shows the death screen with "Killed by *name* (*weapon*)", a 2 s respawn timer, and the class picker. A class change applies to the next spawn. You respawn automatically when the timer ends. The color can be changed from the Esc menu while dead (the death screen keeps pointer lock).
 - **Scoring:** +1 per kill. Melee kills count. v1 has no suicides possible (no fall damage, no explosives).
 - **Join in progress:** a player who joins during a match skips the lobby, picks a class, and spawns within 2 s with 0 kills. This counts toward `MAX_PLAYERS`.
 - **Disconnect:** the player is removed from the live scoreboard. Their stats are kept and appear in the results with "(left)".
