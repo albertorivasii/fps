@@ -117,4 +117,13 @@ Gamepad API, standard mapping (PlayStation: A = Cross, B = Circle, X = Square, Y
 | Super Shotgun | D-pad up |
 | Esc menu | Start (toggles) |
 | Scoreboard | Back / View (hold) |
+| Primary / pistol | unbound (Y cycles) |
+
+**Custom buttons.** The table above is the default layout (`DEFAULT_PAD_BINDINGS` in `apps/client/src/input/padBindings.ts`). Every button action can be rebound in Settings → Controller buttons; the sticks stay fixed (left move, right look) and Start is always the Esc menu. Buttons are standard-mapping indexes, LT/RT included (past the 0.3 threshold), plus the D-pad, L3/R3 and Back. The special behaviours follow the action, not the button:
+- **Sprint** toggles on from whatever button it's on; aim, fire or crouch end it (from their own buttons), and crouch keeps it one tick so it slides.
+- **Reload** is one tick per press; every other action is held while its button is down, like a key.
+- **Reload and interact may share a button** (the default X: press reloads, hold interacts). No other two actions share one.
+- **Conflicts swap:** binding a button already in use gives the other action your old button; if that button is still taken (the reload/interact partner), the other action is left unbound.
+
+Bindings are saved with the other settings (`input.padBindings`). Bad saves fall back per action; an action missing from an older save gets its default only if that button is free; a save where two actions clash resets to the defaults.
 
