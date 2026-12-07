@@ -4,7 +4,7 @@ import { PadCapture, PadMapper, buttonEdges, radialDeadzone, readButtons } from 
 import type { GamepadLike } from './gamepad';
 import { GAMEPAD, PadAxis, PadButton } from './gamepadConfig';
 import { pickGamepad } from './gamepadDriver';
-import { InputState } from './inputState';
+import { DEFAULT_PAD_SETTINGS, InputState } from './inputState';
 import {
   DEFAULT_PAD_BINDINGS,
   clonePadBindings,
@@ -293,7 +293,7 @@ describe('PadMapper', () => {
     const D = Math.PI / 180;
     const s = new InputState({
       adsSensitivityMult: 1.5,
-      pad: { lookSensitivity: 100, adsMult: 0.5, moveDeadzone: 0.15, lookDeadzone: 0.12 },
+      pad: { ...DEFAULT_PAD_SETTINGS, lookSensitivity: 100, adsMult: 0.5 },
     });
     const m = new PadMapper();
     m.update(s, pad(), 0, true);

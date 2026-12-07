@@ -5,6 +5,7 @@ import { DEFAULT_BINDINGS } from '../input/bindings';
 import type { Action, Bindings } from '../input/bindings';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputState';
 import {
+  AIM_ASSIST_STRENGTH_RANGE,
   PAD_ADS_MULT_RANGE,
   PAD_DEADZONE_RANGE,
   PAD_LOOK_SENS_RANGE,
@@ -32,6 +33,7 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   preset: DEFAULT_PRESET,
   showFps: false,
   showPing: true,
+  showDamageNumbers: true,
   masterVolume: DEFAULT_MASTER_VOLUME,
   sfxVolume: DEFAULT_SFX_VOLUME,
 };
@@ -126,6 +128,15 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
           PAD_DEADZONE_RANGE.min,
           PAD_DEADZONE_RANGE.max,
         ),
+        aimAssist: bool(rp.aimAssist, dp.aimAssist),
+        aimAssistStrength: Math.round(
+          num(
+            rp.aimAssistStrength,
+            dp.aimAssistStrength,
+            AIM_ASSIST_STRENGTH_RANGE.min,
+            AIM_ASSIST_STRENGTH_RANGE.max,
+          ),
+        ),
       },
       padBindings: sanitizePadBindings(i.padBindings),
     },
@@ -133,6 +144,7 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
     preset: isPresetId(r.preset) ? r.preset : d.preset,
     showFps: bool(r.showFps, d.showFps),
     showPing: bool(r.showPing, d.showPing),
+    showDamageNumbers: bool(r.showDamageNumbers, d.showDamageNumbers),
     masterVolume: Math.round(
       num(r.masterVolume, d.masterVolume, VOLUME_RANGE.min, VOLUME_RANGE.max),
     ),

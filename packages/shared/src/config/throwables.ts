@@ -1,9 +1,16 @@
 // Throwables (doc 08 "Throwables"): the sticky grenade and the throwing knife. The runtime source
 // of truth. If you change a number here, update the doc in the same commit.
 
-/** Wire index (`Snapshot.projectiles[].kind`) = position in this array. New kinds go at the end. */
+/** What a player throws by hand (buttons 12–13). */
 export const THROWABLE_KINDS = ['grenade', 'knife'] as const;
 export type ThrowableKind = (typeof THROWABLE_KINDS)[number];
+
+/**
+ * Every server-simulated projectile: the throwables plus the Rocket Launcher's rocket (s13).
+ * Wire index (`Snapshot.projectiles[].kind`) = position in this array. New kinds go at the end.
+ */
+export const PROJECTILE_KINDS = [...THROWABLE_KINDS, 'rocket'] as const;
+export type ProjectileKind = (typeof PROJECTILE_KINDS)[number];
 
 /** Rules every throw shares. */
 export const THROW = {
@@ -63,7 +70,38 @@ export const KNIFE = {
   maxFlightSec: 5,
 } as const;
 
+/**
+ * Rocket fired by the Rocket Launcher (s13, doc 08). Handling and ammo are in `WEAPONS.rocket`.
+ * Flies straight (no gravity), explodes on the first wall, floor or player it touches, or in the air
+ * after `maxFlightSec`.
+ */
+export const ROCKET = {
+  speedMps: 35,
+  gravityMult: 0,
+  /** Swept radius against player hitboxes (against map geometry it is a point). */
+  hitRadiusM: 0.15,
+  maxFlightSec: 3,
+  /** The player the rocket hits directly takes this on top of the splash (150 = a full-HP kill). */
+  directDamage: 150,
+  /** Splash: `maxDamage` within `innerRadiusM`, linear to `minDamage` at `radiusM`, none beyond. */
+  radiusM: 4.5,
+  innerRadiusM: 1,
+  maxDamage: 120,
+  minDamage: 15,
+  /** The shooter takes this fraction of the splash they are caught in. */
+  selfDamageMult: 0.5,
+  /** Client: explosion flash length and camera-shake range (same look as the grenade). */
+  flashSec: 0.4,
+  shakeRangeM: 8,
+} as const;
+
 export const THROWABLES: Record<
   ThrowableKind,
   { perLife: number; speedMps: number; gravityMult: number; hitRadiusM: number }
 > = { grenade: GRENADE, knife: KNIFE };
+
+/** Flight numbers per projectile kind (the server's step reads these). */
+export const PROJECTILES: Record<
+  ProjectileKind,
+  { speedMps: number; gravityMult: number; hitRadiusM: number }
+> = { grenade: GRENADE, knife: KNIFE, rocket: ROCKET };

@@ -40,7 +40,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 11 (v11: throwables)', () => expect(PROTOCOL_VERSION).toBe(11));
+  it('is 12 (v12: rocket launcher, shotgun class)', () => expect(PROTOCOL_VERSION).toBe(12));
 });
 
 describe('Input', () => {
@@ -248,6 +248,45 @@ describe('Snapshot', () => {
       encodeSnapshot(snap).byteLength + SNAPSHOT_DROP_BYTES + SNAPSHOT_SHOT_BYTES,
     );
     expect(decodeSnapshot(bytes).pickups).toBe(0b101);
+  });
+
+  it('round-trips v12: the shotgun as a class, the rocket launcher, a rocket drop, shot and projectile', () => {
+    const s: Snapshot = {
+      ...snap,
+      players: [
+        {
+          ...snap.players[0]!,
+          cls: 'shotgun',
+          weapon: 'rocket',
+          own: { ...snap.players[0]!.own!, mag: 2, reserve: 8, special: { mag: 1, reserve: 2 } },
+        },
+        { ...snap.players[1]!, cls: 'shotgun', weapon: 'shotgun' },
+      ],
+      drops: [
+        { id: 8, cls: 'rocket', pos: { x: 1, y: 0, z: f(2.5) } },
+        { id: 9, cls: 'shotgun', pos: { x: 0, y: 0, z: 0 } },
+      ],
+      shots: [{ shooterId: 4, weapon: 'rocket', yaw: 0, pitch: 0, hitDist: null }],
+      projectiles: [
+        {
+          id: 300,
+          kind: 'rocket',
+          ownerId: 4,
+          pos: { x: f(1.5), y: f(2.25), z: f(-7.75) },
+          yaw: 0,
+          pitch: 0,
+          stuck: false,
+          stuckTo: null,
+          ended: true,
+        },
+      ],
+      pickups: 0b1,
+    };
+    const bytes = encodeSnapshot(s);
+    expect(decodeSnapshot(bytes)).toEqual(s);
+    // Wire indices: class shotgun = 3, weapon rocket = 5, drop rocket = 4, projectile rocket = 2.
+    const projKindAt = bytes.byteLength - 2 - SNAPSHOT_PROJECTILE_BYTES + 2;
+    expect(bytes[projKindAt]).toBe(2);
   });
 
   it('tells "no special gun" from an empty one, and "no pickups present" decodes as absent', () => {

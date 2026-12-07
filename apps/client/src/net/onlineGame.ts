@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {
   DEG2RAD,
   RAD2DEG,
+  SPECIAL_WEAPON,
   WEAPONS,
   createPlayerState,
   createWorld,
@@ -17,6 +18,7 @@ import {
   isVaulting,
   pelletDirections,
   raycastHitboxes,
+  raycastWorld,
   viewDir,
   spawnPlayer,
   v3,
@@ -36,7 +38,14 @@ import type {
   V3,
 } from '@game/shared';
 import { GameAudio, getAudioEngine } from '../audio';
-import { InputState, RecoilView, attachInput, createPointerLock } from '../input';
+import {
+  AIM_ASSIST,
+  AimAssist,
+  InputState,
+  RecoilView,
+  attachInput,
+  createPointerLock,
+} from '../input';
 import type { InputSettings, PointerLock } from '../input';
 import { setupEnvironment } from '../render/environment';
 import type { MapLighting } from '../render/environment';
@@ -116,6 +125,8 @@ export class OnlineGame {
   private readonly smoother = new CorrectionSmoother();
   /** Recoil shown on the camera, so the crosshair is where the shots go. */
   private readonly recoil = new RecoilView();
+  /** Controller aim assist (doc 07): slowdown + tracking on the pad's look, never the mouse's. */
+  private readonly aimAssist = new AimAssist();
   private readonly fps = new FpsCounter();
   /** Sound effects (post-v1 audio): the page's one AudioEngine, unlocked by main.ts. */
   private readonly sound = getAudioEngine();
@@ -308,6 +319,7 @@ export class OnlineGame {
     this.smoother.clear();
     this.input.setLook(yaw, 0);
     this.recoil.reset();
+    this.aimAssist.reset();
     this.prevPos = { ...s.pos };
     this.deadCam = null;
   }
@@ -412,7 +424,12 @@ export class OnlineGame {
     const res = pred.predict(cmd, tick);
     this.recoil.step(pred.state, this.input);
     for (const shot of res.shots) {
-      this.effects?.shot(shot, now, { adsT: pred.state.weapon.adsT, shooterId: this.myId });
+      // A rocket gets a muzzle flash but no tracer: the rocket itself comes from the snapshots.
+      this.effects?.shot(shot, now, {
+        adsT: pred.state.weapon.adsT,
+        shooterId: this.myId,
+        tracer: !weaponStats(shot.weapon).projectile,
+      });
       this.audio.localShot(shot.weapon);
     }
     if (res.reloadStarted) this.audio.localReloadStart(heldWeapon(pred.state));
@@ -504,6 +521,7 @@ export class OnlineGame {
     const adsT = alive ? s.weapon.adsT : 0;
     const alpha = this.acc * 60;
     const o = this.smoother.offset;
+    this.stepAimAssist(s, alpha, adsT, dt);
     const look = alive ? this.recoil.view(this.input, alpha) : this.input;
     const sh = this.shake.sample(dt);
     const base = alive
@@ -595,6 +613,56 @@ export class OnlineGame {
   };
 
   /**
+   * Controller aim assist for this frame (doc 07): picks the enemy nearest the crosshair from the
+   * interpolated players, sets the right-stick slowdown (used by the pad's look next frame) and adds
+   * the tracking rotation to the look angles. Pure math in input/aimAssist.ts.
+   */
+  private stepAimAssist(s: PlayerState, alpha: number, adsT: number, dt: number): void {
+    const lookStick = this.input.takePadLook();
+    const world = this.view?.world;
+    if (!s.alive || !world) {
+      this.aimAssist.reset();
+      this.input.setPadAssistScale(1);
+      return;
+    }
+    const pad = this.input.currentSettings.pad;
+    const me = this.myId;
+    const eye = {
+      x: this.prevPos.x + (s.pos.x - this.prevPos.x) * alpha,
+      y:
+        this.prevPos.y +
+        (s.pos.y - this.prevPos.y) * alpha +
+        eyeHeight(s.stance === 'crouch' ? 'crouch' : 'stand'),
+      z: this.prevPos.z + (s.pos.z - this.prevPos.z) * alpha,
+    };
+    const r = this.aimAssist.update({
+      enabled: pad.aimAssist,
+      strength: pad.aimAssistStrength / 100,
+      usingPad: this.input.usingPad,
+      eye,
+      yaw: this.input.yaw,
+      pitch: this.input.pitch,
+      ads: adsT >= AIM_ASSIST.adsThreshold,
+      lookStick,
+      moveStick: this.input.padMoveMag,
+      dt,
+      targets: this.interp?.players.filter((p) => p.id !== me) ?? [],
+      visible: (from, to) => {
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const dz = to.z - from.z;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist < 1e-3) return true;
+        const hit = raycastWorld(world, from, { x: dx / dist, y: dy / dist, z: dz / dist }, dist);
+        return !hit || hit.dist >= dist - 0.05;
+      },
+    });
+    this.input.setPadAssistScale(r.lookScale);
+    if (r.dYaw !== 0 || r.dPitch !== 0)
+      this.input.setLook(this.input.yaw + r.dYaw, this.input.pitch + r.dPitch);
+  }
+
+  /**
    * Cosmetic pellet stop: distance to the first remote player (as drawn, at the interpolated tick)
    * that a ray hits, skipping `ignore` and ourselves. Hits and damage still come from the server.
    */
@@ -627,7 +695,8 @@ export class OnlineGame {
     for (const c of this.projectileCues.take(viewTick)) {
       const { p } = c;
       if (c.type === 'thrown') {
-        if (p.ownerId !== this.myId) this.audio.remoteThrow(p.pos);
+        // A rocket's launch sound comes with its shot entry; only throws whoosh.
+        if (p.ownerId !== this.myId && p.kind !== 'rocket') this.audio.remoteThrow(p.pos);
       } else if (c.type === 'stuck') {
         if (p.kind === 'grenade') this.audio.grenadeStick(p.pos);
         else this.audio.knifeHit(p.pos);
@@ -666,6 +735,11 @@ export class OnlineGame {
       // (the shooter's shotIndex isn't sent), so it looks right without being the exact rays the
       // server resolved.
       const stats = weaponStats(shot.weapon);
+      if (stats.projectile) {
+        // A rocket launch: the sound only; the rocket is drawn from the projectile block.
+        this.audio.remoteShot(shot.weapon, origin);
+        continue;
+      }
       const pellets = stats.pellets
         ? pelletDirections(
             shot.shooterId,
@@ -728,7 +802,7 @@ export class OnlineGame {
     if (this.interp.projectiles.some((p) => p.stuckTo === this.myId && !p.ended))
       return 'Sticky grenade on you!';
     for (const d of this.interp.drops) {
-      if (d.cls === s.weapon.primary || d.cls === 'shotgun') continue; // walk-over, no prompt
+      if (d.cls === s.weapon.primary || d.cls === SPECIAL_WEAPON) continue; // walk-over, no prompt
       const h = Math.hypot(d.pos.x - s.pos.x, d.pos.z - s.pos.z);
       if (h <= INTERACT_RADIUS_M && Math.abs(d.pos.y - s.pos.y) <= INTERACT_HEIGHT_M)
         return `Hold E — swap for ${WEAPONS[d.cls].name}`;

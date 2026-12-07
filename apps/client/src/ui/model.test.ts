@@ -293,20 +293,36 @@ describe('HUD', () => {
     });
   });
 
-  it('shows the Super Shotgun ammo as shells in / shells spare, and lists it while carried', () => {
+  it('shows the Rocket Launcher ammo as loaded / spare rockets, and lists it while carried', () => {
     const s = playing();
-    s.frame = frame({ weapon: 'shotgun', special: { mag: 2, reserve: 2 } });
+    s.frame = frame({ weapon: 'rocket', special: { mag: 1, reserve: 2 } });
     expect(buildView(s, 0, opts).hud).toMatchObject({
-      ammoText: '2 / 2',
-      weaponText: 'Super Shotgun',
+      ammoText: '1 / 2',
+      weaponText: 'Rocket Launcher',
       pistolText: 'Assault Rifle 24 / 90  ·  Pistol 12 / 36',
     });
-    s.frame = frame({ special: { mag: 2, reserve: 0 } });
+    s.frame = frame({ special: { mag: 0, reserve: 1 } });
     expect(buildView(s, 0, opts).hud).toMatchObject({
       ammoText: '24 / 90',
-      pistolText: 'Pistol 12 / 36  ·  Super Shotgun 2 / 0',
+      pistolText: 'Pistol 12 / 36  ·  Rocket Launcher 0 / 1',
     });
-    // A shotgun kill reads in the kill feed like any other weapon.
+    // A rocket kill reads "Rocket" in the kill feed.
+    applyMessage(
+      s,
+      { t: 'event', kind: 'kill', killerId: 1, victimId: 2, weapon: 'rocket', headshot: false },
+      0,
+    );
+    expect(buildView(s, 0, opts).killFeed.at(-1)).toMatchObject({ weapon: 'Rocket' });
+  });
+
+  it('the Super Shotgun class: a shotgun primary shows its shells like any primary', () => {
+    const s = playing();
+    s.frame = frame({ cls: 'shotgun', weapon: 'shotgun', mag: 2, reserve: 8 });
+    expect(buildView(s, 0, opts).hud).toMatchObject({
+      ammoText: '2 / 8',
+      weaponText: 'Super Shotgun',
+      pistolText: 'Pistol 12 / 36',
+    });
     applyMessage(
       s,
       { t: 'event', kind: 'kill', killerId: 1, victimId: 2, weapon: 'shotgun', headshot: false },
@@ -367,6 +383,27 @@ describe('HUD', () => {
     expect(buildView(s, 1100, opts).hitMarker?.kind).toBe('kill');
     prune(s, 1400);
     expect(buildView(s, 1400, opts).hitMarker).toBeNull();
+  });
+
+  it('damage numbers from hitConfirm: merged per target, hidden by the setting and while dead', () => {
+    const s = playing();
+    const hc = (damage: number, at: number, killed = false) =>
+      applyMessage(
+        s,
+        { t: 'event', kind: 'hitConfirm', targetId: 2, damage, headshot: false, killed },
+        at,
+      );
+    expect(buildView(s, 0, opts).damageNumbers).toEqual([]);
+    hc(34, 1000);
+    hc(34, 1100);
+    expect(buildView(s, 1100, opts).damageNumbers).toMatchObject([{ text: '68', kind: 'body' }]);
+    expect(buildView(s, 1100, { ...opts, showDamageNumbers: false }).damageNumbers).toEqual([]);
+    hc(32, 1200, true);
+    expect(buildView(s, 1200, opts).damageNumbers).toMatchObject([{ text: '100', kind: 'kill' }]);
+    s.frame = frame({ alive: false });
+    expect(buildView(s, 1200, opts).damageNumbers).toEqual([]);
+    prune(s, 1900);
+    expect(s.damageNumbers).toEqual([]);
   });
 
   it('damage arcs point toward the attacker relative to my view', () => {

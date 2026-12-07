@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { HEALTH_PACK_BIT0 } from '@game/shared';
 import type { MapData } from '@game/shared';
-import { buildShotgunWorldModel } from './shotgunModel';
+import { buildRocketWorldModel } from './rocketModel';
 
 /** Pad radius in meters: about the walk-over radius, so the pad shows where to step. */
 export const PAD_RADIUS_M = 0.6;
@@ -14,8 +14,11 @@ const PAD_HEIGHT_M = 0.04;
 /** Height of the floating gun's middle above the pad, and how far it bobs. */
 const FLOAT_Y_M = 0.95;
 const BOB_M = 0.07;
-/** The floating gun is drawn larger than life (arena-shooter style), so it reads from across a map. */
-const ITEM_SCALE = 1.7;
+/**
+ * The floating gun (the Rocket Launcher since s13) is drawn larger than life (arena-shooter style), so
+ * it reads from across a map.
+ */
+const ITEM_SCALE = 1.4;
 const SPIN_RAD_PER_SEC = 1.6;
 const GLOW = '#ff8a2a';
 /** Health packs: red ring, white med kit (D169). */
@@ -73,7 +76,7 @@ export class PickupsView {
   private readonly ringOn = new THREE.MeshBasicMaterial({ color: GLOW });
   /** Dim while it is gone: the pad still marks the spot. */
   private readonly ringOff = new THREE.MeshBasicMaterial({ color: '#5a3a1e' });
-  private readonly gun = buildShotgunWorldModel();
+  private readonly gun = buildRocketWorldModel();
   private readonly healthOn = new THREE.MeshBasicMaterial({ color: HEALTH_GLOW });
   private readonly healthOff = new THREE.MeshBasicMaterial({ color: '#5a1e1e' });
   private readonly kitGeo = new THREE.BoxGeometry(KIT_W, KIT_H, KIT_D);
@@ -88,8 +91,8 @@ export class PickupsView {
 
   constructor() {
     this.group.name = 'weapon-pickups';
-    // A little self-light, so it reads in dark corners of the map. Neutral: a coloured glow turned the
-    // dark barrels the same orange-brown as the wood, and the gun read as a stick.
+    // A little self-light, so it reads in dark corners of the map. Neutral: a coloured glow made the
+    // dark gun read as a stick.
     const m = this.gun.material as THREE.MeshStandardMaterial;
     m.emissive = new THREE.Color('#ffffff');
     m.emissiveIntensity = 0.03;
@@ -110,7 +113,7 @@ export class PickupsView {
       // and tip the muzzle up a little so it reads as a gun from every side.
       const item = new THREE.Group();
       const g = this.gun.clone();
-      g.position.set(0, -0.03 * ITEM_SCALE, 0.15 * ITEM_SCALE);
+      g.position.set(0, -0.055 * ITEM_SCALE, 0.16 * ITEM_SCALE);
       g.scale.setScalar(ITEM_SCALE);
       const tilt = new THREE.Group();
       tilt.rotation.x = 0.35;

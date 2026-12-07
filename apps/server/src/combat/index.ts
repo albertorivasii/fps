@@ -1,9 +1,9 @@
 // Track D: server combat. Plugs into the room only through RoomHooks (no edits to the tick loop).
 // - onWeaponStep: lag-compensated hitscan and melee, damage, hitConfirm/damaged/kill events, stats.
-// - afterTick: thrown projectiles (grenade blasts, knife hits), shield regen, pickups, health packs,
+// - afterTick: projectiles (grenade and rocket blasts, knife hits), shield regen, pickups, health packs,
 //   drop despawn, then record lag-comp history.
 // - drops: snapshot entries. pickups: which map weapon pickups and health packs are on their pad.
-// - projectiles: the live thrown grenades and knives (v11).
+// - projectiles: the live thrown grenades and knives (v11) and rockets (v12).
 // Match rules (scoring, respawn timers, phases) belong to track E, reached through `onKill`.
 import {
   bodyZoneMultiplier,
@@ -15,6 +15,7 @@ import {
   MELEE,
   regenShield,
   TICK_DT,
+  weaponStats,
 } from '@game/shared';
 import type {
   KillWeapon,
@@ -47,6 +48,9 @@ export {
   ProjectileManager,
   blastDamage,
   blastHits,
+  rocketBlastHits,
+  rocketSplashDamage,
+  ROCKET_MAX_FLIGHT_TICKS,
   GRENADE_FUSE_TICKS,
   GRENADE_MAX_FLIGHT_TICKS,
   KNIFE_STUCK_TICKS,
@@ -167,6 +171,13 @@ export class Combat {
       // A pellet blast counts as one shot fired (and one hit if any pellet lands).
       this.book.row(s.id).shotsFired += 1;
       if (!s.alive) continue;
+      if (weaponStats(shot.weapon).projectile) {
+        // Rocket Launcher: the rocket flies on the server (afterTick); the shot entry only tells
+        // other clients to play the launch (no tracer, no hit distance).
+        this.projectiles.spawnRocket(s, shot, tick);
+        room.recordShot(s.id, shot, null);
+        continue;
+      }
       if (shot.pellets) {
         this.blast(room, s, shot, shot.pellets, at, tick);
         continue;
@@ -303,21 +314,28 @@ export class Combat {
     return r.dealt;
   }
 
-  /** Applies a grenade blast or a knife hit through the normal damage path (shields first). */
+  /**
+   * Applies a grenade or rocket blast or a knife hit through the normal damage path (shields
+   * first). A rocket that hurts anyone but its shooter counts as one shot hit.
+   */
   private projectileEvent(room: Room, ev: ProjectileEvent, tick: number): void {
     const owner = room.players.get(ev.ownerId)?.state;
     if (!owner) return;
     if (ev.type === 'explode') {
-      for (const h of ev.hits)
-        this.hit(
+      let hitOther = false;
+      for (const h of ev.hits) {
+        const dealt = this.hit(
           room,
           owner,
           { targetId: h.id, headshot: false, dist: h.dist },
           h.damage,
-          'grenade',
+          ev.weapon,
           tick,
           ev.pos,
         );
+        if (dealt > 0 && h.id !== owner.id) hitOther = true;
+      }
+      if (hitOther && ev.weapon === 'rocket') this.book.row(owner.id).shotsHit += 1;
     } else if (ev.type === 'knifeHit') {
       this.hit(
         room,

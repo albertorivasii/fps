@@ -64,7 +64,8 @@ describe('synth', () => {
 
   it('stays small (pre-rendered once at startup)', () => {
     const total = SOUND_IDS.reduce((n, id) => n + all[id].length, 0);
-    // Seconds of mono audio (6.4 before the v11 throwables added about 1.8 s, the explosion most).
-    expect(total / SR).toBeLessThan(8.5);
+    // Seconds of mono audio (6.4 before the v11 throwables added about 1.8 s, the explosion most;
+    // the v12 rocket launch adds 1.2 s).
+    expect(total / SR).toBeLessThan(9.6);
   });
 });

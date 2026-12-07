@@ -7,3 +7,4 @@ export * from './gamepadConfig';
 export * from './gamepad';
 export * from './padBindings';
 export * from './gamepadDriver';
+export * from './aimAssist';

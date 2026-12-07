@@ -2,31 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
   AMMO,
   HITBOX,
-  PICKUPS,
   SPECIAL_WEAPON,
   TOTAL_HP,
-  WEAPONS,
   WEAPON_IDS,
   DROP_WEAPON_IDS,
   CLASS_IDS,
-  secToTicks,
+  reserveCapRounds,
   weaponStats,
 } from '../config';
 import { Button } from '../protocol/buttons';
 import { DEG2RAD, viewDir } from '../math/vec3';
 import { applyDamage, damageAtRange } from './damage';
 import { hitboxesAt, raycastHitboxes } from './hitbox';
-import { SPECIAL_FULL_ROUNDS, fullSpecialAmmo, giveSpecialAmmo, pelletDirections } from './shotgun';
-import { clonePlayerState, createPlayerState, heldWeapon, spawnPlayer } from './state';
+import { pelletDirections } from './shotgun';
+import { createPlayerState, heldWeapon, spawnPlayer } from './state';
 import type { InputCmd, PlayerState, WeaponStepResult } from './types';
-import {
-  FIRE_INTERVAL_TICKS,
-  SWAP_TICKS,
-  activeAmmo,
-  currentSpreadDeg,
-  reloadTicks,
-  stepWeapon,
-} from './weapons';
+import { currentSpreadDeg, reloadTicks, stepWeapon } from './weapons';
 
 const SG = weaponStats('shotgun');
 const PELLETS = SG.pellets!;
@@ -51,12 +42,9 @@ function step(p: PlayerState, tick: number, buttons = 0): WeaponStepResult {
   p.prevButtons = c.buttons;
   return r;
 }
-/** A player holding a freshly picked-up shotgun, swap finished. */
+/** A player who spawned with the Super Shotgun class (s13: it is a primary). */
 function armed(id = 1): PlayerState {
-  const p = spawn(id);
-  expect(giveSpecialAmmo(p, fullSpecialAmmo(), 0)).toBe(SPECIAL_FULL_ROUNDS);
-  p.weapon.swapEndTick = null;
-  return p;
+  return spawnPlayer(createPlayerState(id, 'shotgun'), { x: 0, y: 0, z: 0 }, 0, 0);
 }
 
 /** Half a body width: a blast aimed this far to the side of the chest is centred on the body's edge. */
@@ -104,21 +92,19 @@ function blastStats(d: number, offsetX = 0, coneDeg: number = SG.hipSpreadDeg) {
 }
 
 describe('Super Shotgun config', () => {
-  it('is the last weapon id and the only special / fourth drop kind (wire indices stay stable)', () => {
+  it('is a class (index 3) and keeps weapon index 4 and drop index 3 (wire indices stay stable)', () => {
     expect(WEAPON_IDS.indexOf('shotgun')).toBe(4);
     expect(WEAPON_IDS.slice(0, 4)).toEqual(['sniper', 'ar', 'smg', 'pistol']);
-    expect(SPECIAL_WEAPON).toBe('shotgun');
-    expect(DROP_WEAPON_IDS).toEqual([...CLASS_IDS, 'shotgun']);
-    expect((CLASS_IDS as readonly string[]).includes('shotgun')).toBe(false);
+    expect(CLASS_IDS).toEqual(['sniper', 'ar', 'smg', 'shotgun']);
+    expect(DROP_WEAPON_IDS.indexOf('shotgun')).toBe(3);
+    expect(SPECIAL_WEAPON).not.toBe('shotgun');
   });
 
-  it('is a two-shell double barrel: one pull fires both, one spare mag, two blasts in all', () => {
+  it('is a two-shell double barrel: one pull fires both, 4 spare pairs at spawn', () => {
     expect(SG.magSize).toBe(2);
     expect(SG.roundsPerShot).toBe(2);
-    expect(SG.spareMags).toBe(1);
-    expect(SPECIAL_FULL_ROUNDS).toBe(4);
-    expect(SPECIAL_FULL_ROUNDS / SG.roundsPerShot!).toBe(2);
-    expect(fullSpecialAmmo()).toEqual({ mag: 2, reserve: 2 });
+    expect(SG.spareMags).toBe(4);
+    expect(reserveCapRounds('shotgun')).toBe(8);
     expect(SG.fireMode).toBe('semi');
   });
 
@@ -135,17 +121,12 @@ describe('Super Shotgun config', () => {
     expect(SG.falloff).not.toBeNull();
   });
 
-  it('respawns the map pickup 60 s after it is taken', () => {
-    expect(PICKUPS.shotgun.respawnSec).toBe(60);
-    expect(secToTicks(PICKUPS.shotgun.respawnSec)).toBe(3600);
-    expect(PICKUPS.maxPerMap).toBe(8);
-  });
-
-  it('leaves the four class/sidearm guns as single-ray guns', () => {
+  it('leaves the other class/sidearm guns as single-ray guns with the 3-mag cap', () => {
     for (const id of ['sniper', 'ar', 'smg', 'pistol'] as const) {
       const s = weaponStats(id);
       expect(s.pellets).toBeUndefined();
       expect(s.roundsPerShot).toBeUndefined();
+      expect(reserveCapRounds(id)).toBe(s.magSize * 3);
     }
     expect(AMMO.reserveCapMags).toBe(3);
   });
@@ -326,147 +307,36 @@ describe('blast damage by range (standing target, real hitboxes, 1,200 blasts pe
   });
 });
 
-describe('special slot in the weapon state machine', () => {
-  it('a new life has no special gun, and the select key does nothing without one', () => {
-    const p = spawn();
-    expect(p.weapon.specialAmmo).toBeNull();
-    step(p, 0, Button.SelectSpecial);
+describe('Super Shotgun as a class (s13)', () => {
+  it('spawns in the primary slot with 2 loaded + 4 x 2 spare, no special gun', () => {
+    const p = armed();
+    expect(p.weapon.primary).toBe('shotgun');
     expect(p.weapon.active).toBe('primary');
-    expect(heldWeapon(p)).toBe('ar');
-  });
-
-  it('picking it up switches to it (swap time) and keeps the primary and pistol untouched', () => {
-    const p = spawn();
-    const primary = { ...p.weapon.primaryAmmo };
-    const pistol = { ...p.weapon.pistolAmmo };
-    p.weapon.reloadEndTick = 500; // mid-reload of the primary: cancelled by the swap
-    expect(giveSpecialAmmo(p, fullSpecialAmmo(), 100)).toBe(4);
-    expect(p.weapon.active).toBe('special');
     expect(heldWeapon(p)).toBe('shotgun');
-    expect(p.weapon.swapEndTick).toBe(100 + SWAP_TICKS);
-    expect(p.weapon.reloadEndTick).toBeNull();
-    expect(p.weapon.primary).toBe('ar');
-    expect(p.weapon.primaryAmmo).toEqual(primary);
-    expect(p.weapon.pistolAmmo).toEqual(pistol);
-    expect(activeAmmo(p)).toEqual({ mag: 2, reserve: 2 });
-    // Can't fire until the swap is over.
-    expect(step(p, 101, Button.Fire).shots).toHaveLength(0);
-    p.prevButtons = 0;
-    expect(step(p, 100 + SWAP_TICKS, Button.Fire).shots).toHaveLength(1);
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 8 });
+    expect(p.weapon.specialAmmo).toBeNull();
   });
 
-  it('tops a carried gun up to two blasts, and takes nothing when full', () => {
-    const p = armed();
-    expect(giveSpecialAmmo(p, fullSpecialAmmo(), 10)).toBe(0); // full: the item stays
-    p.weapon.specialAmmo = { mag: 2, reserve: 0 };
-    expect(giveSpecialAmmo(p, fullSpecialAmmo(), 10)).toBe(2);
-    expect(p.weapon.specialAmmo).toEqual({ mag: 2, reserve: 2 });
-    p.weapon.specialAmmo = { mag: 0, reserve: 2 };
-    expect(giveSpecialAmmo(p, { mag: 1, reserve: 0 }, 10)).toBe(1);
-    expect(p.weapon.specialAmmo).toEqual({ mag: 0, reserve: 3 });
-    const dead = spawn(9);
-    dead.alive = false;
-    expect(giveSpecialAmmo(dead, fullSpecialAmmo(), 10)).toBe(0);
-    expect(dead.weapon.specialAmmo).toBeNull();
-  });
-
-  it('one pull fires both shells as a single blast, then it reloads on its own', () => {
-    const p = armed();
-    const r = step(p, 10, Button.Fire);
-    expect(r.shots).toHaveLength(1);
-    expect(r.shots[0]!.weapon).toBe('shotgun');
-    expect(r.shots[0]!.pellets).toHaveLength(PELLETS);
-    expect(p.weapon.specialAmmo).toEqual({ mag: 0, reserve: 2 });
-    expect(p.weapon.shotIndex).toBe(1);
-    // Holding or re-pressing fire can't shoot an empty gun; the break-open reload starts by itself.
-    const next = step(p, 11, 0);
-    expect(next.reloadStarted).toBe(true);
-    expect(p.weapon.reloadEndTick).toBe(11 + reloadTicks('shotgun'));
-    for (let t = 12; t < 11 + reloadTicks('shotgun'); t++)
-      expect(step(p, t, t % 2 ? Button.Fire : 0).shots).toHaveLength(0);
-    expect(step(p, 11 + reloadTicks('shotgun'), 0).reloadFinished).toBe(true);
-    expect(p.weapon.specialAmmo).toEqual({ mag: 2, reserve: 0 });
-  });
-
-  it('two blasts in all, then the gun is removed and the primary comes back', () => {
+  it('fires five blasts from a fresh spawn, reloading between them, then swaps to the pistol', () => {
     const p = armed();
     let blasts = 0;
-    let t = 10;
-    let removedAt = -1;
-    let lastBlastAt = -1;
-    for (; t < 10 + 60 * 8; t++) {
-      // Tap fire every 4th tick.
+    for (let t = 10; t < 10 + 60 * 12; t++) {
       const r = step(p, t, t % 4 === 0 ? Button.Fire : 0);
-      if (r.shots.some((sh) => sh.weapon === 'shotgun')) {
-        blasts += r.shots.length;
-        lastBlastAt = t;
-      }
-      if (p.weapon.specialAmmo === null && removedAt < 0) removedAt = t;
+      blasts += r.shots.filter((sh) => sh.weapon === 'shotgun').length;
     }
-    expect(blasts).toBe(2);
-    // The second blast needs the reload first.
-    expect(lastBlastAt).toBeGreaterThanOrEqual(10 + reloadTicks('shotgun'));
-    // Spent: it stays in hand for the fire interval (so the kick is seen), then it is gone.
-    expect(removedAt).toBe(lastBlastAt + FIRE_INTERVAL_TICKS.shotgun);
-    expect(p.weapon.active).toBe('primary');
-    expect(heldWeapon(p)).toBe('ar');
-    // Class ammo is separate: the primary only lost what was fired with it after the swap back.
-    const arFired = p.weapon.shotIndex - 2;
-    expect(p.weapon.primaryAmmo.mag + p.weapon.primaryAmmo.reserve).toBe(
-      WEAPONS.ar.magSize * (1 + WEAPONS.ar.spareMags) - arFired,
-    );
-    // Gone for good: the select key no longer brings it back.
-    p.weapon.swapEndTick = null;
-    step(p, t + 1, Button.SelectSpecial);
-    expect(p.weapon.active).toBe('primary');
+    expect(blasts).toBe(5);
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 0 });
+    // Out of shells: like any primary it stays carried and the pistol comes up (doc 09).
+    expect(p.weapon.primary).toBe('shotgun');
+    expect(p.weapon.active).toBe('pistol');
   });
 
-  it('is removed even if the player switched away after the last blast', () => {
+  it('reloads both shells in one break-open reload', () => {
     const p = armed();
-    p.weapon.specialAmmo = { mag: 2, reserve: 0 };
     step(p, 10, Button.Fire);
-    step(p, 11, Button.SelectPistol);
-    expect(p.weapon.active).toBe('pistol');
-    for (let t = 12; t <= 10 + FIRE_INTERVAL_TICKS.shotgun; t++) step(p, t, 0);
-    expect(p.weapon.specialAmmo).toBeNull();
-    expect(p.weapon.active).toBe('pistol');
-  });
-
-  it('key 3 selects it, and switch-weapon cycles primary → pistol → special → primary', () => {
-    const p = armed();
-    const press = (t: number, b: number) => {
-      p.weapon.swapEndTick = null;
-      step(p, t, b);
-      step(p, t + 1, 0);
-    };
-    press(10, Button.SelectPrimary);
-    expect(p.weapon.active).toBe('primary');
-    press(20, Button.SelectSpecial);
-    expect(p.weapon.active).toBe('special');
-    press(30, Button.SwitchWeapon);
-    expect(p.weapon.active).toBe('primary');
-    press(40, Button.SwitchWeapon);
-    expect(p.weapon.active).toBe('pistol');
-    press(50, Button.SwitchWeapon);
-    expect(p.weapon.active).toBe('special');
-    // Without the gun the cycle is the old two-way swap.
-    const q = spawn();
-    const pressQ = (t: number) => {
-      q.weapon.swapEndTick = null;
-      step(q, t, Button.SwitchWeapon);
-      step(q, t + 1, 0);
-    };
-    pressQ(10);
-    expect(q.weapon.active).toBe('pistol');
-    pressQ(20);
-    expect(q.weapon.active).toBe('primary');
-  });
-
-  it('survives a deep copy (prediction replay)', () => {
-    const p = armed();
-    const c = clonePlayerState(p);
-    expect(c.weapon.specialAmmo).toEqual(p.weapon.specialAmmo);
-    c.weapon.specialAmmo!.mag = 0;
-    expect(p.weapon.specialAmmo!.mag).toBe(2);
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 8 });
+    expect(step(p, 11, 0).reloadStarted).toBe(true);
+    expect(step(p, 11 + reloadTicks('shotgun'), 0).reloadFinished).toBe(true);
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 6 });
   });
 });

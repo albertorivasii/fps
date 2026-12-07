@@ -162,7 +162,7 @@ describe('validateMap: weapon pickups', () => {
   // 60 x 60 m: spawns sit at x = ±18, ±6 and z = ±18, 0, so (0, 0, 9) is 10.8 m from the nearest.
   const big = (): MapData => baseMap(30, 30);
   const withPickup = (pos: Vec3, map = big()): MapData => {
-    map.weaponPickups = [{ weapon: 'shotgun', pos }];
+    map.weaponPickups = [{ weapon: 'rocket', pos }];
     return map;
   };
 
@@ -232,17 +232,17 @@ describe('validateMap: weapon pickups', () => {
 
   it('rejects an unknown weapon, a bad position, a non-array, and more than 8 pickups', () => {
     const unknown = withPickup([0, 0, 9]);
-    (unknown.weaponPickups![0] as { weapon: string }).weapon = 'rocket';
-    expect(validateMap(unknown).errors.some((e) => /unknown weapon "rocket"/.test(e))).toBe(true);
+    (unknown.weaponPickups![0] as { weapon: string }).weapon = 'shotgun'; // s13: a class now, no longer a pickup
+    expect(validateMap(unknown).errors.some((e) => /unknown weapon "shotgun"/.test(e))).toBe(true);
     const bad = big();
-    bad.weaponPickups = [{ weapon: 'shotgun', pos: [0, Number.NaN, 9] }];
+    bad.weaponPickups = [{ weapon: 'rocket', pos: [0, Number.NaN, 9] }];
     expect(validateMap(bad).errors.some((e) => /weapon pickup #0: bad pos/.test(e))).toBe(true);
     const notArray = big();
-    (notArray as unknown as { weaponPickups: unknown }).weaponPickups = { weapon: 'shotgun' };
+    (notArray as unknown as { weaponPickups: unknown }).weaponPickups = { weapon: 'rocket' };
     expect(validateMap(notArray).errors).toContain('weaponPickups must be an array');
     const many = big();
     many.weaponPickups = Array.from({ length: 9 }, () => ({
-      weapon: 'shotgun' as const,
+      weapon: 'rocket' as const,
       pos: [0, 0, 9] as Vec3,
     }));
     expect(validateMap(many).errors.some((e) => /9 weapon pickups \(at most 8\)/.test(e))).toBe(

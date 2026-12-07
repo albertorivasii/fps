@@ -1,6 +1,6 @@
 # 08 — Weapons
 
-**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), or SMG (short). Everyone also carries a Pistol, can melee, and spawns with one sticky grenade and one throwing knife (see Throwables below). All guns are hitscan. Headshots multiply damage, a sniper shot from the bottom of the chest up kills, and a melee hit removes 100 HP (a full shield and half the health).
+**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), SMG (short), or Super Shotgun (close; a class since s13). Everyone also carries a Pistol, can melee, and spawns with one sticky grenade and one throwing knife (see Throwables below). All guns are hitscan except the Rocket Launcher map pickup, which fires a server-simulated rocket. Headshots multiply damage, a sniper shot from the bottom of the chest up kills, and a melee hit removes 100 HP (a full shield and half the health).
 
 ## Stat table (`packages/shared/src/config/weapons.ts`)
 
@@ -129,9 +129,9 @@ The chest line sits 45% of the way from the waist to the shoulders (`bodyTop`) i
 
 **Reloading (D146).** Every gun starts reloading by itself as soon as the magazine can't fire, as long as you aren't sprinting. If you run dry and sprint, it starts on the tick the sprint ends. The SMG (`reloadWhileSprinting`) can start and finish a reload while sprinting; the other guns still cancel a reload when you sprint.
 
-## Super Shotgun (map pickup)
+## Super Shotgun (class)
 
-A fifth gun that no class owns: it is picked up on the map (see [09](09-ammo-and-pickups.md)) and sits in a third **special** slot next to the primary and the pistol. It is a separate entry in `WEAPONS` with its own optional fields (`pellets`, `roundsPerShot`); the other four weapons don't set them and behave as before.
+The fourth class (s13; it was the map pickup in the special slot before, D140). Pick it like any primary: it spawns in the primary slot with 2 shells loaded and **4 spare pairs** (8 shells, five blasts), reloads and refills from same-class drops like any primary (reserve cap 4 mags), runs dry to the pistol, and drops on death as a class drop ([09](09-ammo-and-pickups.md)). Its damage and cone are unchanged (D162). It has its own optional fields in `WEAPONS` (`pellets`, `roundsPerShot`); the other guns don't set them.
 
 | Stat | Value |
 |---|---|
@@ -140,9 +140,9 @@ A fifth gun that no class owns: it is picked up on the map (see [09](09-ammo-and
 | Cone | 3° half-angle from the hip, 2.75° aimed (D162; D147 3.5° / 3°, D146 4° / 3.5°, before that 6° / 5°). Fixed: moving, jumping, crouching and firing don't change it |
 | Falloff | full damage to 10 m, falling in a line to ×0.25 at 20 m and beyond (D162; D147 8 → 20 m at ×0.3) |
 | Headshots | none: multiplier 1.0, and a blast is never reported as a headshot |
-| Shells | 2 in the gun, one pull fires both. 1 spare pair. So **2 blasts** per pickup |
+| Shells | 2 in the gun, one pull fires both. 4 spare pairs at spawn (s13; 1 as the old pickup). So **5 blasts** per life before drops |
 | Reload | 1.2 s break-open (D147; was 1.5 s), starts by itself after each blast. Cancelled by a swap like any reload |
-| Fire interval | 0.6 s (only matters as the time the empty gun stays in hand before it is removed) |
+| Fire interval | 0.6 s (the break-open reload is what limits it) |
 | ADS | 0.2 s, no zoom (×1.0) |
 | View kick | 5° up per blast, 0.8° random yaw, recovers at 14°/s |
 | Move speed | ×1.00 |
@@ -171,6 +171,29 @@ A centred blast always kills to 10 m; an edge-of-body blast does at least 126 to
 The kill line is tuned against **150** total HP (shields are being cut to 50). The tests read the limit from `TOTAL_HP` and cap it at 150, so they hold before and after that change. With today's 200 HP the guaranteed kill ends at about 4 m.
 
 **Feedback.** One blast counts as one shot fired and, if any pellet lands, one hit, for accuracy stats. Each victim gets one `damaged` event and the shooter one `hitConfirm` per victim with the summed damage: never one message per pellet.
+
+## Rocket Launcher (map pickup, s13)
+
+The map pickup in the third **special** slot (key `3`, joins the Q cycle), replacing the Super Shotgun there: same pads, same 60 s respawn ([09](09-ammo-and-pickups.md)). `WEAPONS.rocket` holds the handling; `ROCKET` in `config/throwables.ts` holds the rocket.
+
+| Stat | Value |
+|---|---|
+| Rockets | 1 loaded + 2 spare = **3** per pickup; removed 1 s after the last |
+| Reload | 2.5 s, starts by itself when empty |
+| Fire interval | 1 s (semi) |
+| ADS | 0.25 s, zoom ×1.5, iron sights over the tube |
+| Spread | none: the rocket leaves along the crosshair |
+| View kick | 3° per shot |
+| Move speed | ×0.9 |
+
+**The rocket** is a server-simulated projectile (the throwables system, kind `rocket` on the wire since protocol v12): launched from the eye along the aim at **35 m/s**, no gravity and no inherited velocity, swept every 60 Hz tick against the map and the current hitboxes grown by 0.15 m (no lag compensation, like throwables; never the shooter). It explodes on the first wall, floor or player it touches, or in the air after **3 s**.
+
+- **Direct hit:** the player it touches takes **150** (a kill from a full 150 HP) **plus** the splash, as one hit.
+- **Splash:** radius **4.5 m**, **120** within 1 m, linear to **15** at 4.5 m, measured to the nearest point of the body core like the grenade. Same occlusion rule as the grenade: no damage only when both the body-centre and head lines are blocked.
+- **Self-damage:** the shooter takes **50%** of the splash they are in (a rocket at your own feet: 60). A self-kill is a death with no credit. No knockback (no rocket jumping).
+- Kill feed `Killer [Rocket] Victim` (kill weapon `rocket`). A rocket is one shot fired, and one hit if it hurts anyone but the shooter.
+
+**Look and sound (client).** Launcher: a low-poly olive tube with a flared muzzle, pistol grip and front grip from primitives (`render/rocketModel.ts`, vertex colours, one mesh; no asset or texture), held by remote players, floating on the pad and lying as a drop. Rocket: a dark body with an additive glowing tail, no smoke. No tracer: the muzzle flash only, then the rocket from the snapshots. The explosion is the grenade's flash, light pulse, camera shake and sound. Launch: a synthesized pop, thump and hiss, louder than any gun. The offline sandbox gives and fires the launcher but has no rockets (it doesn't simulate projectiles).
 
 ## Throwables (sticky grenade, throwing knife)
 

@@ -137,6 +137,18 @@ User goal: sticky grenade, throwing knife, faster slide, mantle through windows,
 
 **State:** 1040 tests pass; typecheck, lint, build green (macOS). **Open:** nothing seen in a browser yet (grenade/knife meshes, explosion, vault camera, rebind UI); the `?offline` sandbox doesn't simulate projectiles; no remote throw or vault animation.
 
+## Session 11 (2026-12-07): aim assist, shotgun class + rocket launcher, damage numbers — MR open, not merged
+
+User goal: controller aim assist (modest), Super Shotgun as a spawn class with 4 spare mags, Rocket Launcher as the map pickup, damage numbers on hit markers. Three subagents in worktrees, combined on `track/s13-integration`, opened as a Gitea PR; **don't merge until the user says**.
+
+| Branch | What | Notes |
+|---|---|---|
+| `track/s13-aim-assist` | Pad slowdown + tracking, toggle and strength | D180–D181 |
+| `track/s13-weapons` | Shotgun class, rocket launcher pickup, protocol v12 | D184–D186 |
+| `track/s13-damage-numbers` | Damage numbers beside the hit marker | D182–D183 |
+
+**State:** 1108 tests pass; typecheck, lint, build green (macOS). **Open:** nothing seen in a browser or on a real pad; aim assist strength untuned by play; the offline sandbox doesn't simulate rockets.
+
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
 2. **Integration playtest:** 2–6 browser tabs on Desert Outpost, a full match from lobby to results.

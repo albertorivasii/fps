@@ -1,16 +1,15 @@
-// Super Shotgun on the server: the map pickup and its 90 s timer, the special slot, blast resolution
-// and its aggregated events, death drops, and what a joining client sees. Runs the real Room.
+// Map pickup and special slot on the server (s13: the Rocket Launcher; the Super Shotgun is now a
+// class): the pickup and its 60 s timer, Super Shotgun blast resolution and its aggregated events,
+// death drops, and what a joining client sees. Runs the real Room.
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   Button,
   DEG2RAD,
-  FIRE_INTERVAL_TICKS,
   HEALTH,
   HEALTH_PACKS,
   HEALTH_PACK_BIT0,
   PHASES,
   PICKUPS,
-  SPECIAL_FULL_ROUNDS,
   SWAP_TICKS,
   TOTAL_HP,
   WEAPONS,
@@ -23,7 +22,6 @@ import {
   reloadTicks,
   secToTicks,
   spawnPlayer,
-  weaponStats,
 } from '@game/shared';
 import type { ClassId, MapData, PlayerState, Snapshot } from '@game/shared';
 import { FfaMode } from '../match/FfaMode';
@@ -36,7 +34,7 @@ import { DROP_DESPAWN_TICKS } from './drops';
 
 beforeAll(() => initPhysics());
 
-const RESPAWN_TICKS = secToTicks(PICKUPS.shotgun.respawnSec);
+const RESPAWN_TICKS = secToTicks(PICKUPS.rocket.respawnSec);
 /** Weapon pickup bits only (v10: health packs use bits 8..15). Absent = none. */
 const wbits = (n: number | undefined): number | undefined => (n ?? 0) & 0xff || undefined;
 const MAP = 'desert-outpost';
@@ -105,7 +103,16 @@ const moveTo = (s: PlayerState, x: number, z: number, y = 0) => {
 };
 const snapshots = (c: FakeConn): Snapshot[] => c.of('snapshot');
 const lastSnap = (c: FakeConn): Snapshot => snapshots(c).at(-1)!;
-/** Hands `p` a full shotgun, ready to fire. */
+/** Makes the Super Shotgun `p`'s primary (s13 class), full and in hand. */
+function armShotgun(p: RoomPlayer) {
+  const w = p.state.weapon;
+  w.primary = 'shotgun';
+  w.primaryAmmo = { mag: WEAPONS.shotgun.magSize, reserve: WEAPONS.shotgun.magSize * 4 };
+  w.active = 'primary';
+  w.swapEndTick = null;
+  w.reloadEndTick = null;
+}
+/** Hands `p` a full rocket launcher in the special slot, ready to fire. */
 function arm(p: RoomPlayer, tickNow: number) {
   giveSpecialAmmo(p.state, fullSpecialAmmo(), tickNow);
   p.state.weapon.swapEndTick = null;
@@ -115,8 +122,8 @@ describe('WeaponPickups (unit)', () => {
   const map: MapData = {
     ...maps['test-box'],
     weaponPickups: [
-      { weapon: 'shotgun', pos: [0, 0, 0] },
-      { weapon: 'shotgun', pos: [10, 0, 0] },
+      { weapon: 'rocket', pos: [0, 0, 0] },
+      { weapon: 'rocket', pos: [10, 0, 0] },
     ],
   };
   const at = (id: number, x: number, z: number, y = 0): PlayerState =>
@@ -134,11 +141,11 @@ describe('WeaponPickups (unit)', () => {
     const wp = new WeaponPickups();
     const p = at(1, 0.6, 0.6); // 0.85 m away: inside the 1 m radius
     const taken = wp.update(map, [p], 1000);
-    expect(taken).toEqual([{ playerId: 1, index: 0, weapon: 'shotgun' }]);
-    expect(p.weapon.specialAmmo).toEqual({ mag: 2, reserve: 2 });
-    expect(heldWeapon(p)).toBe('shotgun');
+    expect(taken).toEqual([{ playerId: 1, index: 0, weapon: 'rocket' }]);
+    expect(p.weapon.specialAmmo).toEqual({ mag: 1, reserve: 2 });
+    expect(heldWeapon(p)).toBe('rocket');
     expect(wp.bits(1000)).toBe(0b10);
-    expect(pickupRespawnTicks('shotgun')).toBe(RESPAWN_TICKS);
+    expect(pickupRespawnTicks('rocket')).toBe(RESPAWN_TICKS);
     expect(RESPAWN_TICKS).toBe(60 * 60);
     expect(wp.availableAtTick(0)).toBe(1000 + RESPAWN_TICKS);
     expect(wp.isPresent(0, 1000 + RESPAWN_TICKS - 1)).toBe(false);
@@ -156,15 +163,15 @@ describe('WeaponPickups (unit)', () => {
     expect(wp.bits(5)).toBe(0b11);
   });
 
-  it('a full player leaves it; one who is short tops up to two blasts and consumes it', () => {
+  it('a full player leaves it; one who is short tops up to three rockets and consumes it', () => {
     const wp = new WeaponPickups();
     const p = at(1, 0, 0);
     giveSpecialAmmo(p, fullSpecialAmmo(), 0);
     expect(wp.update(map, [p], 10)).toEqual([]);
     expect(wp.isPresent(0, 10)).toBe(true);
-    p.weapon.specialAmmo = { mag: 2, reserve: 0 };
+    p.weapon.specialAmmo = { mag: 1, reserve: 0 };
     expect(wp.update(map, [p], 11)).toHaveLength(1);
-    expect(p.weapon.specialAmmo).toEqual({ mag: 2, reserve: 2 });
+    expect(p.weapon.specialAmmo).toEqual({ mag: 1, reserve: 2 });
     expect(wp.isPresent(0, 11)).toBe(false);
     expect(wp.availableAtTick(0)).toBe(11 + RESPAWN_TICKS);
   });
@@ -192,7 +199,7 @@ describe('WeaponPickups (unit)', () => {
 });
 
 describe('map pickup through the room', () => {
-  it('is on its pad in snapshots, taken by walking over it, and back 90 s later to the tick', () => {
+  it('is on its pad in snapshots, taken by walking over it, and back 60 s later to the tick', () => {
     const h = harness();
     const A = addAt(h, PAD[0] + 5, PAD[2]);
     const B = addAt(h, PAD[0] + 5, PAD[2] + 12);
@@ -204,7 +211,7 @@ describe('map pickup through the room', () => {
     const takenAt = h.tick;
     tick(h);
     const s = A.p.state;
-    expect(s.weapon.specialAmmo).toEqual({ mag: 2, reserve: 2 });
+    expect(s.weapon.specialAmmo).toEqual({ mag: 1, reserve: 2 });
     expect(s.weapon.active).toBe('special');
     expect(s.weapon.swapEndTick).toBe(takenAt + SWAP_TICKS);
     // The class primary and the pistol are untouched.
@@ -217,44 +224,44 @@ describe('map pickup through the room', () => {
     const mine = lastSnap(A.conn);
     expect(wbits(mine.pickups)).toBeUndefined(); // absent = taken
     const own = mine.players.find((p) => p.own)!;
-    expect(own.weapon).toBe('shotgun');
-    expect(own.own!.special).toEqual({ mag: 2, reserve: 2 });
+    expect(own.weapon).toBe('rocket');
+    expect(own.own!.special).toEqual({ mag: 1, reserve: 2 });
     // Others see the gun in hand, but not the ammo.
     const seenByB = lastSnap(B.conn).players.find((p) => p.id === A.p.id)!;
-    expect(seenByB.weapon).toBe('shotgun');
+    expect(seenByB.weapon).toBe('rocket');
     expect(seenByB.own).toBeUndefined();
 
     // Standing on the empty pad does nothing; step off it.
     moveTo(s, PAD[0] + 5, PAD[2]);
     while (h.tick < takenAt + RESPAWN_TICKS) tick(h);
-    // h.tick === takenAt + 5400 has not run yet: the last tick simulated is one short of 90 s.
+    // h.tick === takenAt + 3600 has not run yet: the last tick simulated is one short of 60 s.
     expect(h.combat.pickupBits(h.room, h.tick - 1) & 0xff).toBe(0);
     expect(
       snapshots(A.conn)
         .filter((x) => x.tick > takenAt)
         .every((x) => !wbits(x.pickups)),
     ).toBe(true);
-    tick(h); // tick takenAt + 5400
+    tick(h); // tick takenAt + 3600
     expect(h.combat.pickupBits(h.room, takenAt + RESPAWN_TICKS) & 0xff).toBe(1);
     idle(h, 2);
     expect(wbits(lastSnap(A.conn).pickups)).toBe(1);
     const firstBack = snapshots(B.conn).find((x) => x.tick > takenAt && wbits(x.pickups) === 1)!;
-    // Snapshots go out every 2nd tick: the first one at or after the 90 s mark carries it.
+    // Snapshots go out every 2nd tick: the first one at or after the 60 s mark carries it.
     const due = takenAt + RESPAWN_TICKS;
     expect(firstBack.tick).toBe(due + (due % 2));
   });
 
-  it('a full carrier walks over it without taking it; after one blast it tops them up', () => {
+  it('a full carrier walks over it without taking it; after one rocket it tops them up', () => {
     const h = harness();
     const A = addAt(h, PAD[0] + 5, PAD[2]);
     arm(A.p, h.tick);
     moveTo(A.p.state, PAD[0], PAD[2], PAD[1]);
     idle(h, 3);
     expect(h.combat.pickupBits(h.room, h.tick) & 0xff).toBe(1);
-    expect(A.p.state.weapon.specialAmmo).toEqual({ mag: 2, reserve: 2 });
-    A.p.state.weapon.specialAmmo = { mag: 0, reserve: 2 };
+    expect(A.p.state.weapon.specialAmmo).toEqual({ mag: 1, reserve: 2 });
+    A.p.state.weapon.specialAmmo = { mag: 0, reserve: 1 };
     tick(h);
-    expect(A.p.state.weapon.specialAmmo).toEqual({ mag: 0, reserve: 4 });
+    expect(A.p.state.weapon.specialAmmo).toEqual({ mag: 0, reserve: 3 });
     expect(h.combat.pickupBits(h.room, h.tick) & 0xff).toBe(0);
   });
 
@@ -297,7 +304,7 @@ describe('map pickup through the room', () => {
     run(2);
     expect(snapshots(cc).length).toBeGreaterThan(0);
     expect(snapshots(cc).every((s) => wbits(s.pickups) === undefined)).toBe(true);
-    expect(lastSnap(cc).players.find((p) => p.id === a.id)!.weapon).toBe('shotgun');
+    expect(lastSnap(cc).players.find((p) => p.id === a.id)!.weapon).toBe('rocket');
 
     // A joiner after the respawn sees it back.
     moveTo(a.state, PAD[0] + 6, PAD[2]);
@@ -307,7 +314,7 @@ describe('map pickup through the room', () => {
     run(2);
     expect(wbits(snapshots(cd)[0]!.pickups)).toBe(1);
 
-    // Taken again, then the match ends and a new one starts: it is back without waiting 90 s.
+    // Taken again, then the match ends and a new one starts: it is back without waiting 60 s.
     moveTo(a.state, PAD[0], PAD[2], PAD[1]);
     a.state.weapon.specialAmmo = null;
     run(2);
@@ -329,7 +336,7 @@ describe('blast through the room (lag-compensated pellets, aggregated events)', 
     const B = addAt(h, T.x, T.z, 0);
     A.p.state.yaw = Math.atan2(d * u, d * u); // toward (-x, -z)
     idle(h, 2);
-    arm(A.p, h.tick);
+    armShotgun(A.p);
     const pitch = Math.atan2(CHEST_Y - EYE_Y, d);
     return { h, A, B, pitch };
   }
@@ -360,7 +367,7 @@ describe('blast through the room (lag-compensated pellets, aggregated events)', 
     expect(h.kills).toHaveLength(1);
     expect(h.kills[0]!.weapon).toBe('shotgun');
     // Both shells went with the one pull.
-    expect(A.p.state.weapon.specialAmmo).toEqual({ mag: 0, reserve: 2 });
+    expect(A.p.state.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 8 });
     expect(h.combat.stats(A.p.id)).toMatchObject({
       shotsFired: 1,
       shotsHit: 1,
@@ -427,119 +434,127 @@ describe('blast through the room (lag-compensated pellets, aggregated events)', 
     expect(h.combat.stats(A.p.id)).toMatchObject({ shotsFired: 1, shotsHit: 1 });
   });
 
-  it('two blasts in all: reload between them, then the gun is gone and the primary is back', () => {
+  it('five blasts from a full class loadout, reloading between them, then the pistol comes up', () => {
     const { h, A, pitch } = duel(20);
     const s = A.p.state;
     tick(h, A.p, { buttons: Button.Fire, pitch });
-    expect(s.weapon.specialAmmo).toEqual({ mag: 0, reserve: 2 });
+    expect(s.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 8 });
     // Tapping fire during the break-open reload does nothing.
     const reloadEnds = h.tick + reloadTicks('shotgun');
     while (h.tick < reloadEnds) {
       tick(h, A.p, { buttons: h.tick % 2 ? Button.Fire : 0, pitch });
       expect(s.weapon.shotIndex).toBe(1);
     }
-    while (s.weapon.shotIndex < 2) tick(h, A.p, { buttons: h.tick % 2 ? Button.Fire : 0, pitch });
-    expect(s.weapon.shotIndex).toBe(2);
-    expect(s.weapon.specialAmmo).toEqual({ mag: 0, reserve: 0 });
-    const lastBlast = h.tick - 1;
-    while (h.tick <= lastBlast + FIRE_INTERVAL_TICKS.shotgun) tick(h, A.p, { pitch });
-    expect(s.weapon.specialAmmo).toBeNull();
-    expect(s.weapon.active).toBe('primary');
-    expect(heldWeapon(s)).toBe('ar');
-    expect(h.combat.stats(A.p.id)!.shotsFired).toBe(2);
-    idle(h, 2);
-    const own = lastSnap(A.conn).players.find((p) => p.own)!;
-    expect(own.weapon).toBe('ar');
-    expect(own.own!.special).toBeUndefined();
-    expect(SPECIAL_FULL_ROUNDS / weaponStats('shotgun').roundsPerShot!).toBe(2);
+    while (s.weapon.shotIndex < 5) tick(h, A.p, { buttons: h.tick % 2 ? Button.Fire : 0, pitch });
+    expect(s.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 0 });
+    idle(h, 1);
+    tick(h, A.p, { pitch });
+    expect(s.weapon.primary).toBe('shotgun');
+    expect(s.weapon.active).toBe('pistol');
+    expect(h.combat.stats(A.p.id)!.shotsFired).toBe(5);
   });
 });
 
 describe('ammo sources and drops', () => {
-  it('class ammo pickups never refill it: walking over a same-class drop only fills the primary', () => {
+  it('a Super Shotgun class drop refills a shotgun player up to 4 spare pairs', () => {
+    const h = harness('test-box');
+    const A = addAt(h, 0, 0, 0, 'shotgun');
+    const s = A.p.state;
+    expect(s.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 8 });
+    s.weapon.primaryAmmo = { mag: 0, reserve: 2 };
+    h.combat.dropManager.add('shotgun', { x: 0, y: 0, z: 0 }, { mag: 2, reserve: 8 }, 12, h.tick);
+    idle(h, 3);
+    // Takes 6 to reach the 8-shell cap (4 mags, not the usual 3); the drop keeps the rest.
+    expect(s.weapon.primaryAmmo.reserve).toBe(8);
+    const left = h.combat.dropManager.list().find((d) => d.cls === 'shotgun')!;
+    expect(left.ammo.mag + left.ammo.reserve).toBe(4);
+  });
+
+  it('a dead shotgun player drops the shotgun as a class drop (2 shells minimum when empty)', () => {
+    const h = harness('test-box');
+    const A = addAt(h, 0, 0, 0, 'shotgun');
+    A.p.state.weapon.primaryAmmo = { mag: 0, reserve: 0 };
+    h.combat.dropManager.dropOnDeath(h.room.world, A.p.state, h.tick);
+    A.p.state.alive = false;
+    const d = h.combat.dropManager.list();
+    expect(d.map((x) => x.cls)).toEqual(['shotgun']);
+    expect(d[0]!.ammo).toEqual({ mag: 2, reserve: 0 });
+    expect(d[0]!.pistolRounds).toBe(WEAPONS.pistol.magSize);
+    // Another class swaps for it with hold E and gets its shells as the primary.
+    const B = addAt(h, 0, 0, 0, 'ar');
+    for (let i = 0; i < 30; i++) tick(h, B.p, { buttons: Button.Interact });
+    expect(B.p.state.weapon.primary).toBe('shotgun');
+    expect(B.p.state.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 0 });
+  });
+
+  it('class ammo pickups never refill the launcher: a same-class drop only fills the primary', () => {
     const h = harness('test-box');
     const A = addAt(h, 0, 0);
     arm(A.p, h.tick);
     const s = A.p.state;
-    s.weapon.specialAmmo = { mag: 2, reserve: 0 };
+    s.weapon.specialAmmo = { mag: 1, reserve: 0 };
     s.weapon.primaryAmmo = { mag: 5, reserve: 0 };
     s.weapon.pistolAmmo = { mag: 3, reserve: 0 };
     h.combat.dropManager.add('ar', { x: 0, y: 0, z: 0 }, { mag: 30, reserve: 90 }, 12, h.tick);
     idle(h, 3);
     expect(s.weapon.primaryAmmo.reserve).toBe(90);
     expect(s.weapon.pistolAmmo.reserve).toBe(12);
-    expect(s.weapon.specialAmmo).toEqual({ mag: 2, reserve: 0 });
-    // Nor does a drop of another class (hold E swaps the primary, not the shotgun).
+    expect(s.weapon.specialAmmo).toEqual({ mag: 1, reserve: 0 });
     h.combat.dropManager.add('smg', { x: 0, y: 0, z: 0 }, { mag: 32, reserve: 96 }, 12, h.tick);
     for (let i = 0; i < 30; i++) tick(h, A.p, { buttons: Button.Interact });
     expect(s.weapon.primary).toBe('smg');
-    expect(s.weapon.specialAmmo).toEqual({ mag: 2, reserve: 0 });
+    expect(s.weapon.specialAmmo).toEqual({ mag: 1, reserve: 0 });
   });
 
-  it('dying with rounds left drops it next to the primary; anyone walks over it and takes those rounds', () => {
+  it('dying with rockets left drops the launcher next to the primary; walking over it takes them', () => {
     const h = harness();
     const A = addAt(h, PAD[0] + 8, PAD[2] + 2);
-    const B = addAt(h, PAD[0] + 8, PAD[2] + 6, 0, 'smg'); // 4 m south of A, facing it (yaw 0 = -z)
+    const B = addAt(h, PAD[0] + 8, PAD[2] + 6, 0, 'shotgun'); // 4 m south of A, facing it
     idle(h, 2);
-    // A takes the map pickup, fires one blast away from B, and is then killed.
     moveTo(A.p.state, PAD[0], PAD[2], PAD[1]);
     const takenAt = h.tick;
     tick(h);
+    expect(A.p.state.weapon.specialAmmo).toEqual({ mag: 1, reserve: 2 });
     moveTo(A.p.state, PAD[0] + 8, PAD[2] + 2);
-    A.p.state.weapon.specialAmmo = { mag: 0, reserve: 2 }; // one blast spent
-    arm(B.p, h.tick); // B kills with a shotgun of its own (full, so B can't top up later)
+    A.p.state.weapon.specialAmmo = { mag: 0, reserve: 2 }; // one rocket spent
+    B.p.state.weapon.swapEndTick = null;
     tick(h, B.p, { buttons: Button.Fire, pitch: Math.atan2(CHEST_Y - EYE_Y, 4) });
     expect(A.p.state.alive).toBe(false);
 
     const drops = h.combat.dropManager.list();
-    expect(drops.map((d) => d.cls).sort()).toEqual(['ar', 'shotgun']);
-    const sg = drops.find((d) => d.cls === 'shotgun')!;
-    expect(sg.ammo).toEqual({ mag: 0, reserve: 2 });
-    expect(sg.pistolRounds).toBe(0);
+    expect(drops.map((d) => d.cls).sort()).toEqual(['ar', 'rocket']);
+    const rl = drops.find((d) => d.cls === 'rocket')!;
+    expect(rl.ammo).toEqual({ mag: 0, reserve: 2 });
+    expect(rl.pistolRounds).toBe(0);
     idle(h, 2);
-    const wire = lastSnap(B.conn).drops.find((d) => d.cls === 'shotgun')!;
-    expect(wire.id).toBe(sg.id);
-    expect(wire.pos.x).toBeCloseTo(PAD[0] + 8, 3);
+    const wire = lastSnap(B.conn).drops.find((d) => d.cls === 'rocket')!;
+    expect(wire.id).toBe(rl.id);
 
-    // B, who has fired one blast (2 of 4 rounds left), walks over it and takes the 2 rounds.
-    expect(B.p.state.weapon.specialAmmo).toEqual({ mag: 0, reserve: 2 });
-    moveTo(B.p.state, sg.pos.x, sg.pos.z, sg.pos.y);
+    // B has no launcher: walking over the drop takes it as it lies, next to B's shotgun.
+    moveTo(B.p.state, rl.pos.x, rl.pos.z, rl.pos.y);
     tick(h);
-    expect(B.p.state.weapon.specialAmmo).toEqual({ mag: 0, reserve: 4 });
-    expect(h.combat.dropManager.list().some((d) => d.cls === 'shotgun')).toBe(false);
-    // The map timer only knows about the map pickup: still counting from when A took it.
+    expect(B.p.state.weapon.specialAmmo).toEqual({ mag: 0, reserve: 2 });
+    expect(heldWeapon(B.p.state)).toBe('rocket');
+    expect(B.p.state.weapon.primary).toBe('shotgun');
+    expect(h.combat.dropManager.list().some((d) => d.cls === 'rocket')).toBe(false);
     expect(h.combat.pickups.availableAtTick(0)).toBe(takenAt + RESPAWN_TICKS);
-    expect(h.combat.pickupBits(h.room, h.tick) & 0xff).toBe(0);
   });
 
-  it('a player without one takes a dropped shotgun exactly as it lies, and it despawns after 30 s', () => {
+  it('a full carrier leaves a dropped launcher alone, and it despawns after 30 s', () => {
     const h = harness('test-box');
     const C = addAt(h, 5, 5, 0, 'sniper');
-    h.combat.dropManager.add('shotgun', { x: 0, y: 0, z: 0 }, { mag: 2, reserve: 0 }, 0, h.tick);
+    arm(C.p, h.tick);
+    h.combat.dropManager.add('rocket', { x: 0, y: 0, z: 0 }, { mag: 1, reserve: 0 }, 0, h.tick);
     const createdAt = h.tick;
-    idle(h, 2);
-    expect(C.p.state.weapon.specialAmmo).toBeNull();
-    // Holding E next to it does nothing special; walking over it takes it.
     moveTo(C.p.state, 0.3, 0.3);
-    tick(h);
-    expect(C.p.state.weapon.specialAmmo).toEqual({ mag: 2, reserve: 0 });
-    expect(heldWeapon(C.p.state)).toBe('shotgun');
-    expect(C.p.state.weapon.primary).toBe('sniper');
-    expect(h.combat.dropManager.list()).toHaveLength(0);
-
-    // A full carrier leaves a dropped one alone, and it times out like any drop.
-    C.p.state.weapon.specialAmmo = { mag: 2, reserve: 2 };
-    h.combat.dropManager.add('shotgun', { x: 0, y: 0, z: 0 }, { mag: 2, reserve: 2 }, 0, h.tick);
-    const second = h.tick;
     idle(h, 5);
     expect(h.combat.dropManager.list()).toHaveLength(1);
-    while (h.tick < second + DROP_DESPAWN_TICKS) tick(h);
+    while (h.tick < createdAt + DROP_DESPAWN_TICKS) tick(h);
     tick(h);
     expect(h.combat.dropManager.list()).toHaveLength(0);
-    expect(createdAt).toBeLessThan(second);
   });
 
-  it('an empty shotgun is not dropped on death', () => {
+  it('an empty launcher is not dropped on death', () => {
     const h = harness('test-box');
     const A = addAt(h, 0, 0);
     arm(A.p, h.tick);

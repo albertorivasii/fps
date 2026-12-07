@@ -1,15 +1,16 @@
-// Thrown projectiles (v11, doc 08 "Throwables"): sticky grenades and throwing knives from the
-// snapshots, the grenade explosion flash, and the camera shake it causes.
+// Projectiles from the snapshots (v11, doc 08): sticky grenades, throwing knives and (v12) rockets,
+// the explosion flash (grenades and rockets share it), and the camera shake it causes.
 //
 // Cheap on purpose (integrated GPUs): two shared low-poly geometries (a 80-triangle sphere for the
-// grenade, a 24-triangle merged blade + handle for the knife), three shared materials, no textures,
-// no shadows. An explosion is one additive sphere from a pool of 4 plus, above the Low preset, one
+// grenade, a 24-triangle merged blade + handle for the knife, a 40-triangle rocket with a glowing
+// tail), shared materials, no textures, no shadows, no smoke trail. An explosion is one additive sphere from a pool of 4 plus, above the Low preset, one
 // point light that is always in the scene at intensity 0 (adding a light later would recompile
 // every material).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GRENADE } from '@game/shared';
 import type { InterpProjectile } from '../net/snapshotBuffer';
+import { buildRocketProjectileGeometry } from './rocketModel';
 
 /** Pooled explosions drawn at once; a fifth reuses the oldest. */
 export const MAX_EXPLOSIONS = 4;
@@ -125,6 +126,20 @@ export class ProjectilesView {
     roughness: 0.35,
     metalness: 0.7,
   });
+  private readonly rocketGeo = buildRocketProjectileGeometry();
+  private readonly rocketMat = new THREE.MeshStandardMaterial({
+    color: 0x3a3f33,
+    roughness: 0.5,
+    metalness: 0.4,
+  });
+  /** The rocket motor: unlit and additive, so it glows without a light. */
+  private readonly rocketGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xffb04a,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
   private readonly meshes = new Map<number, THREE.Mesh>();
   private readonly flashGeo = new THREE.SphereGeometry(1, 12, 8);
   private readonly flashes: Flash[] = [];
@@ -160,13 +175,20 @@ export class ProjectilesView {
       seen.add(p.id);
       let m = this.meshes.get(p.id);
       if (!m) {
-        m = new THREE.Mesh(p.kind === 'knife' ? this.knifeGeo : this.grenadeGeo, this.grenadeMat);
+        if (p.kind === 'rocket') {
+          m = new THREE.Mesh(this.rocketGeo.body, this.rocketMat);
+          m.add(new THREE.Mesh(this.rocketGeo.glow, this.rocketGlowMat));
+        } else
+          m = new THREE.Mesh(p.kind === 'knife' ? this.knifeGeo : this.grenadeGeo, this.grenadeMat);
         m.rotation.order = 'YXZ';
         this.meshes.set(p.id, m);
         this.group.add(m);
       }
       m.position.set(p.pos.x, p.pos.y, p.pos.z);
-      if (p.kind === 'knife') {
+      if (p.kind === 'rocket') {
+        m.rotation.y = p.yaw;
+        m.rotation.x = p.pitch;
+      } else if (p.kind === 'knife') {
         m.material = this.knifeMat;
         m.rotation.y = p.yaw;
         m.rotation.x = p.stuck ? p.pitch : p.pitch - timeSec * KNIFE_SPIN;
@@ -223,6 +245,10 @@ export class ProjectilesView {
     this.grenadeMat.dispose();
     this.armedMat.dispose();
     this.knifeMat.dispose();
+    this.rocketGeo.body.dispose();
+    this.rocketGeo.glow.dispose();
+    this.rocketMat.dispose();
+    this.rocketGlowMat.dispose();
     for (const f of this.flashes) f.mat.dispose();
     this.light?.dispose();
   }

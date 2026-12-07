@@ -104,7 +104,7 @@ The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of to
 | Reload | R |
 | Melee | V or Mouse4 |
 | Swap primary ↔ pistol | 1 / 2 / Q / scroll |
-| Super Shotgun (while carried) | 3, and it joins the Q / scroll cycle |
+| Rocket Launcher (while carried) | 3, and it joins the Q / scroll cycle |
 | Throw sticky grenade / knife | G / F (on press; see [08](08-weapons.md) Throwables) |
 | Interact (pick up weapon) | E (hold 0.3 s) |
 | Scoreboard | Tab (hold) |
@@ -125,7 +125,7 @@ Gamepad API, standard mapping (PlayStation: A = Cross, B = Circle, X = Square, Y
 | Reload / interact | X (press reloads; held, it interacts like E) |
 | Swap weapon | Y |
 | Melee | RB |
-| Super Shotgun | D-pad up |
+| Rocket Launcher | D-pad up |
 | Throw sticky grenade / knife | LB / D-pad right |
 | Esc menu | Start (toggles) |
 | Scoreboard | Back / View (hold) |
@@ -138,4 +138,14 @@ Gamepad API, standard mapping (PlayStation: A = Cross, B = Circle, X = Square, Y
 - **Conflicts swap:** binding a button already in use gives the other action your old button; if that button is still taken (the reload/interact partner), the other action is left unbound.
 
 Bindings are saved with the other settings (`input.padBindings`). Bad saves fall back per action; an action missing from an older save gets its default only if that button is free; a save where two actions clash resets to the defaults.
+
+#### Aim assist (s13)
+Modest console-style assist so the controller is playable against mouse players: noticeable, not strong. **Controller only**: it runs only while the pad is the device in use (its sticks or buttons were used last; any mouse movement or key press switches it off until the pad is used again). Client-side view adjustment only: the InputCmd still carries plain yaw/pitch, so no protocol or server change. Numbers in `AIM_ASSIST` (`apps/client/src/input/gamepadConfig.ts`), math in `input/aimAssist.ts`.
+
+- **Targets:** other players as drawn (interpolated), alive and not spawn-protected, within **40 m** hip / **60 m** aiming (eye to chest), and in sight (a map raycast from your eye to their chest). The aim point is the chest (halfway between the bottom of the chest and the top of the body hitbox), never the head. The one nearest the crosshair wins.
+- **Cone:** the crosshair counts as on a target within atan((0.35 m body radius + 0.35 m margin) / distance) of its chest: about 4° at 10 m, 1° at 40 m.
+- **Slowdown:** inside the cone the right stick turns at **60%** of its speed (**50%** while aiming, from adsT 0.5).
+- **Tracking:** inside the cone, while the left or right stick is pushed, the view follows **25%** (hip) / **40%** (aiming) of the target's angular motion relative to your camera (its strafe and yours), capped at **20°/s**. Nothing when both sticks are at rest, nothing on the first frame on a new target, and a bearing jump over 10° in one frame (respawn) is ignored.
+- **No snap** to target on aim.
+- **Settings:** "Aim assist" toggle (default on) and "Aim assist strength" 0–100% (default 100% = the numbers above). Strength scales the slowdown towards none and the tracking fraction and cap towards 0; 0% is off. Saved under `input.pad`.
 

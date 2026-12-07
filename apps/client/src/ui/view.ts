@@ -9,6 +9,7 @@ import { PRESETS } from '../render/presets';
 import type { PresetId } from '../render/presets';
 import { h, replaceIfChanged, setStyle, setText, show, toggleClass } from './dom';
 import { controllerSection } from './controllerSettings';
+import { DAMAGE_NUMBERS_MAX, DAMAGE_NUMBER_STACK_PX } from './damageNumbers';
 import { CLASS_LABEL } from './format';
 import { RadarView } from './radarView';
 import type { ColorSwatch, UiView } from './model';
@@ -46,7 +47,7 @@ const ACTION_LABEL: Record<Action, string> = {
   switchWeapon: 'Switch weapon',
   selectPrimary: 'Primary',
   selectPistol: 'Pistol',
-  selectSpecial: 'Super Shotgun (pickup)',
+  selectSpecial: 'Rocket Launcher (pickup)',
   throwGrenade: 'Throw sticky grenade',
   throwKnife: 'Throw knife',
   scoreboard: 'Scoreboard',
@@ -96,6 +97,8 @@ export class UiDom {
   private readonly net: HTMLElement;
   private readonly crosshair: HTMLElement;
   private readonly hitEl: HTMLElement;
+  /** Fixed pool of damage-number spans (DAMAGE_NUMBERS_MAX), updated in place. */
+  private readonly dmgEls: HTMLElement[];
   private readonly arcs: HTMLElement;
   private readonly scope: HTMLElement;
   private readonly countdownWrap: HTMLElement;
@@ -251,6 +254,9 @@ export class UiDom {
       h('i', { class: 'd' }),
     );
     this.hitEl = h('div', { class: 'hit' }, h('i'), h('i'), h('i'), h('i'));
+    this.dmgEls = Array.from({ length: DAMAGE_NUMBERS_MAX }, () =>
+      h('span', { class: 'dmgnum', style: 'display:none' }),
+    );
     this.arcs = h('div', { class: 'arcs' });
     this.scope = h('div', { class: 'scope' });
     this.countdown = h('div', { class: 'countdown' });
@@ -276,6 +282,7 @@ export class UiDom {
       ),
       this.crosshair,
       this.hitEl,
+      h('div', { class: 'dmgnums' }, ...this.dmgEls),
       this.arcs,
       this.prompt,
       this.badge,
@@ -587,6 +594,7 @@ export class UiDom {
       this.hitEl.className = `hit ${v.hitMarker.kind}`;
       setStyle(this.hitEl, 'opacity', v.hitMarker.opacity.toFixed(2));
     }
+    this.renderDamageNumbers(v);
 
     while (this.arcs.children.length < v.damageArcs.length)
       this.arcs.append(h('div', { class: 'arc' }));
@@ -615,6 +623,21 @@ export class UiDom {
     v.killFeed.forEach((k, i) =>
       setStyle(this.killFeed.children[i] as HTMLElement, 'opacity', k.opacity.toFixed(2)),
     );
+  }
+
+  /** Damage numbers: newest at the base slot next to the hit marker, older ones stacked above. */
+  private renderDamageNumbers(v: UiView): void {
+    const list = v.damageNumbers;
+    this.dmgEls.forEach((el, i) => {
+      const d = list[list.length - 1 - i];
+      show(el, !!d);
+      if (!d) return;
+      setText(el, d.text);
+      if (el.className !== `dmgnum ${d.kind}`) el.className = `dmgnum ${d.kind}`;
+      const y = -(d.risePx + i * DAMAGE_NUMBER_STACK_PX);
+      setStyle(el, 'transform', `translate(0, ${y.toFixed(1)}px) scale(${d.scale.toFixed(2)})`);
+      setStyle(el, 'opacity', d.opacity.toFixed(2));
+    });
   }
 
   /** Rebuilds the settings form from `s` (on open and after each change). */
@@ -706,6 +729,7 @@ export class UiDom {
       ),
       ...check('Show FPS', s.showFps, (v) => ({ ...s, showFps: v })),
       ...check('Show ping', s.showPing, (v) => ({ ...s, showPing: v })),
+      ...check('Damage numbers', s.showDamageNumbers, (v) => ({ ...s, showDamageNumbers: v })),
       ...range('Master volume', s.masterVolume, VOLUME_RANGE, (v) => ({ ...s, masterVolume: v })),
       ...range('Effects volume', s.sfxVolume, VOLUME_RANGE, (v) => ({ ...s, sfxVolume: v })),
     );

@@ -98,6 +98,10 @@ export const UI_CSS = `
 .ui .hit i:nth-child(4) { transform: rotate(-45deg) translateX(10px); }
 .ui .hit.head i { background: #ff4b3a; }
 .ui .hit.kill i { width: 16px; left: -8px; background: #ff4b3a; }
+.ui .dmgnums { position: absolute; left: calc(50% + 20px); top: calc(50% - 26px); width: 0; height: 0; pointer-events: none; }
+.ui .dmgnum { position: absolute; left: 0; bottom: 0; font: 700 15px/1 system-ui, sans-serif; color: #fff; white-space: nowrap; transform-origin: left bottom; will-change: transform, opacity; -webkit-text-stroke: 3px rgba(0, 0, 0, 0.85); paint-order: stroke fill; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.ui .dmgnum.head { color: #ffd23a; }
+.ui .dmgnum.kill { color: #ff4b3a; }
 .ui .arcs { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 .ui .arc { position: absolute; left: -60px; top: -150px; width: 120px; height: 34px; border-radius: 50% 50% 0 0 / 100% 100% 0 0;
   border-top: 6px solid rgba(255, 50, 40, 0.85); transform-origin: 60px 150px; }

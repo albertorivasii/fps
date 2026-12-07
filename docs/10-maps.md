@@ -38,7 +38,7 @@
   "props":   [ { "model": "barrel", "pos": [3,0,5], "yaw": 30, "collide": "box" } ],   // optional art
   "spawns":  [ { "pos": [-20, 0, -30], "yaw": 0, "lane": "long" } ],
   "lanes":   { "long": "x<-10", "medium": "-10<=x<=10", "short": "x>10" },              // documentation and tooling
-  "weaponPickups": [ { "weapon": "shotgun", "pos": [0, 0, 10] } ]                       // optional: map weapon pickups (doc 09)
+  "weaponPickups": [ { "weapon": "rocket", "pos": [0, 0, 10] } ]                       // optional: map weapon pickups (doc 09)
 }
 ```
 

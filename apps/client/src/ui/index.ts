@@ -61,6 +61,7 @@ export function createGameUi(
       viewportWidth: window.innerWidth,
       showFps: settings.showFps,
       showPing: settings.showPing,
+      showDamageNumbers: settings.showDamageNumbers,
     });
     dom.render(view);
   };
@@ -149,7 +150,7 @@ export function createGameUi(
   // Class hotkeys on the death / pre-spawn screen (the pointer is still locked there).
   const onKey = (e: KeyboardEvent) => {
     if (!view?.death || dom.capturingKey) return;
-    const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
     const cls: ClassId | undefined = CLASS_IDS[i];
     if (cls) actions.selectClass(cls);
   };

@@ -47,7 +47,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   switchWeapon: ['KeyQ', 'WheelUp', 'WheelDown'],
   selectPrimary: ['Digit1'],
   selectPistol: ['Digit2'],
-  // The Super Shotgun pickup, while carried.
+  // The Rocket Launcher pickup (special slot), while carried.
   selectSpecial: ['Digit3'],
   // Throwables (v11): thrown on the press.
   throwGrenade: ['KeyG'],

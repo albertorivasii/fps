@@ -10,6 +10,7 @@ import type { WeaponId } from '@game/shared';
 import { easeAds } from './fpCamera';
 import { Viewmodel } from './viewmodel';
 import { SHOTGUN_BARRELS_NAME, SHOTGUN_OPEN_RAD, buildShotgunModel } from './shotgunModel';
+import { buildRocketModel } from './rocketModel';
 import {
   VIEWMODEL_NEAR,
   VIEWMODEL_VFOV,
@@ -48,6 +49,10 @@ beforeAll(async () => {
   for (const id of WEAPON_IDS) {
     if (id === 'shotgun') {
       models.set(id, buildShotgunModel()); // procedural: no GLB
+      continue;
+    }
+    if (id === 'rocket') {
+      models.set(id, buildRocketModel()); // procedural: no GLB
       continue;
     }
     const buf = readFileSync(
