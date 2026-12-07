@@ -5,6 +5,7 @@ import {
   applyDisconnect,
   applyMessage,
   buildView,
+  colorHex,
   initialState,
   preferredColorRequest,
   prune,
@@ -15,6 +16,7 @@ import type { KeyValueStore } from './settings';
 import { injectStyles } from './styles';
 import type { ClientSettings, GameUi, LocalFrame, UiActions } from './types';
 import { UiDom } from './view';
+import { ChatBox } from './chat';
 
 export type { ClientSettings, GameUi, LocalFrame, UiActions } from './types';
 export { DEFAULT_SETTINGS, loadSettings } from './settings';
@@ -94,7 +96,6 @@ export function createGameUi(
     updateSettings: (s) => actions.updateSettings(s),
     startMatch: () => actions.startMatch(),
     kick: (id) => actions.kick(id),
-    toggleVoiceMute: (id) => actions.toggleVoiceMute(id),
     resume() {
       state.menuOpen = false;
       render();
@@ -104,6 +105,7 @@ export function createGameUi(
       state.menuOpen = false;
       actions.leave();
       applyDisconnect(state, 'You left the match.');
+      chat.setVisible(false);
       render();
     },
     openSettings() {
@@ -125,6 +127,23 @@ export function createGameUi(
   });
   root.append(dom.root);
 
+  // Text chat (v8): bottom-left, Enter to type. Its own file so the HUD code stays untouched.
+  const chat = new ChatBox(document, {
+    send: (text) => actions.chat(text),
+    lookup: (id) => ({
+      name: state.names.get(id) ?? `Player ${id}`,
+      color: colorHex(state.players.find((p) => p.id === id)?.color),
+    }),
+    canOpen: () =>
+      state.connection === 'joined' && !state.menuOpen && !state.settingsOpen && !dom.capturingKey,
+    inPlay: () => view?.wantsPointerLock ?? false,
+    changed: () => render(),
+    resume: () => actions.resume(),
+    openMenu: () => ui.openMenu(),
+    now,
+  });
+  root.append(chat.root);
+
   // Class hotkeys on the death / pre-spawn screen (the pointer is still locked there).
   const onKey = (e: KeyboardEvent) => {
     if (!view?.death || dom.capturingKey) return;
@@ -139,10 +158,12 @@ export function createGameUi(
   render();
   dom.focusJoin();
 
-  return {
+  const ui: GameUi = {
     onServerMessage(msg: ServerJsonMessage) {
       const wasJoined = state.connection === 'joined';
       applyMessage(state, msg, now());
+      chat.setVisible(state.connection === 'joined');
+      chat.onServerMessage(msg);
       render();
       if (msg.t === 'welcome') {
         // The server assigned the first free color; ask for the remembered one if it's free.
@@ -155,16 +176,12 @@ export function createGameUi(
     },
     onDisconnect(reason: string) {
       applyDisconnect(state, reason);
+      chat.setVisible(false);
       render();
       dom.focusJoin();
     },
     setFrame(f: LocalFrame) {
       state.frame = f;
-      render();
-    },
-    setVoice(v) {
-      if (JSON.stringify(v) === JSON.stringify(state.voice)) return;
-      state.voice = { ...v, talking: [...v.talking], muted: [...v.muted] };
       render();
     },
     setScoreboardHeld(held: boolean) {
@@ -178,7 +195,8 @@ export function createGameUi(
       render();
     },
     get wantsPointerLock() {
-      return view?.wantsPointerLock ?? false;
+      // Typing in chat frees the mouse (the game releases the lock without opening the menu).
+      return (view?.wantsPointerLock ?? false) && !chat.isOpen;
     },
     get settings() {
       return cloneSettings(settings);
@@ -190,8 +208,10 @@ export function createGameUi(
     destroy() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
+      chat.destroy();
       dom.root.remove();
       listeners.clear();
     },
   };
+  return ui;
 }

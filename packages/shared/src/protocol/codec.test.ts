@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { VOICE } from '../config/voice';
 import {
   BinaryMsgType,
   Button,
-  MAX_CLIENT_JSON_CHARS,
-  MAX_CLIENT_VOICE_JSON_CHARS,
   INPUT_ENTRY_BYTES,
   PROTOCOL_VERSION,
   ProtocolError,
@@ -22,7 +19,9 @@ import {
   encodePing,
   encodePong,
   encodeSnapshot,
+  sanitizeChatText,
 } from './index';
+import { CHAT } from '../config/chat';
 import type { InputCmd, LobbyStateData, ServerJsonMessage, Snapshot } from './index';
 
 const f = Math.fround;
@@ -39,7 +38,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 7 (v7: player colors + voice chat signaling)', () => expect(PROTOCOL_VERSION).toBe(7));
+  it('is 8 (v8: text chat replaces voice signaling)', () => expect(PROTOCOL_VERSION).toBe(8));
 });
 
 describe('Input', () => {
@@ -300,6 +299,25 @@ describe('Snapshot', () => {
   });
 });
 
+describe('sanitizeChatText (v8)', () => {
+  it('trims, collapses whitespace and strips control / bidi characters', () => {
+    expect(sanitizeChatText('  hello   world  ')).toBe('hello world');
+    expect(sanitizeChatText('a\nb\tc\r\u0000d\u0007e')).toBe('a b c d e');
+    expect(sanitizeChatText('x\u202ey\u2066z\u2028w\u009b')).toBe('x y z w');
+    expect(sanitizeChatText(' \n\t\u0001 ')).toBe('');
+    expect(sanitizeChatText('<img src=x>')).toBe('<img src=x>'); // rendered as text by the client
+  });
+
+  it('caps the length in code points without splitting a surrogate pair', () => {
+    expect(sanitizeChatText('a'.repeat(500))).toBe('a'.repeat(CHAT.maxChars));
+    const emoji = '\ud83d\ude00'.repeat(CHAT.maxChars + 5);
+    const out = sanitizeChatText(emoji);
+    expect(Array.from(out)).toHaveLength(CHAT.maxChars);
+    expect(out).toBe('\ud83d\ude00'.repeat(CHAT.maxChars));
+    expect(sanitizeChatText('ab cd', 3)).toBe('ab');
+  });
+});
+
 describe('JSON messages', () => {
   it('round-trips client messages', () => {
     const msgs = [
@@ -310,78 +328,10 @@ describe('JSON messages', () => {
       { t: 'updateSettings', map: 'desert-outpost', scoreLimit: 25, timeLimitSec: 600 },
       { t: 'startMatch' },
       { t: 'kick', playerId: 3 },
-      { t: 'voiceSignal', to: 2, data: { kind: 'hello' } },
-      { t: 'voiceSignal', to: 2, data: { kind: 'bye' } },
-      {
-        t: 'voiceSignal',
-        to: 9,
-        data: { kind: 'offer', sid: 7, sdp: 'v=0\r\no=- 1 2 IN IP4 0.0.0.0' },
-      },
-      { t: 'voiceSignal', to: 9, data: { kind: 'answer', sid: 4294967295, sdp: 'v=0' } },
-      {
-        t: 'voiceSignal',
-        to: 1,
-        data: {
-          kind: 'ice',
-          sid: 7,
-          candidate: 'candidate:1 1 udp 2122260223 192.168.1.2 54321 typ host',
-          sdpMid: '0',
-          sdpMLineIndex: 0,
-        },
-      },
-      {
-        t: 'voiceSignal',
-        to: 1,
-        data: { kind: 'ice', sid: 7, candidate: '', sdpMid: null, sdpMLineIndex: null },
-      },
+      { t: 'chat', text: 'gg <b>wp</b> \u00e9\ud83d\ude00' },
+      { t: 'chat', text: '' },
     ] as const;
     for (const m of msgs) expect(decodeClientMessage(encodeJson(m))).toEqual(m);
-  });
-
-  it('voiceSignal (v7): accepts a large SDP, strips unknown fields, ignores a client-sent from', () => {
-    const sdp = 'a'.repeat(VOICE.maxSdpChars);
-    const text = JSON.stringify({
-      t: 'voiceSignal',
-      to: 3,
-      from: 99,
-      data: { kind: 'offer', sid: 1, sdp, evil: true },
-    });
-    expect(text.length).toBeGreaterThan(MAX_CLIENT_JSON_CHARS);
-    expect(text.length).toBeLessThanOrEqual(MAX_CLIENT_VOICE_JSON_CHARS);
-    expect(decodeClientMessage(text)).toEqual({
-      t: 'voiceSignal',
-      to: 3,
-      data: { kind: 'offer', sid: 1, sdp },
-    });
-  });
-
-  it('voiceSignal (v7): rejects bad shapes and oversized payloads', () => {
-    const sig = (to: unknown, data: unknown) => JSON.stringify({ t: 'voiceSignal', to, data });
-    for (const bad of [
-      sig(256, { kind: 'hello' }),
-      sig(-1, { kind: 'hello' }),
-      sig('2', { kind: 'hello' }),
-      sig(2, null),
-      sig(2, 'hello'),
-      sig(2, { kind: 'shout' }),
-      sig(2, { kind: 'offer', sdp: 'v=0' }),
-      sig(2, { kind: 'offer', sid: -1, sdp: 'v=0' }),
-      sig(2, { kind: 'offer', sid: 1.5, sdp: 'v=0' }),
-      sig(2, { kind: 'answer', sid: 1, sdp: 42 }),
-      sig(2, { kind: 'offer', sid: 1, sdp: 'a'.repeat(VOICE.maxSdpChars + 1) }),
-      sig(2, { kind: 'ice', sid: 1, candidate: 'c', sdpMid: 0, sdpMLineIndex: 0 }),
-      sig(2, { kind: 'ice', sid: 1, candidate: 'c', sdpMid: '0', sdpMLineIndex: 'x' }),
-      sig(2, {
-        kind: 'ice',
-        sid: 1,
-        candidate: 'c'.repeat(VOICE.maxCandidateChars + 1),
-        sdpMid: null,
-        sdpMLineIndex: null,
-      }),
-      sig(2, { kind: 'hello', pad: 'x'.repeat(MAX_CLIENT_VOICE_JSON_CHARS) }),
-    ]) {
-      expect(() => decodeClientMessage(bad), bad.slice(0, 60)).toThrow(ProtocolError);
-    }
   });
 
   it('strips unknown fields from client messages', () => {
@@ -392,6 +342,11 @@ describe('JSON messages', () => {
     expect(decodeClientMessage('{"t":"selectColor","color":3,"evil":1}')).toEqual({
       t: 'selectColor',
       color: 3,
+    });
+    // v8: a client-sent `from` is dropped (the server stamps it).
+    expect(decodeClientMessage('{"t":"chat","text":"hi","from":9}')).toEqual({
+      t: 'chat',
+      text: 'hi',
     });
   });
 
@@ -411,6 +366,10 @@ describe('JSON messages', () => {
       '{"t":"selectColor","color":-1}',
       '{"t":"selectColor","color":2.5}',
       '{"t":"selectColor","color":256}',
+      '{"t":"chat"}',
+      '{"t":"chat","text":5}',
+      '{"t":"chat","text":null}',
+      `{"t":"chat","text":"${'x'.repeat(2000)}"}`,
       '{"t":"join","nickname":"a"}',
       '{"t":"updateSettings","map":"x","scoreLimit":"20","timeLimitSec":600}',
       `{"t":"startMatch","pad":"${'x'.repeat(2000)}"}`,
@@ -431,21 +390,9 @@ describe('JSON messages', () => {
     };
     const msgs: ServerJsonMessage[] = [
       { t: 'welcome', playerId: 1, tickRate: 60, snapshotRate: 30, serverTick: 5, lobby },
-      {
-        t: 'welcome',
-        playerId: 1,
-        tickRate: 60,
-        snapshotRate: 30,
-        serverTick: 5,
-        lobby,
-        iceServers: [
-          { urls: 'stun:stun.example.com:3478' },
-          { urls: ['turn:turn.example.com:3478'], username: 'u', credential: 'p' },
-        ],
-      },
-      { t: 'voiceSignal', from: 4, data: { kind: 'answer', sid: 2, sdp: 'v=0' } },
       { t: 'joinRejected', reason: 'full' },
       { t: 'kicked' },
+      { t: 'chat', from: 3, text: 'nice shot' },
       {
         t: 'scoreboard',
         scores: [

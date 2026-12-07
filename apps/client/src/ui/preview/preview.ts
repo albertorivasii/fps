@@ -38,7 +38,10 @@ const ui = createGameUi(document.body, {
   kick: (id) => log('kick', id),
   leave: () => log('leave'),
   resume: () => log('resume'),
-  toggleVoiceMute: (id) => log('toggleVoiceMute', id),
+  chat: (text) => {
+    log('chat', text);
+    send({ t: 'chat', from: 1, text }); // the server echoes to the sender too
+  },
 });
 ui.onSettingsChange((s) => log('settings', s));
 (window as unknown as { ui: typeof ui }).ui = ui;

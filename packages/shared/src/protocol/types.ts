@@ -1,11 +1,10 @@
 // Every client <-> server message (doc 04). This file is the contract.
 // Changing anything here is a cross-track change: bump PROTOCOL_VERSION, update doc 04 and the codec tests.
-import type { IceServerConfig } from '../config/voice';
 import type { ClassId, DropWeaponId, KillWeapon, WeaponId } from '../config/weapons';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 7; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling (voiceSignal both ways, Welcome.iceServers)
+export const PROTOCOL_VERSION = 8; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways)
 
 /** First byte of every binary frame. JSON frames are text and carry a string `t` instead. */
 export const BinaryMsgType = {
@@ -89,26 +88,6 @@ export type GameEvent =
   | { kind: 'hostChanged'; hostId: PlayerId };
 
 export type GameEventKind = GameEvent['kind'];
-
-/**
- * v7: WebRTC voice signaling, relayed as-is between two players (the server never reads the SDP).
- * The lower player id always makes the offer, so there is no glare. `sid` names one peer connection
- * attempt (chosen by the offerer, echoed by the answerer); signals with a stale `sid` are dropped.
- * - `hello`: "I just turned voice on, please (re)offer" (sent to lower ids only).
- * - `bye`: "I turned voice off, close our connection".
- */
-export type VoiceSignalData =
-  | { kind: 'hello' }
-  | { kind: 'bye' }
-  | { kind: 'offer'; sid: number; sdp: string }
-  | { kind: 'answer'; sid: number; sdp: string }
-  | {
-      kind: 'ice';
-      sid: number;
-      candidate: string;
-      sdpMid: string | null;
-      sdpMLineIndex: number | null;
-    };
 
 // ---------------------------------------------------------------------------------------------
 // Snapshot (binary)
@@ -222,11 +201,13 @@ export interface KickMsg {
   t: 'kick';
   playerId: PlayerId;
 }
-/** v7. Voice signaling to one other player; the server relays it as a VoiceRelayMsg. */
-export interface VoiceSignalMsg {
-  t: 'voiceSignal';
-  to: PlayerId;
-  data: VoiceSignalData;
+/**
+ * v8: a text chat line. The server sanitises it (sanitizeChatText), rate-limits it (CHAT) and
+ * relays it to everyone in the room, sender included, as a ChatRelayMsg. No history is kept.
+ */
+export interface ChatMsg {
+  t: 'chat';
+  text: string;
 }
 /** Binary. */
 export interface PingMsg {
@@ -235,13 +216,7 @@ export interface PingMsg {
 }
 
 export type ClientJsonMessage =
-  | JoinMsg
-  | SelectClassMsg
-  | SelectColorMsg
-  | UpdateSettingsMsg
-  | StartMatchMsg
-  | KickMsg
-  | VoiceSignalMsg;
+  JoinMsg | SelectClassMsg | SelectColorMsg | UpdateSettingsMsg | StartMatchMsg | KickMsg | ChatMsg;
 export type ClientBinaryMessage = InputMsg | PingMsg;
 export type ClientMessage = ClientJsonMessage | ClientBinaryMessage;
 
@@ -256,8 +231,6 @@ export interface WelcomeMsg {
   snapshotRate: number;
   serverTick: number;
   lobby: LobbyStateData;
-  /** v7: ICE servers for voice chat (server env ICE_SERVERS). Absent = the client's default STUN. */
-  iceServers?: IceServerConfig[];
 }
 export interface JoinRejectedMsg {
   t: 'joinRejected';
@@ -302,11 +275,11 @@ export interface MatchEndMsg {
   winnerIds: PlayerId[];
   stats: PlayerMatchStats[];
 }
-/** v7. A VoiceSignalMsg from another player. `from` is stamped by the server, never the client. */
-export interface VoiceRelayMsg {
-  t: 'voiceSignal';
+/** v8. A chat line from `from` (stamped by the server, never trusted from the client). */
+export interface ChatRelayMsg {
+  t: 'chat';
   from: PlayerId;
-  data: VoiceSignalData;
+  text: string;
 }
 /** Binary. */
 export interface PongMsg {
@@ -324,7 +297,7 @@ export type ServerJsonMessage =
   | MatchEndMsg
   | KickedMsg
   | ScoreboardMsg
-  | VoiceRelayMsg;
+  | ChatRelayMsg;
 export type ServerBinaryMessage = SnapshotMsg | PongMsg;
 export type ServerMessage = ServerJsonMessage | ServerBinaryMessage;
 
@@ -335,7 +308,7 @@ export const CLIENT_JSON_TYPES = [
   'updateSettings',
   'startMatch',
   'kick',
-  'voiceSignal',
+  'chat',
 ] as const;
 export const SERVER_JSON_TYPES = [
   'welcome',
@@ -346,5 +319,5 @@ export const SERVER_JSON_TYPES = [
   'matchEnd',
   'kicked',
   'scoreboard',
-  'voiceSignal',
+  'chat',
 ] as const;

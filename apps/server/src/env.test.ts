@@ -172,37 +172,3 @@ describe('.env file', () => {
     expect(dotEnvPath(loose, '/app')).toBe(path.join('/app', '.env'));
   });
 });
-
-describe('ICE_SERVERS (voice chat)', () => {
-  it('defaults to the public STUN server', () => {
-    expect(loadEnv(base).iceServers).toEqual([{ urls: 'stun:stun.l.google.com:19302' }]);
-  });
-
-  it('accepts STUN and TURN entries and an empty list', () => {
-    const list = [
-      { urls: 'stun:stun.example.com:3478' },
-      {
-        urls: ['turn:turn.example.com:3478', 'turns:turn.example.com:5349'],
-        username: 'u',
-        credential: 'p',
-      },
-    ];
-    expect(loadEnv({ ...base, ICE_SERVERS: JSON.stringify(list) }).iceServers).toEqual(list);
-    expect(loadEnv({ ...base, ICE_SERVERS: '[]' }).iceServers).toEqual([]);
-  });
-
-  it('rejects malformed values', () => {
-    for (const bad of [
-      'stun:stun.example.com',
-      '{"urls":"stun:x"}',
-      '[{"urls":"http://x"}]',
-      '[{"urls":[]}]',
-      '[{"urls":"turn:t.example:3478"}]',
-      '[{"urls":"stun:x","username":5}]',
-      '[1]',
-      JSON.stringify(Array.from({ length: 9 }, () => ({ urls: 'stun:x' }))),
-    ]) {
-      expect(() => loadEnv({ ...base, ICE_SERVERS: bad }), bad).toThrow(/ICE_SERVERS/);
-    }
-  });
-});
