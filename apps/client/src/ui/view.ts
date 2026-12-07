@@ -8,6 +8,7 @@ import { MAX_FOV, MIN_FOV } from '../render/fpCamera';
 import { PRESETS } from '../render/presets';
 import type { PresetId } from '../render/presets';
 import { h, replaceIfChanged, setStyle, setText, show, toggleClass } from './dom';
+import { controllerSection } from './controllerSettings';
 import { CLASS_LABEL } from './format';
 import { RadarView } from './radarView';
 import type { ColorSwatch, UiView } from './model';
@@ -713,6 +714,7 @@ export class UiDom {
       grid,
       h('h2', { text: 'Controls', style: 'margin-top:18px' }),
       keys,
+      ...controllerSection(s, change),
     );
   }
 

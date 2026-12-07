@@ -81,6 +81,10 @@ export interface GameUi {
   setScoreboardHeld(held: boolean): void;
   /** Call when pointer lock is lost during play: opens the Esc menu. */
   openMenu(): void;
+  /** Closes the Esc menu without asking for pointer lock (controller Start; doc 07 "Controller"). */
+  closeMenu(): void;
+  /** The Esc menu (or settings from it) is showing. */
+  readonly menuOpen: boolean;
   /** False while any screen or menu needs the mouse. Don't request pointer lock then. */
   readonly wantsPointerLock: boolean;
   readonly settings: ClientSettings;

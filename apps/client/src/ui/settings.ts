@@ -4,6 +4,11 @@ import { DEFAULT_MASTER_VOLUME, DEFAULT_SFX_VOLUME, VOLUME_RANGE } from '../audi
 import { DEFAULT_BINDINGS } from '../input/bindings';
 import type { Action, Bindings } from '../input/bindings';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputState';
+import {
+  PAD_ADS_MULT_RANGE,
+  PAD_DEADZONE_RANGE,
+  PAD_LOOK_SENS_RANGE,
+} from '../input/gamepadConfig';
 import { DEFAULT_FOV, MAX_FOV, MIN_FOV } from '../render/fpCamera';
 import { DEFAULT_PRESET, isPresetId } from '../render/presets';
 import { CHAT_RESERVED_CODES } from './chatModel';
@@ -16,7 +21,11 @@ export const SENSITIVITY_RANGE = { min: 0.1, max: 10, step: 0.05 } as const;
 export const ADS_MULT_RANGE = { min: 0.2, max: 2, step: 0.05 } as const;
 
 export const DEFAULT_SETTINGS: ClientSettings = {
-  input: { ...DEFAULT_INPUT_SETTINGS, bindings: cloneBindings(DEFAULT_BINDINGS) },
+  input: {
+    ...DEFAULT_INPUT_SETTINGS,
+    bindings: cloneBindings(DEFAULT_BINDINGS),
+    pad: { ...DEFAULT_INPUT_SETTINGS.pad },
+  },
   fovDeg: DEFAULT_FOV,
   preset: DEFAULT_PRESET,
   showFps: false,
@@ -35,7 +44,10 @@ export function cloneBindings(b: Bindings): Bindings {
 }
 
 export function cloneSettings(s: ClientSettings): ClientSettings {
-  return { ...s, input: { ...s.input, bindings: cloneBindings(s.input.bindings) } };
+  return {
+    ...s,
+    input: { ...s.input, bindings: cloneBindings(s.input.bindings), pad: { ...s.input.pad } },
+  };
 }
 
 const num = (v: unknown, def: number, min: number, max: number) =>
@@ -55,6 +67,8 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
     string,
     unknown
   >;
+  const rp = (typeof i.pad === 'object' && i.pad !== null ? i.pad : {}) as Record<string, unknown>;
+  const dp = d.input.pad;
   const bindings = cloneBindings(d.input.bindings);
   for (const action of Object.keys(bindings) as Action[]) {
     const v = rb[action];
@@ -85,6 +99,27 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
       adsMode: mode(i.adsMode, d.input.adsMode),
       crouchMode: mode(i.crouchMode, d.input.crouchMode),
       bindings,
+      pad: {
+        lookSensitivity: num(
+          rp.lookSensitivity,
+          dp.lookSensitivity,
+          PAD_LOOK_SENS_RANGE.min,
+          PAD_LOOK_SENS_RANGE.max,
+        ),
+        adsMult: num(rp.adsMult, dp.adsMult, PAD_ADS_MULT_RANGE.min, PAD_ADS_MULT_RANGE.max),
+        moveDeadzone: num(
+          rp.moveDeadzone,
+          dp.moveDeadzone,
+          PAD_DEADZONE_RANGE.min,
+          PAD_DEADZONE_RANGE.max,
+        ),
+        lookDeadzone: num(
+          rp.lookDeadzone,
+          dp.lookDeadzone,
+          PAD_DEADZONE_RANGE.min,
+          PAD_DEADZONE_RANGE.max,
+        ),
+      },
     },
     fovDeg: Math.round(num(r.fovDeg, d.fovDeg, MIN_FOV, MAX_FOV)),
     preset: isPresetId(r.preset) ? r.preset : d.preset,
