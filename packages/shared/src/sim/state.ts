@@ -51,6 +51,8 @@ export function createPlayerState(id: PlayerId, cls: ClassId): PlayerState {
     stance: 'stand',
     sprinting: false,
     moveSlow: 0,
+    slideTicks: 0,
+    slideCooldownTicks: 0,
     ladder: -1,
     mantle: null,
     health: HEALTH.maxHealth,
@@ -82,6 +84,8 @@ export function spawnPlayer(
   s.stance = 'stand';
   s.sprinting = false;
   s.moveSlow = 0;
+  s.slideTicks = 0;
+  s.slideCooldownTicks = 0;
   s.ladder = -1;
   s.mantle = null;
   s.health = HEALTH.maxHealth;

@@ -66,7 +66,24 @@ export const MOVEMENT = {
   /** Derived: sqrt(2 * gravity * jumpHeight). */
   jumpVelocity: Math.sqrt(2 * 20 * 1.0),
   stepUpHeight: 0.4,
-  sliding: false,
+  /**
+   * Slide (s9): press crouch while sprinting on the ground at `slideMinSpeed` or faster. Adds
+   * `slideBoost` along the current velocity (up to `slideMaxSpeed`), then loses `slideFriction` m/s
+   * per second with only `slideSteerDegPerSec` of steering. Ends below `slideEndSpeed`, after
+   * `slideMaxSec`, when crouch is released, on a jump (momentum kept), or on leaving the ground.
+   * Another slide can't start until `slideCooldownSec` after the last one ended.
+   */
+  sliding: true,
+  /** Derived: 85% of sprintSpeed (a sniper's 6.9 m/s sprint still qualifies). */
+  slideMinSpeed: 7.5 * 0.85,
+  slideBoost: 1.5,
+  slideMaxSpeed: 9.0,
+  /** Speed lost per second while sliding (m/s^2): 9.0 -> 2.75 m/s in about 0.9 s. */
+  slideFriction: 7.0,
+  slideEndSpeed: 2.75,
+  slideMaxSec: 1.0,
+  slideSteerDegPerSec: 40,
+  slideCooldownSec: 1.0,
 } as const;
 
 export const BODY = {

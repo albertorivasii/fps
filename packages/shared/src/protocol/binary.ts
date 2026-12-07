@@ -7,7 +7,7 @@
 // Pong:     u8 type | f64 clientTime | u32 serverTick
 // Snapshot: u8 type | u32 tick | u32 lastProcessedSeq | u8 playerCount | u8 dropCount
 //           | playerCount x PlayerEntry | dropCount x DropEntry
-//   PlayerEntry (36 B, +34 B when flag OWN is set):
+//   PlayerEntry (36 B, +36 B when flag OWN is set):
 //     u8 id | u8 flags | f32x3 pos | f32x3 vel | f32 yaw | f32 pitch | u8 weapon | u8 cls
 //     (own entry, v3: f64x3 pos | f64x3 vel instead of the f32s, so prediction re-bases on the exact
 //      server state)
@@ -19,6 +19,7 @@
 //   v6: own extras end with u8 specialMag | u8 specialReserve (Super Shotgun; mag 255 = not carried);
 //       weapon index 4 = shotgun; drop cls indexes DROP_WEAPON_IDS (3 = shotgun); and the frame ends
 //       with u8 pickupBits (bit i = map weaponPickups[i] is on its pad)
+//   v9: own extras then end with u8 slideTicks | u8 slideCooldownTicks (sliding)
 import { CLASS_IDS, DROP_WEAPON_IDS, WEAPON_IDS } from '../config/weapons';
 import type { ClassId, DropWeaponId, WeaponId } from '../config/weapons';
 import { INPUTS_PER_PACKET } from '../config/net';
@@ -54,8 +55,11 @@ export const PlayerFlag = {
 export const INPUT_ENTRY_BYTES = 20;
 export const SNAPSHOT_HEADER_BYTES = 11;
 export const SNAPSHOT_PLAYER_BYTES = 36;
-/** Own entry: +24 B for f64 pos/vel (v3), +8 B of health/ammo and +2 B of special-slot ammo (v6). */
-export const SNAPSHOT_OWN_EXTRA_BYTES = 34;
+/**
+ * Own entry: +24 B for f64 pos/vel (v3), +8 B of health/ammo, +2 B of special-slot ammo (v6) and
+ * +2 B of slide timers (v9).
+ */
+export const SNAPSHOT_OWN_EXTRA_BYTES = 36;
 /** Own extras `specialMag` value meaning "no special gun carried". */
 export const NO_SPECIAL_MAG = 255;
 export const SNAPSHOT_DROP_BYTES = 15;
@@ -323,6 +327,8 @@ export function encodeSnapshot(s: Snapshot): Bytes {
       const sp = p.own.special;
       w.u8(sp ? clampInt(sp.mag, 0, NO_SPECIAL_MAG - 1) : NO_SPECIAL_MAG);
       w.u8(sp ? clampInt(sp.reserve, 0, 255) : 0);
+      w.u8(clampInt(p.own.slideTicks, 0, 255));
+      w.u8(clampInt(p.own.slideCooldownTicks, 0, 255));
     }
   }
   for (const d of s.drops) {
@@ -385,11 +391,15 @@ function readSnapshotBody(r: Reader): Snapshot {
         reserve: r.u16(),
         pistolMag: r.u8(),
         pistolReserve: r.u16(),
+        slideTicks: 0,
+        slideCooldownTicks: 0,
       };
       const specialMag = r.u8();
       const specialReserve = r.u8();
       if (specialMag !== NO_SPECIAL_MAG)
         p.own.special = { mag: specialMag, reserve: specialReserve };
+      p.own.slideTicks = r.u8();
+      p.own.slideCooldownTicks = r.u8();
     }
     players.push(p);
   }
