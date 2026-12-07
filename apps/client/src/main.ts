@@ -9,6 +9,7 @@
 import { CLASS_IDS, DEFAULT_CLASS, getMap } from '@game/shared';
 import type { ClassId, MapData } from '@game/shared';
 import { getAudioEngine, installAudioUnlock } from './audio';
+import { GamepadDriver } from './input/gamepadDriver';
 import type { NetClient as Net } from './net/netClient';
 import type { OnlineGame as Game } from './net/onlineGame';
 import type { UiActions } from './ui';
@@ -51,7 +52,18 @@ async function startOnline(): Promise<void> {
   let leaving = false;
   let offSettings: (() => void) | null = null;
 
+  // Controller (doc 07): created before any game so its frame callback runs first each frame.
+  // Pad play needs no pointer lock: it counts as "in play" whenever the UI would want the lock.
+  const pad = new GamepadDriver({
+    inPlay: () => game !== null && ui.wantsPointerLock,
+    onStart() {
+      if (ui.menuOpen) ui.closeMenu();
+      else if (game && ui.wantsPointerLock) ui.openMenu();
+    },
+  });
+
   const teardown = () => {
+    pad.target = null;
     offSettings?.();
     offSettings = null;
     game?.dispose();
@@ -84,6 +96,7 @@ async function startOnline(): Promise<void> {
             canLock: () => ui.wantsPointerLock,
           },
         });
+        pad.target = game.input;
         // ?netdebug: expose for console/automation (e.g. __game.input.press('KeyW')).
         if (hudEl) (window as unknown as { __game?: Game }).__game = game;
         // ?preset= overrides the saved setting (automated runs use preset=low).

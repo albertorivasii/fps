@@ -4,6 +4,25 @@ import { Button, LOOK } from '@game/shared';
 import type { InputCmd } from '@game/shared';
 import { DEFAULT_BINDINGS, indexBindings } from './bindings';
 import type { Action, Bindings } from './bindings';
+import { GAMEPAD } from './gamepadConfig';
+
+/** Controller feel settings (doc 11 "Controller"). Invert Y is the shared `invertY`. */
+export interface PadSettings {
+  /** Look speed at full right-stick deflection, degrees per second (hipfire). */
+  lookSensitivity: number;
+  /** Look multiplier while aiming, replacing the mouse's ADS multiplier for stick look. */
+  adsMult: number;
+  /** Radial deadzones, fraction of full deflection. */
+  moveDeadzone: number;
+  lookDeadzone: number;
+}
+
+export const DEFAULT_PAD_SETTINGS: PadSettings = {
+  lookSensitivity: GAMEPAD.lookSensitivity,
+  adsMult: GAMEPAD.adsMult,
+  moveDeadzone: GAMEPAD.moveDeadzone,
+  lookDeadzone: GAMEPAD.lookDeadzone,
+};
 
 export interface InputSettings {
   /** Degrees of turn per mouse count = 0.022 x sensitivity (the classic Quake/Source scale). */
@@ -14,6 +33,7 @@ export interface InputSettings {
   adsMode: 'hold' | 'toggle';
   crouchMode: 'hold' | 'toggle';
   bindings: Bindings;
+  pad: PadSettings;
 }
 
 export const DEFAULT_INPUT_SETTINGS: InputSettings = {
@@ -23,6 +43,7 @@ export const DEFAULT_INPUT_SETTINGS: InputSettings = {
   adsMode: 'hold',
   crouchMode: 'hold',
   bindings: DEFAULT_BINDINGS,
+  pad: DEFAULT_PAD_SETTINGS,
 };
 
 export const DEG_PER_COUNT = 0.022;
@@ -73,6 +94,10 @@ export class InputState {
   private crouchToggled = false;
   /** Extra look scale while aiming; set each frame by the camera (zoom ratio x ADS multiplier). */
   private lookScale = 1;
+  /** Gamepad channel (input/gamepad.ts): actions held on the pad and the left stick, -1..1. */
+  private padHeld = new Set<Action>();
+  private padX = 0;
+  private padZ = 0;
 
   constructor(settings: Partial<InputSettings> = {}) {
     this.settings = { ...DEFAULT_INPUT_SETTINGS, ...settings };
@@ -126,6 +151,52 @@ export class InputState {
     for (const a of this.byCode.get(code) ?? []) this.latched.add(a);
   }
 
+  /** A pad button went down: same latch and toggle rules as a key press. */
+  padPress(action: Action): void {
+    if (this.padHeld.has(action)) return;
+    this.padHeld.add(action);
+    this.latched.add(action);
+    if (action === 'ads' && this.settings.adsMode === 'toggle') this.adsToggled = !this.adsToggled;
+    if (action === 'crouch' && this.settings.crouchMode === 'toggle')
+      this.crouchToggled = !this.crouchToggled;
+  }
+
+  /** A pad action ended. `linger` keeps it on for the next sample (e.g. sprint into a crouch). */
+  padRelease(action: Action, linger = false): void {
+    this.padHeld.delete(action);
+    if (linger) this.latched.add(action);
+  }
+
+  /** One-tick pad action (weapon cycle, special slot, reload tap). */
+  padPulse(action: Action): void {
+    this.latched.add(action);
+  }
+
+  /** Left stick after deadzone, -1..1 (+x right, +z forward). Added to WASD, clamped. */
+  setPadMove(x: number, z: number): void {
+    this.padX = Math.max(-1, Math.min(1, x));
+    this.padZ = Math.max(-1, Math.min(1, z));
+  }
+
+  /** Pad left play (menu, chat, disconnect): drop everything it held. Toggles stay. */
+  padReleaseAll(): void {
+    this.padHeld.clear();
+    this.padX = this.padZ = 0;
+  }
+
+  /**
+   * Right stick after deadzone and curve, -1..1 (+y = pulled down), over `dt` seconds. Uses the same
+   * zoom-matched scale as the mouse; while aiming, the pad's ADS multiplier replaces the mouse's.
+   */
+  padLook(x: number, y: number, dt: number): void {
+    const p = this.settings.pad;
+    const ads = this.isActive('ads') ? p.adsMult / (this.settings.adsSensitivityMult || 1) : 1;
+    const k = p.lookSensitivity * DEG * dt * this.lookScale * ads;
+    const ySign = this.settings.invertY ? -1 : 1;
+    // Stick right turns right (yaw decreases); stick down (y > 0) looks down.
+    this.setLook(this.yaw - x * k, this.pitch - y * k * ySign);
+  }
+
   /** Releases every held key (window blur, pointer lock lost). Toggles stay as they are. */
   releaseAll(): void {
     this.heldCodes.clear();
@@ -139,10 +210,9 @@ export class InputState {
     this.setLook(this.yaw - dx * k, this.pitch - dy * k * ySign);
   }
 
-  /** True while any key bound to the action is down (ignores toggles and latches). */
+  /** True while any key bound to the action, or the pad, holds it (ignores toggles and latches). */
   isHeld(action: Action): boolean {
-    for (const code of this.settings.bindings[action]) if (this.heldCodes.has(code)) return true;
-    return false;
+    return this.keyHeld(action) || this.padHeld.has(action);
   }
 
   /** Whether the action is active this tick, after toggles. */
@@ -163,17 +233,28 @@ export class InputState {
       if (on) buttons |= bit;
     }
     this.latched.clear();
-    const axis = (pos: Action, neg: Action) =>
-      (this.isHeld(pos) ? 127 : 0) - (this.isHeld(neg) ? 127 : 0);
+    const axis = (pos: Action, neg: Action, pad: number) =>
+      Math.max(
+        -127,
+        Math.min(
+          127,
+          (this.keyHeld(pos) ? 127 : 0) - (this.keyHeld(neg) ? 127 : 0) + Math.round(pad * 127),
+        ),
+      );
     return {
       seq: seq >>> 0,
       renderTick: renderTick >>> 0,
       buttons,
       yaw: this.yaw,
       pitch: this.pitch,
-      moveX: axis('right', 'left'),
-      moveZ: axis('forward', 'back'),
+      moveX: axis('right', 'left', this.padX),
+      moveZ: axis('forward', 'back', this.padZ),
     };
+  }
+
+  private keyHeld(action: Action): boolean {
+    for (const code of this.settings.bindings[action]) if (this.heldCodes.has(code)) return true;
+    return false;
   }
 
   private isToggleMode(action: Action): boolean {

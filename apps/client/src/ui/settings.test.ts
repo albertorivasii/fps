@@ -67,7 +67,36 @@ describe('settings', () => {
     expect(sanitizeSettings({ sfxVolume: -5 }).sfxVolume).toBe(0);
   });
 
+  it('controller settings: defaults, clamping, and old saves without them', () => {
+    expect(DEFAULT_SETTINGS.input.pad).toEqual({
+      lookSensitivity: 200,
+      adsMult: 1,
+      moveDeadzone: 0.15,
+      lookDeadzone: 0.12,
+    });
+    // A save from before controller support has no `pad`.
+    expect(sanitizeSettings({ input: { sensitivity: 3 } }).input.pad).toEqual(
+      DEFAULT_SETTINGS.input.pad,
+    );
+    const s = sanitizeSettings({
+      input: { pad: { lookSensitivity: 9999, adsMult: 'x', moveDeadzone: -1, lookDeadzone: 0.2 } },
+    });
+    expect(s.input.pad).toEqual({
+      lookSensitivity: 600,
+      adsMult: 1,
+      moveDeadzone: 0,
+      lookDeadzone: 0.2,
+    });
+    const store = memStore();
+    const saved = loadSettings(null);
+    saved.input.pad.lookSensitivity = 320;
+    saveSettings(store, saved);
+    expect(loadSettings(store).input.pad.lookSensitivity).toBe(320);
+  });
+
   it('never mutates the defaults', () => {
+    loadSettings(null).input.pad.adsMult = 0.3;
+    expect(DEFAULT_SETTINGS.input.pad.adsMult).toBe(1);
     const s = loadSettings(null);
     s.input.bindings.jump.push('KeyX');
     expect(DEFAULT_SETTINGS.input.bindings.jump).not.toContain('KeyX');

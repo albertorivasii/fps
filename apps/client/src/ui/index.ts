@@ -194,6 +194,14 @@ export function createGameUi(
       state.menuOpen = true;
       render();
     },
+    closeMenu() {
+      if (!state.menuOpen || state.settingsOpen) return;
+      state.menuOpen = false;
+      render();
+    },
+    get menuOpen() {
+      return state.menuOpen || state.settingsOpen;
+    },
     get wantsPointerLock() {
       // Typing in chat frees the mouse (the game releases the lock without opening the menu).
       return (view?.wantsPointerLock ?? false) && !chat.isOpen;
