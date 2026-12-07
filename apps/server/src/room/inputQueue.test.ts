@@ -57,7 +57,7 @@ describe('sanitizeInput', () => {
     const s = sanitizeInput(cmd(1, { pitch: 3, yaw: 3 * Math.PI, buttons: 0xffff }));
     expect(s.pitch).toBeCloseTo((89 * Math.PI) / 180);
     expect(s.yaw).toBeCloseTo(-Math.PI);
-    expect(s.buttons).toBe((1 << 12) - 1); // 12 defined buttons since v6 (SelectSpecial)
+    expect(s.buttons).toBe((1 << 14) - 1); // 14 defined buttons since v11 (throwables)
     expect(sanitizeInput(cmd(1, { pitch: -9 })).pitch).toBeCloseTo((-89 * Math.PI) / 180);
     expect(sanitizeInput(cmd(1, { yaw: NaN, pitch: Infinity })).yaw).toBe(0);
   });
