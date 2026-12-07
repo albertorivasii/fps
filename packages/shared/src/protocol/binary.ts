@@ -22,7 +22,14 @@
 //   v9: own extras then end with u8 slideTicks | u8 slideCooldownTicks (sliding)
 //   v10: the frame ends with u16 pickupBits instead of u8: bits 0..7 = map weaponPickups[i],
 //        bits 8..15 = map healthPacks[i] on their pad (D169)
+//   v11: own extras then end with u8 grenades | u8 knives; after the shot block comes
+//        u8 projectileCount | projectileCount x ProjectileEntry, then the u16 pickup bits
+//   ProjectileEntry (22 B): u16 id | u8 kind (THROWABLE_KINDS) | u8 ownerId | u8 flags
+//                           (bit 0 stuck, bit 1 ended) | u8 stuckTo (255 = none) | f32x3 pos
+//                           | i16 yaw | i16 pitch (same quantization as shots)
 import { CLASS_IDS, DROP_WEAPON_IDS, WEAPON_IDS } from '../config/weapons';
+import { THROWABLE_KINDS } from '../config/throwables';
+import type { ThrowableKind } from '../config/throwables';
 import type { ClassId, DropWeaponId, WeaponId } from '../config/weapons';
 import { INPUTS_PER_PACKET } from '../config/net';
 import { BinaryMsgType } from './types';
@@ -33,6 +40,7 @@ import type {
   Snapshot,
   SnapshotDrop,
   SnapshotPlayer,
+  SnapshotProjectile,
 } from './types';
 
 export class ProtocolError extends Error {
@@ -58,16 +66,24 @@ export const INPUT_ENTRY_BYTES = 20;
 export const SNAPSHOT_HEADER_BYTES = 11;
 export const SNAPSHOT_PLAYER_BYTES = 36;
 /**
- * Own entry: +24 B for f64 pos/vel (v3), +8 B of health/ammo, +2 B of special-slot ammo (v6) and
- * +2 B of slide timers (v9).
+ * Own entry: +24 B for f64 pos/vel (v3), +8 B of health/ammo, +2 B of special-slot ammo (v6),
+ * +2 B of slide timers (v9) and +2 B of grenade/knife counts (v11).
  */
-export const SNAPSHOT_OWN_EXTRA_BYTES = 36;
+export const SNAPSHOT_OWN_EXTRA_BYTES = 38;
 /** Own extras `specialMag` value meaning "no special gun carried". */
 export const NO_SPECIAL_MAG = 255;
 export const SNAPSHOT_DROP_BYTES = 15;
 export const SNAPSHOT_SHOT_BYTES = 8;
 /** Shots per snapshot beyond this are dropped (cosmetic only). */
 export const MAX_SNAPSHOT_SHOTS = 255;
+/** v11 projectile entry size. */
+export const SNAPSHOT_PROJECTILE_BYTES = 22;
+/** Projectiles per snapshot beyond this are dropped (the server keeps far fewer alive). */
+export const MAX_SNAPSHOT_PROJECTILES = 255;
+/** ProjectileEntry `stuckTo` value meaning "not stuck to a player". */
+export const NO_STUCK_PLAYER = 255;
+/** ProjectileEntry flags. */
+export const ProjectileFlag = { Stuck: 1 << 0, Ended: 1 << 1 } as const;
 export const PING_BYTES = 9;
 export const PONG_BYTES = 13;
 
@@ -97,6 +113,11 @@ function dropWeaponAt(i: number): DropWeaponId {
   const c = DROP_WEAPON_IDS[i];
   if (c === undefined) throw new ProtocolError(`bad drop weapon index ${i}`);
   return c;
+}
+function throwableAt(i: number): ThrowableKind {
+  const k = THROWABLE_KINDS[i];
+  if (k === undefined) throw new ProtocolError(`bad throwable index ${i}`);
+  return k;
 }
 function weaponAt(i: number): WeaponId {
   const w = WEAPON_IDS[i];
@@ -260,12 +281,16 @@ export function encodePong(clientTime: number, serverTick: number): Bytes {
 
 export function snapshotSize(s: Snapshot): number {
   const shots = Math.min(s.shots?.length ?? 0, MAX_SNAPSHOT_SHOTS);
-  // +1: the v5 shot count byte after the drops. +2: the pickup bits at the end (u8 v6, u16 v10).
+  const projectiles = Math.min(s.projectiles?.length ?? 0, MAX_SNAPSHOT_PROJECTILES);
+  // +1: the v5 shot count byte after the drops. +1: the v11 projectile count. +2: the pickup bits
+  // at the end (u8 v6, u16 v10).
   let n =
     SNAPSHOT_HEADER_BYTES +
     s.drops.length * SNAPSHOT_DROP_BYTES +
     1 +
     shots * SNAPSHOT_SHOT_BYTES +
+    1 +
+    projectiles * SNAPSHOT_PROJECTILE_BYTES +
     2;
   for (const p of s.players) n += SNAPSHOT_PLAYER_BYTES + (p.own ? SNAPSHOT_OWN_EXTRA_BYTES : 0);
   return n;
@@ -331,6 +356,8 @@ export function encodeSnapshot(s: Snapshot): Bytes {
       w.u8(sp ? clampInt(sp.reserve, 0, 255) : 0);
       w.u8(clampInt(p.own.slideTicks, 0, 255));
       w.u8(clampInt(p.own.slideCooldownTicks, 0, 255));
+      w.u8(clampInt(p.own.grenades, 0, 255));
+      w.u8(clampInt(p.own.knives, 0, 255));
     }
   }
   for (const d of s.drops) {
@@ -349,8 +376,46 @@ export function encodeSnapshot(s: Snapshot): Bytes {
     w.i16(quantizeAngle(sh.pitch, Math.PI / 2));
     w.u16(sh.hitDist === null ? 0 : clampInt(Math.round(sh.hitDist * 10), 1, 0xffff));
   }
+  const projs = (s.projectiles ?? []).slice(0, MAX_SNAPSHOT_PROJECTILES);
+  w.u8(projs.length);
+  for (const pr of projs) writeProjectile(w, pr);
   w.u16((s.pickups ?? 0) & 0xffff);
   return w.bytes;
+}
+
+function writeProjectile(w: Writer, p: SnapshotProjectile): void {
+  w.u16(p.id & 0xffff);
+  w.u8(THROWABLE_KINDS.indexOf(p.kind));
+  w.u8(p.ownerId & 0xff);
+  w.u8((p.stuck ? ProjectileFlag.Stuck : 0) | (p.ended ? ProjectileFlag.Ended : 0));
+  w.u8(p.stuckTo === null ? NO_STUCK_PLAYER : clampInt(p.stuckTo, 0, NO_STUCK_PLAYER - 1));
+  w.f32(p.pos.x);
+  w.f32(p.pos.y);
+  w.f32(p.pos.z);
+  w.i16(quantizeAngle(p.yaw, Math.PI));
+  w.i16(quantizeAngle(p.pitch, Math.PI / 2));
+}
+
+function readProjectile(r: Reader): SnapshotProjectile {
+  const id = r.u16();
+  const kind = throwableAt(r.u8());
+  const ownerId = r.u8();
+  const flags = r.u8();
+  const stuckTo = r.u8();
+  const pos = { x: r.f32(), y: r.f32(), z: r.f32() };
+  const yaw = (r.i16() / 32767) * Math.PI;
+  const pitch = (r.i16() / 32767) * (Math.PI / 2);
+  return {
+    id,
+    kind,
+    ownerId,
+    pos,
+    yaw,
+    pitch,
+    stuck: (flags & ProjectileFlag.Stuck) !== 0,
+    stuckTo: stuckTo === NO_STUCK_PLAYER ? null : stuckTo,
+    ended: (flags & ProjectileFlag.Ended) !== 0,
+  };
 }
 
 function readSnapshotBody(r: Reader): Snapshot {
@@ -395,6 +460,8 @@ function readSnapshotBody(r: Reader): Snapshot {
         pistolReserve: r.u16(),
         slideTicks: 0,
         slideCooldownTicks: 0,
+        grenades: 0,
+        knives: 0,
       };
       const specialMag = r.u8();
       const specialReserve = r.u8();
@@ -402,6 +469,8 @@ function readSnapshotBody(r: Reader): Snapshot {
         p.own.special = { mag: specialMag, reserve: specialReserve };
       p.own.slideTicks = r.u8();
       p.own.slideCooldownTicks = r.u8();
+      p.own.grenades = r.u8();
+      p.own.knives = r.u8();
     }
     players.push(p);
   }
@@ -423,6 +492,11 @@ function readSnapshotBody(r: Reader): Snapshot {
       const dm = r.u16();
       snap.shots.push({ shooterId, weapon, yaw, pitch, hitDist: dm === 0 ? null : dm / 10 });
     }
+  }
+  const projectileCount = r.u8();
+  if (projectileCount > 0) {
+    snap.projectiles = [];
+    for (let i = 0; i < projectileCount; i++) snap.projectiles.push(readProjectile(r));
   }
   const pickups = r.u16();
   if (pickups !== 0) snap.pickups = pickups;

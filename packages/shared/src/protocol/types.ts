@@ -1,10 +1,11 @@
 // Every client <-> server message (doc 04). This file is the contract.
 // Changing anything here is a cross-track change: bump PROTOCOL_VERSION, update doc 04 and the codec tests.
 import type { ClassId, DropWeaponId, KillWeapon, WeaponId } from '../config/weapons';
+import type { ThrowableKind } from '../config/throwables';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 10; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs
+export const PROTOCOL_VERSION = 11; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs. v11: throwables (buttons 12-13, own grenade/knife counts, snapshot projectile block, kill weapons 'grenade' / 'knife')
 /** v10: `Snapshot.pickups` bit of the map's first health pack (health pack i = bit 8 + i). */
 export const HEALTH_PACK_BIT0 = 8;
 
@@ -19,6 +20,7 @@ export type BinaryMsgType = (typeof BinaryMsgType)[keyof typeof BinaryMsgType];
 
 export type PlayerId = number; // u8 on the wire
 export type DropId = number; // u16 on the wire
+export type ProjectileId = number; // u16 on the wire
 
 // ---------------------------------------------------------------------------------------------
 // Shared payload types
@@ -112,6 +114,10 @@ export interface OwnPlayerExtras {
   slideTicks: number;
   /** v9: steps until another slide may start (`PlayerState.slideCooldownTicks`, u8). */
   slideCooldownTicks: number;
+  /** v11: sticky grenades carried (u8). */
+  grenades: number;
+  /** v11: throwing knives carried (u8). */
+  knives: number;
 }
 
 export interface SnapshotPlayer {
@@ -154,6 +160,30 @@ export interface SnapshotShot {
   hitDist: number | null;
 }
 
+/**
+ * v11: a live thrown projectile (sticky grenade or throwing knife). Positions are world space; a
+ * grenade stuck to a player is sent where it is on them each snapshot.
+ */
+export interface SnapshotProjectile {
+  id: ProjectileId; // u16
+  kind: ThrowableKind; // u8, index into THROWABLE_KINDS
+  ownerId: PlayerId; // u8
+  pos: V3; // f32 x3
+  /** Direction of travel (the last one, once stuck), radians; i16 quantized like shots. */
+  yaw: number;
+  pitch: number;
+  /** Lying stuck in map geometry or on a player (no longer moving on its own). */
+  stuck: boolean;
+  /** The player it is stuck to, or null (u8 on the wire, 255 = none). */
+  stuckTo: PlayerId | null;
+  /**
+   * Its last snapshot: a grenade that just exploded at `pos`, or a knife that just hit a player.
+   * Sent once, then the projectile is gone. A projectile that disappears without it (picked up,
+   * timed out, match reset) just vanishes.
+   */
+  ended: boolean;
+}
+
 export interface Snapshot {
   tick: number;
   lastProcessedSeq: number;
@@ -161,6 +191,8 @@ export interface Snapshot {
   drops: SnapshotDrop[];
   /** Other players' shots since the last snapshot. Omitted (decodes as absent) when empty. */
   shots?: SnapshotShot[];
+  /** v11: live thrown projectiles. Omitted (decodes as absent) when there are none. */
+  projectiles?: SnapshotProjectile[];
   /**
    * v6: which of the map's `weaponPickups` are lying on their pad right now (bit i = pickup i).
    * v10: u16, and bit 8 + i = the map's `healthPacks[i]` is on its pad (`HEALTH_PACK_BIT0`).

@@ -36,6 +36,8 @@ export function toSnapshotPlayer(s: PlayerState, tick: number, own: boolean): Sn
       pistolReserve: w.pistolAmmo.reserve,
       slideTicks: s.slideTicks,
       slideCooldownTicks: s.slideCooldownTicks,
+      grenades: w.grenades,
+      knives: w.knives,
     };
     if (w.specialAmmo) p.own.special = { mag: w.specialAmmo.mag, reserve: w.specialAmmo.reserve };
   }

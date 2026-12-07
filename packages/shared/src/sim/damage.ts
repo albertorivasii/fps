@@ -1,4 +1,5 @@
 import { HEALTH, TICK_DT, WEAPONS, secToTicks } from '../config';
+import { isWeaponId } from '../config/weapons';
 import type { WeaponId } from '../config/weapons';
 import type { Damage, DamageResult, PlayerState } from './types';
 
@@ -28,7 +29,7 @@ export const isSpawnProtected = (target: PlayerState, tick: number): boolean =>
 
 /**
  * Applies one hit to `target`. Mutates it.
- * - Headshot multiplies `dmg.base` by the weapon's headMultiplier (melee: no multiplier).
+ * - Headshot multiplies `dmg.base` by the weapon's headMultiplier (melee and throwables: none).
  * - Shield first; overflow carries into health in the same hit.
  * - Sets `lastDamageTick = dmg.tick` (shield regen delay) and `alive = false` at 0 health.
  * - Spawn-protected and dead targets take no damage.
@@ -44,7 +45,7 @@ export function applyDamage(target: PlayerState, dmg: Damage, headshot: boolean)
   };
   if (!target.alive || isSpawnProtected(target, dmg.tick) || !(dmg.base > 0)) return none;
 
-  const mult = headshot && dmg.weapon !== 'melee' ? WEAPONS[dmg.weapon].headMultiplier : 1;
+  const mult = headshot && isWeaponId(dmg.weapon) ? WEAPONS[dmg.weapon].headMultiplier : 1;
   let remaining = dmg.base * mult;
 
   const shieldBefore = target.shield;

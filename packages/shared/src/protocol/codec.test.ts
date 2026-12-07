@@ -9,7 +9,9 @@ import {
   SNAPSHOT_HEADER_BYTES,
   SNAPSHOT_OWN_EXTRA_BYTES,
   SNAPSHOT_PLAYER_BYTES,
+  SNAPSHOT_PROJECTILE_BYTES,
   SNAPSHOT_SHOT_BYTES,
+  BUTTONS_MASK,
   decodeClientMessage,
   decodeInput,
   decodeServerMessage,
@@ -38,8 +40,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 10 (v10: u16 pickup bits, health packs in bits 8..15)', () =>
-    expect(PROTOCOL_VERSION).toBe(10));
+  it('is 11 (v11: throwables)', () => expect(PROTOCOL_VERSION).toBe(11));
 });
 
 describe('Input', () => {
@@ -49,6 +50,17 @@ describe('Input', () => {
     expect(bytes[0]).toBe(BinaryMsgType.Input);
     expect(bytes.byteLength).toBe(2 + 3 * INPUT_ENTRY_BYTES);
     expect(decodeInput(bytes)).toEqual(batch);
+  });
+
+  it('carries the v11 throw buttons inside BUTTONS_MASK', () => {
+    expect(Button.ThrowGrenade).toBe(1 << 12);
+    expect(Button.ThrowKnife).toBe(1 << 13);
+    expect(BUTTONS_MASK & (Button.ThrowGrenade | Button.ThrowKnife)).toBe(
+      Button.ThrowGrenade | Button.ThrowKnife,
+    );
+    expect(BUTTONS_MASK & (1 << 14)).toBe(0);
+    const one = [input(5, { buttons: Button.ThrowKnife | Button.Fire })];
+    expect(decodeInput(encodeInput(one))).toEqual(one);
   });
 
   it('round-trips a single input and max u32 values', () => {
@@ -131,6 +143,8 @@ describe('Snapshot', () => {
           pistolReserve: 300,
           slideTicks: 42,
           slideCooldownTicks: 7,
+          grenades: 1,
+          knives: 0,
         },
       },
       {
@@ -165,6 +179,7 @@ describe('Snapshot', () => {
         SNAPSHOT_OWN_EXTRA_BYTES +
         2 * SNAPSHOT_DROP_BYTES +
         1 + // v5 shot count
+        1 + // v11 projectile count
         2, // v10 pickup bits (u16)
     );
     expect(decodeSnapshot(bytes)).toEqual(snap);
@@ -274,10 +289,111 @@ describe('Snapshot', () => {
       slideTicks: 255,
       slideCooldownTicks: 0,
     });
-    // The two slide bytes end the own extras: the last byte before the remote entry.
+    // The two slide bytes come right before the v11 grenade/knife counts that end the own extras.
     const bytes = encodeSnapshot(sliding);
     const ownEnd = SNAPSHOT_HEADER_BYTES + SNAPSHOT_PLAYER_BYTES + SNAPSHOT_OWN_EXTRA_BYTES;
-    expect([bytes[ownEnd - 2], bytes[ownEnd - 1]]).toEqual([60, 0]);
+    expect([bytes[ownEnd - 4], bytes[ownEnd - 3]]).toEqual([60, 0]);
+    expect([bytes[ownEnd - 2], bytes[ownEnd - 1]]).toEqual([1, 0]);
+  });
+
+  it('round-trips the grenade and knife counts in the own entry (v11)', () => {
+    const own = snap.players[0]!.own!;
+    const s: Snapshot = {
+      ...snap,
+      players: [{ ...snap.players[0]!, own: { ...own, grenades: 0, knives: 1 } }],
+    };
+    expect(decodeSnapshot(encodeSnapshot(s)).players[0]!.own).toMatchObject({
+      grenades: 0,
+      knives: 1,
+    });
+  });
+
+  it('round-trips projectiles (v11): kind, owner, flags, stuck player, quantized direction', () => {
+    const s: Snapshot = {
+      ...snap,
+      shots: [{ shooterId: 4, weapon: 'ar', yaw: 0, pitch: 0, hitDist: null }],
+      projectiles: [
+        {
+          id: 65535,
+          kind: 'grenade',
+          ownerId: 1,
+          pos: { x: f(3.25), y: f(1.1), z: f(-7.5) },
+          yaw: 1.25,
+          pitch: -0.4,
+          stuck: true,
+          stuckTo: 4,
+          ended: false,
+        },
+        {
+          id: 3,
+          kind: 'knife',
+          ownerId: 4,
+          pos: { x: 0, y: f(2.5), z: 0 },
+          yaw: -3,
+          pitch: 0.2,
+          stuck: false,
+          stuckTo: null,
+          ended: false,
+        },
+        {
+          id: 4,
+          kind: 'grenade',
+          ownerId: 4,
+          pos: { x: 1, y: 0, z: 1 },
+          yaw: 0,
+          pitch: 0,
+          stuck: true,
+          stuckTo: null,
+          ended: true,
+        },
+      ],
+      pickups: 0x0101,
+    };
+    const bytes = encodeSnapshot(s);
+    expect(bytes.byteLength).toBe(
+      encodeSnapshot(snap).byteLength + SNAPSHOT_SHOT_BYTES + 3 * SNAPSHOT_PROJECTILE_BYTES,
+    );
+    const d = decodeSnapshot(bytes);
+    expect(d.pickups).toBe(0x0101);
+    expect(d.shots).toHaveLength(1);
+    const ps = d.projectiles!;
+    expect(ps).toHaveLength(3);
+    for (let i = 0; i < 3; i++) {
+      const a = ps[i]!;
+      const b = s.projectiles![i]!;
+      expect({ ...a, yaw: 0, pitch: 0 }).toEqual({ ...b, yaw: 0, pitch: 0 });
+      expect(a.yaw).toBeCloseTo(b.yaw, 3);
+      expect(a.pitch).toBeCloseTo(b.pitch, 3);
+    }
+  });
+
+  it('omits projectiles when there are none and rejects a bad throwable kind', () => {
+    expect(
+      decodeSnapshot(encodeSnapshot({ ...snap, projectiles: [] })).projectiles,
+    ).toBeUndefined();
+    const one: Snapshot = {
+      tick: 1,
+      lastProcessedSeq: 0,
+      players: [],
+      drops: [],
+      projectiles: [
+        {
+          id: 1,
+          kind: 'knife',
+          ownerId: 0,
+          pos: { x: 0, y: 0, z: 0 },
+          yaw: 0,
+          pitch: 0,
+          stuck: false,
+          stuckTo: null,
+          ended: false,
+        },
+      ],
+    };
+    const bytes = encodeSnapshot(one);
+    // Header, shot count (0), projectile count, then the entry: u16 id, then the kind byte.
+    bytes[SNAPSHOT_HEADER_BYTES + 1 + 1 + 2] = 9;
+    expect(() => decodeSnapshot(bytes)).toThrow(ProtocolError);
   });
 
   it('rejects a drop weapon index past the table', () => {

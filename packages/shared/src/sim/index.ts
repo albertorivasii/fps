@@ -4,6 +4,7 @@ export * from './physics';
 export * from './movement';
 export * from './weapons';
 export * from './shotgun';
+export * from './throwables';
 export * from './damage';
 export * from './hitbox';
 export * from '../math/geom';
