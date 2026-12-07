@@ -78,5 +78,5 @@ Render-only. Brush boxes, ladders, spawns, lanes and bounds are unchanged; `mapP
 - **Cost:** 38.6k triangles and 27 draw calls at `full` (19 playable meshes, 8 backdrop), 18.1k and 27 at `low` (doc 12 allows 500k and 250).
 - **Picture vs collision:** mooring lines, cones and the yard lights' poles have no collision. Drums, reels and pallet stacks stand against walls or the bund, never in a lane and never within 1.5 m of a spawn.
 
-## Super Shotgun pickup
+## Rocket Launcher pickup (was the Super Shotgun until D185)
 At `[-4.5, 0, 4.5]`: the yard alley beside the Yellow Stack, on the line between the crane gap and the loading door, overlooked by the stack-top platforms. The alley is 4.5 m wide, which makes this the least open of the three pickup spots; the crane gap (about `[-14, 0, 3.5]`) is more open but 14 m from the centre.

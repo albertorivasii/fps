@@ -78,5 +78,5 @@ Render-only. Brush boxes, ramps, ladders, spawns, lanes and bounds are unchanged
 - **Cost:** 58.3k triangles and 21 draw calls at `full`, 32.5k and 21 at `low` (doc 12 allows 500k and 250).
 - **Picture vs collision:** posts (lamps, bollards, signs, cones) and flat things (paint, litter, track, pallets) have no collision. The rails stand 15 cm proud of the deck and feet pass through them. The signal box at z = 17 sits on the track.
 
-## Super Shotgun pickup
+## Rocket Launcher pickup (was the Super Shotgun until D185)
 At `[1.5, 0, 4.5]`: on the midfield crosswalk, in the open between the bus, van and car wrecks. It is at the centre of the map, so taking it means stepping into the intersection.
