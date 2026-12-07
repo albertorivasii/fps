@@ -6,7 +6,7 @@ import type { Action, Bindings } from '../input/bindings';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputState';
 import { DEFAULT_FOV, MAX_FOV, MIN_FOV } from '../render/fpCamera';
 import { DEFAULT_PRESET, isPresetId } from '../render/presets';
-import { DEFAULT_VOICE_SETTINGS, sanitizeVoiceSettings } from '../voice/settings';
+import { CHAT_RESERVED_CODES } from './chatModel';
 import type { ClientSettings } from './types';
 
 export const SETTINGS_KEY = 'fps.settings.v1';
@@ -23,7 +23,6 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   showPing: true,
   masterVolume: DEFAULT_MASTER_VOLUME,
   sfxVolume: DEFAULT_SFX_VOLUME,
-  voice: { ...DEFAULT_VOICE_SETTINGS },
 };
 
 /** The subset of Storage we use (injectable for tests). */
@@ -36,11 +35,7 @@ export function cloneBindings(b: Bindings): Bindings {
 }
 
 export function cloneSettings(s: ClientSettings): ClientSettings {
-  return {
-    ...s,
-    input: { ...s.input, bindings: cloneBindings(s.input.bindings) },
-    voice: { ...s.voice },
-  };
+  return { ...s, input: { ...s.input, bindings: cloneBindings(s.input.bindings) } };
 }
 
 const num = (v: unknown, def: number, min: number, max: number) =>
@@ -67,7 +62,9 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
       Array.isArray(v) &&
       v.every((c) => typeof c === 'string' && c.length > 0 && c.length < 32)
     ) {
-      bindings[action] = v.slice(0, 3) as string[];
+      bindings[action] = (v as string[])
+        .filter((c) => !CHAT_RESERVED_CODES.includes(c))
+        .slice(0, 3);
     }
   }
   return {
@@ -97,7 +94,6 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
       num(r.masterVolume, d.masterVolume, VOLUME_RANGE.min, VOLUME_RANGE.max),
     ),
     sfxVolume: Math.round(num(r.sfxVolume, d.sfxVolume, VOLUME_RANGE.min, VOLUME_RANGE.max)),
-    voice: sanitizeVoiceSettings(r.voice),
   };
 }
 
@@ -123,6 +119,8 @@ export function saveSettings(store: KeyValueStore | null, s: ClientSettings): vo
  * key never triggers two actions. Returns a new Bindings.
  */
 export function rebind(b: Bindings, action: Action, code: string): Bindings {
+  // Enter opens the text chat, so it can't be bound to a game action.
+  if (CHAT_RESERVED_CODES.includes(code)) return cloneBindings(b);
   const out = cloneBindings(b);
   for (const a of Object.keys(out) as Action[]) out[a] = out[a].filter((c) => c !== code);
   out[action] = [code, ...out[action].filter((c) => c !== code)].slice(0, 3);

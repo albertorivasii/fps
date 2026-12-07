@@ -12,8 +12,6 @@ import { getAudioEngine, installAudioUnlock } from './audio';
 import type { NetClient as Net } from './net/netClient';
 import type { OnlineGame as Game } from './net/onlineGame';
 import type { UiActions } from './ui';
-import type { VoiceHandle } from './voice';
-import { VOICE_UI_OFF } from './voice/types';
 import { DEFAULT_PRESET, isPresetId } from './render/presets';
 import { hasWebGL2 } from './render/webgl';
 
@@ -52,14 +50,10 @@ async function startOnline(): Promise<void> {
   let game: Game | null = null;
   let leaving = false;
   let offSettings: (() => void) | null = null;
-  let voice: VoiceHandle | null = null;
 
   const teardown = () => {
     offSettings?.();
     offSettings = null;
-    voice?.dispose();
-    voice = null;
-    ui.setVoice(VOICE_UI_OFF);
     game?.dispose();
     game = null;
     net = null;
@@ -71,15 +65,12 @@ async function startOnline(): Promise<void> {
       leaving = false;
       void (async () => {
         // Lazy: three.js and the Rapier WASM stay out of the first-load chunk (doc 12).
-        const [{ NetClient }, { OnlineGame }, { startVoice }] = await Promise.all([
+        const [{ NetClient }, { OnlineGame }] = await Promise.all([
           import('./net/netClient'),
           import('./net/onlineGame'),
-          import('./voice'),
         ]);
         const n = new NetClient(nickname, inviteCode, { lag });
         net = n;
-        // Voice chat (P2P WebRTC; the server relays signaling). Listens before the socket opens.
-        voice = startVoice({ net: n, settings: ui.settings, onState: (v) => ui.setVoice(v) });
         game = new OnlineGame({
           container: app,
           net: n,
@@ -101,14 +92,9 @@ async function startOnline(): Promise<void> {
           preset: presetOverride ?? s.preset,
         });
         game.applySettings(withOverride(ui.settings));
-        offSettings = ui.onSettingsChange((s) => {
-          game?.applySettings(withOverride(s));
-          voice?.applySettings(s);
-        });
+        offSettings = ui.onSettingsChange((s) => game?.applySettings(withOverride(s)));
         n.listen({
-          json: (m) => {
-            if (m.t !== 'voiceSignal') ui.onServerMessage(m);
-          },
+          json: (m) => ui.onServerMessage(m),
           closed: (reason) => {
             if (net !== n) return;
             teardown();
@@ -133,7 +119,7 @@ async function startOnline(): Promise<void> {
       n?.leave();
     },
     resume: () => game?.requestLock(),
-    toggleVoiceMute: (id) => voice?.toggleMuted(id),
+    chat: (text) => net?.send({ t: 'chat', text }),
   };
   const ui = createGameUi(document.body, actions);
 
