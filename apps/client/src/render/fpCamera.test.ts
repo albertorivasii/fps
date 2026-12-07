@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BODY, viewDir } from '@game/shared';
+import { BODY, MANTLE, viewDir } from '@game/shared';
 import {
   FirstPersonCamera,
   SLIDE_FOV_KICK_DEG,
@@ -59,6 +59,15 @@ describe('FirstPersonCamera', () => {
     expect(mid).toBeGreaterThan(BODY.crouchEyeHeight);
     for (let i = 0; i < 60; i++) fp.update({ ...pose, crouching: true }, 1 / 60);
     expect(fp.camera.position.y - 2).toBeCloseTo(BODY.crouchEyeHeight, 2);
+  });
+
+  it('ducks the eye into the gap while vaulting through a window', () => {
+    const fp = new FirstPersonCamera();
+    fp.update(pose, 0);
+    for (let i = 0; i < 9; i++) fp.update({ ...pose, crouching: true, vaulting: true }, 1 / 60);
+    expect(fp.camera.position.y - 2).toBeLessThan(MANTLE.vaultEyeHeight + 0.15);
+    fp.update({ ...pose, crouching: true, vaulting: true }, 0);
+    expect(fp.camera.position.y - 2).toBeCloseTo(MANTLE.vaultEyeHeight);
   });
 
   it('zooms while aiming', () => {
