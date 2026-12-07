@@ -24,12 +24,14 @@
 //        bits 8..15 = map healthPacks[i] on their pad (D169)
 //   v11: own extras then end with u8 grenades | u8 knives; after the shot block comes
 //        u8 projectileCount | projectileCount x ProjectileEntry, then the u16 pickup bits
-//   ProjectileEntry (22 B): u16 id | u8 kind (THROWABLE_KINDS) | u8 ownerId | u8 flags
+//   v12: no layout change. Weapon index 5 = rocket (special slot); class index 3 = shotgun (a class);
+//        projectile kind 2 = rocket; drop cls 4 = rocket
+//   ProjectileEntry (22 B): u16 id | u8 kind (PROJECTILE_KINDS) | u8 ownerId | u8 flags
 //                           (bit 0 stuck, bit 1 ended) | u8 stuckTo (255 = none) | f32x3 pos
 //                           | i16 yaw | i16 pitch (same quantization as shots)
 import { CLASS_IDS, DROP_WEAPON_IDS, WEAPON_IDS } from '../config/weapons';
-import { THROWABLE_KINDS } from '../config/throwables';
-import type { ThrowableKind } from '../config/throwables';
+import { PROJECTILE_KINDS } from '../config/throwables';
+import type { ProjectileKind } from '../config/throwables';
 import type { ClassId, DropWeaponId, WeaponId } from '../config/weapons';
 import { INPUTS_PER_PACKET } from '../config/net';
 import { BinaryMsgType } from './types';
@@ -114,9 +116,9 @@ function dropWeaponAt(i: number): DropWeaponId {
   if (c === undefined) throw new ProtocolError(`bad drop weapon index ${i}`);
   return c;
 }
-function throwableAt(i: number): ThrowableKind {
-  const k = THROWABLE_KINDS[i];
-  if (k === undefined) throw new ProtocolError(`bad throwable index ${i}`);
+function projectileKindAt(i: number): ProjectileKind {
+  const k = PROJECTILE_KINDS[i];
+  if (k === undefined) throw new ProtocolError(`bad projectile kind index ${i}`);
   return k;
 }
 function weaponAt(i: number): WeaponId {
@@ -385,7 +387,7 @@ export function encodeSnapshot(s: Snapshot): Bytes {
 
 function writeProjectile(w: Writer, p: SnapshotProjectile): void {
   w.u16(p.id & 0xffff);
-  w.u8(THROWABLE_KINDS.indexOf(p.kind));
+  w.u8(PROJECTILE_KINDS.indexOf(p.kind));
   w.u8(p.ownerId & 0xff);
   w.u8((p.stuck ? ProjectileFlag.Stuck : 0) | (p.ended ? ProjectileFlag.Ended : 0));
   w.u8(p.stuckTo === null ? NO_STUCK_PLAYER : clampInt(p.stuckTo, 0, NO_STUCK_PLAYER - 1));
@@ -398,7 +400,7 @@ function writeProjectile(w: Writer, p: SnapshotProjectile): void {
 
 function readProjectile(r: Reader): SnapshotProjectile {
   const id = r.u16();
-  const kind = throwableAt(r.u8());
+  const kind = projectileKindAt(r.u8());
   const ownerId = r.u8();
   const flags = r.u8();
   const stuckTo = r.u8();

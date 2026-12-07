@@ -35,8 +35,8 @@ export interface MapSpawn {
   lane: Lane;
 } // pos on the walking surface; yaw in degrees, 0 = facing -z
 export interface MapWeaponPickup {
-  /** The gun lying here. Only the Super Shotgun so far (config `SPECIAL_WEAPON_IDS`). */
-  weapon: 'shotgun';
+  /** The gun lying here: the Rocket Launcher (config `SPECIAL_WEAPON_IDS`; the Super Shotgun before s13). */
+  weapon: 'rocket';
   pos: Vec3;
 } // pos on the walking surface. Never collides; the sim's world ignores it (server pickup logic only)
 /** A health pack (doc 09, D169). `pos` on the walking surface; never collides (server logic only). */

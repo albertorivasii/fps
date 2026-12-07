@@ -2,6 +2,7 @@
 // No DOM here, so all of the screen logic is unit-tested in Node. view.ts only renders `UiView`.
 import {
   CLASS_IDS,
+  SPECIAL_WEAPON,
   HEALTH,
   PLAYER_COLORS,
   PLAYER_COLOR_NAMES,
@@ -484,10 +485,12 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
 
   const alive = !!f?.alive && s.phase === 'playing';
   const holdingPistol = f?.weapon === 'pistol';
-  // The Super Shotgun pickup lives in a third slot; its ammo reads "2 / 2" (shells in / shells spare).
-  const holdingSpecial = f?.weapon === 'shotgun';
+  // The Rocket Launcher pickup lives in a third slot; its ammo reads "1 / 2" (rocket loaded / spare).
+  const holdingSpecial = f?.weapon === SPECIAL_WEAPON;
   const special = f?.special ?? null;
-  const specialText = special ? `${WEAPONS.shotgun.name} ${special.mag} / ${special.reserve}` : '';
+  const specialText = special
+    ? `${WEAPONS[SPECIAL_WEAPON].name} ${special.mag} / ${special.reserve}`
+    : '';
   const sniperAds = !!f && f.weapon === 'sniper' && f.adsT >= SCOPE_AT && alive;
   const overlay = s.menuOpen || s.settingsOpen;
 

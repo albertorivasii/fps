@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {
   DEG2RAD,
   RAD2DEG,
+  SPECIAL_WEAPON,
   WEAPONS,
   createPlayerState,
   createWorld,
@@ -423,7 +424,12 @@ export class OnlineGame {
     const res = pred.predict(cmd, tick);
     this.recoil.step(pred.state, this.input);
     for (const shot of res.shots) {
-      this.effects?.shot(shot, now, { adsT: pred.state.weapon.adsT, shooterId: this.myId });
+      // A rocket gets a muzzle flash but no tracer: the rocket itself comes from the snapshots.
+      this.effects?.shot(shot, now, {
+        adsT: pred.state.weapon.adsT,
+        shooterId: this.myId,
+        tracer: !weaponStats(shot.weapon).projectile,
+      });
       this.audio.localShot(shot.weapon);
     }
     if (res.reloadStarted) this.audio.localReloadStart(heldWeapon(pred.state));
@@ -689,7 +695,8 @@ export class OnlineGame {
     for (const c of this.projectileCues.take(viewTick)) {
       const { p } = c;
       if (c.type === 'thrown') {
-        if (p.ownerId !== this.myId) this.audio.remoteThrow(p.pos);
+        // A rocket's launch sound comes with its shot entry; only throws whoosh.
+        if (p.ownerId !== this.myId && p.kind !== 'rocket') this.audio.remoteThrow(p.pos);
       } else if (c.type === 'stuck') {
         if (p.kind === 'grenade') this.audio.grenadeStick(p.pos);
         else this.audio.knifeHit(p.pos);
@@ -728,6 +735,11 @@ export class OnlineGame {
       // (the shooter's shotIndex isn't sent), so it looks right without being the exact rays the
       // server resolved.
       const stats = weaponStats(shot.weapon);
+      if (stats.projectile) {
+        // A rocket launch: the sound only; the rocket is drawn from the projectile block.
+        this.audio.remoteShot(shot.weapon, origin);
+        continue;
+      }
       const pellets = stats.pellets
         ? pelletDirections(
             shot.shooterId,
@@ -790,7 +802,7 @@ export class OnlineGame {
     if (this.interp.projectiles.some((p) => p.stuckTo === this.myId && !p.ended))
       return 'Sticky grenade on you!';
     for (const d of this.interp.drops) {
-      if (d.cls === s.weapon.primary || d.cls === 'shotgun') continue; // walk-over, no prompt
+      if (d.cls === s.weapon.primary || d.cls === SPECIAL_WEAPON) continue; // walk-over, no prompt
       const h = Math.hypot(d.pos.x - s.pos.x, d.pos.z - s.pos.z);
       if (h <= INTERACT_RADIUS_M && Math.abs(d.pos.y - s.pos.y) <= INTERACT_HEIGHT_M)
         return `Hold E — swap for ${WEAPONS[d.cls].name}`;

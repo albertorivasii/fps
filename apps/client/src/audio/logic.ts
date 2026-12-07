@@ -161,6 +161,7 @@ export const SOUND_IDS = [
   'shot_smg',
   'shot_pistol',
   'shot_shotgun',
+  'shot_rocket',
   'step0',
   'step1',
   'step2',
@@ -193,6 +194,8 @@ export const GUN_AUDIO: Record<WeaponId, { gain: number; refM: number }> = {
   smg: { gain: 0.65, refM: 4 },
   pistol: { gain: 0.65, refM: 4 },
   shotgun: { gain: 1, refM: 7 },
+  // Rocket launch: the loudest gun (heard further than the shotgun), still below an explosion.
+  rocket: { gain: 1, refM: 9 },
 };
 
 /** Remote reload clicks carry this far (m). */
@@ -229,6 +232,13 @@ export function reloadCues(weapon: WeaponId, reloadSec: number): Cue[] {
         { at: 0.4 * r, sound: 'shell', gain: 0.7, rate: 1 },
         { at: 0.58 * r, sound: 'shell', gain: 0.7, rate: 1.06 },
         { at: Math.max(0.72 * r, end), sound: 'rack', gain: 1, rate: 0.7 },
+      ];
+    case 'rocket':
+      // A rocket slid into the tube, then the latch.
+      return [
+        { at: 0.12 * r, sound: 'magOut', gain: 0.8, rate: 0.7 },
+        { at: 0.55 * r, sound: 'magIn', gain: 1, rate: 0.6 },
+        { at: Math.max(0.75 * r, end), sound: 'rack', gain: 1, rate: 0.6 },
       ];
     case 'sniper':
       return [

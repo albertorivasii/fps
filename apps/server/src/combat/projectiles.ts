@@ -1,5 +1,5 @@
-// Thrown projectiles (doc 08 "Throwables"): sticky grenades and throwing knives, simulated by the
-// server only at the 60 Hz tick. Each tick a flying projectile falls under gravity and sweeps the
+// Projectiles (doc 08 "Throwables", "Rocket Launcher"): sticky grenades, throwing knives and (s13)
+// rockets, simulated by the server only at the 60 Hz tick. Each tick a flying projectile falls under gravity and sweeps the
 // segment it moves along against the map (Rapier raycast) and the current player hitboxes, inflated
 // by the kind's hit radius (no lag compensation for projectiles). Pure apart from the physics world:
 // it returns what happened and Combat applies the damage and sends the events.
@@ -7,8 +7,9 @@ import {
   GRENADE,
   HITBOX,
   KNIFE,
+  PROJECTILES,
+  ROCKET,
   THROW,
-  THROWABLES,
   TICK_DT,
   eyePos,
   hitboxesOf,
@@ -24,6 +25,8 @@ import type {
   PhysicsWorld,
   PlayerId,
   PlayerState,
+  ProjectileKind,
+  ShotFired,
   SnapshotProjectile,
   ThrowableKind,
   V3,
@@ -33,6 +36,7 @@ export const GRENADE_FUSE_TICKS = secToTicks(GRENADE.fuseSec);
 export const GRENADE_MAX_FLIGHT_TICKS = secToTicks(GRENADE.maxFlightSec);
 export const KNIFE_STUCK_TICKS = secToTicks(KNIFE.stuckSec);
 export const KNIFE_MAX_FLIGHT_TICKS = secToTicks(KNIFE.maxFlightSec);
+export const ROCKET_MAX_FLIGHT_TICKS = secToTicks(ROCKET.maxFlightSec);
 /** A stuck projectile sits this far off the surface, so rays from it don't start inside the map. */
 const SURFACE_OFFSET_M = 0.05;
 /** Ended projectiles that no snapshot picked up are dropped after this many ticks. */
@@ -42,7 +46,7 @@ export type StuckTo = { to: 'world' } | { to: 'player'; id: PlayerId; offset: V3
 
 export interface Projectile {
   id: number;
-  kind: ThrowableKind;
+  kind: ProjectileKind;
   ownerId: PlayerId;
   pos: V3;
   vel: V3;
@@ -68,7 +72,7 @@ export interface BlastHit {
 }
 
 export type ProjectileEvent =
-  | { type: 'explode'; ownerId: PlayerId; pos: V3; hits: BlastHit[] }
+  | { type: 'explode'; weapon: 'grenade' | 'rocket'; ownerId: PlayerId; pos: V3; hits: BlastHit[] }
   | { type: 'knifeHit'; ownerId: PlayerId; victimId: PlayerId; pos: V3; dist: number }
   | { type: 'knifeReturned'; ownerId: PlayerId };
 
@@ -78,6 +82,17 @@ export function blastDamage(dist: number): number {
   if (dist <= GRENADE.innerRadiusM) return GRENADE.maxDamage;
   const t = (dist - GRENADE.innerRadiusM) / (GRENADE.radiusM - GRENADE.innerRadiusM);
   return GRENADE.maxDamage + (GRENADE.minDamage - GRENADE.maxDamage) * t;
+}
+
+/**
+ * Rocket splash at `dist` m (not counting walls): ROCKET.maxDamage within innerRadiusM, linear to
+ * ROCKET.minDamage at radiusM, none beyond.
+ */
+export function rocketSplashDamage(dist: number): number {
+  if (dist > ROCKET.radiusM) return 0;
+  if (dist <= ROCKET.innerRadiusM) return ROCKET.maxDamage;
+  const t = (dist - ROCKET.innerRadiusM) / (ROCKET.radiusM - ROCKET.innerRadiusM);
+  return ROCKET.maxDamage + (ROCKET.minDamage - ROCKET.maxDamage) * t;
 }
 
 const mid = (a: V3, b: V3): V3 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
@@ -113,6 +128,41 @@ export function blastHits(
   return out.sort((a, b) => a.dist - b.dist);
 }
 
+/** Blast centre to a player's core (body bottom to head centre), and whether the map hides them. */
+function blastReach(world: PhysicsWorld, center: V3, p: PlayerState) {
+  const hb = hitboxesOf(p);
+  const dist = Math.sqrt(pointSegmentDistSq(center, hb.bodyA, hb.headCenter));
+  const hidden = () =>
+    !lineOfSight(world, center, mid(hb.bodyA, hb.bodyB)) &&
+    !lineOfSight(world, center, hb.headCenter);
+  return { dist, hidden };
+}
+
+/**
+ * Who a rocket exploding at `center` hurts. Splash: every living player whose core is within
+ * ROCKET.radiusM and not hidden from the blast (same rule as the grenade), `rocketSplashDamage`;
+ * the shooter takes ROCKET.selfDamageMult of it. `directId`, the player the rocket hit, takes
+ * ROCKET.directDamage on top of the splash (summed into one hit).
+ */
+export function rocketBlastHits(
+  world: PhysicsWorld,
+  center: V3,
+  players: readonly PlayerState[],
+  ownerId: PlayerId,
+  directId: PlayerId | null,
+): BlastHit[] {
+  const out: BlastHit[] = [];
+  for (const p of players) {
+    if (!p.alive) continue;
+    const { dist, hidden } = blastReach(world, center, p);
+    const direct = p.id === directId ? ROCKET.directDamage : 0;
+    let splash = dist <= ROCKET.radiusM && !hidden() ? rocketSplashDamage(dist) : 0;
+    if (p.id === ownerId) splash *= ROCKET.selfDamageMult;
+    if (direct + splash > 0) out.push({ id: p.id, damage: direct + splash, dist });
+  }
+  return out.sort((a, b) => a.dist - b.dist);
+}
+
 /** Hitboxes grown by `r`: a swept sphere of radius `r` against them is a ray against these. */
 function inflated(p: PlayerState, r: number) {
   const hb = hitboxesOf(p);
@@ -142,6 +192,28 @@ export class ProjectileManager {
   /** Launches `kind` from `owner`'s eye along their aim (throwLaunch) at `tick`. */
   spawn(owner: PlayerState, kind: ThrowableKind, tick: number): Projectile {
     const { pos, vel } = throwLaunch(owner, kind);
+    const flight = kind === 'grenade' ? GRENADE_MAX_FLIGHT_TICKS : KNIFE_MAX_FLIGHT_TICKS;
+    return this.add(owner, kind, pos, vel, tick + flight, tick);
+  }
+
+  /**
+   * Launches a rocket for a Rocket Launcher shot: from the shot's origin (the eye) along its
+   * direction at ROCKET.speedMps. No inherited velocity: it goes where the crosshair is.
+   */
+  spawnRocket(owner: PlayerState, shot: ShotFired, tick: number): Projectile {
+    const v = ROCKET.speedMps;
+    const vel = { x: shot.dir.x * v, y: shot.dir.y * v, z: shot.dir.z * v };
+    return this.add(owner, 'rocket', { ...shot.origin }, vel, tick + ROCKET_MAX_FLIGHT_TICKS, tick);
+  }
+
+  private add(
+    owner: PlayerState,
+    kind: ProjectileKind,
+    pos: V3,
+    vel: V3,
+    endTick: number,
+    tick: number,
+  ): Projectile {
     const a = angles(vel) ?? { yaw: owner.yaw, pitch: owner.pitch };
     const p: Projectile = {
       id: this.nextId,
@@ -153,7 +225,7 @@ export class ProjectileManager {
       pitch: a.pitch,
       spawnTick: tick,
       stuck: null,
-      endTick: tick + (kind === 'grenade' ? GRENADE_MAX_FLIGHT_TICKS : KNIFE_MAX_FLIGHT_TICKS),
+      endTick,
       endedTick: null,
     };
     this.nextId = (this.nextId % 0xffff) + 1;
@@ -246,16 +318,16 @@ export class ProjectileManager {
       return true;
     }
 
-    // In flight: out of time?
+    // In flight: out of time? Grenades and rockets go off in the air; a knife is just removed.
     if (tick >= p.endTick) {
-      if (p.kind === 'grenade') {
+      if (p.kind !== 'knife') {
         this.explode(p, world, players, tick, events);
         return true;
       }
       return false;
     }
 
-    const stats = THROWABLES[p.kind];
+    const stats = PROJECTILES[p.kind];
     p.vel.y -= THROW.gravity * stats.gravityMult * TICK_DT;
     const d = { x: p.vel.x * TICK_DT, y: p.vel.y * TICK_DT, z: p.vel.z * TICK_DT };
     const len = Math.hypot(d.x, d.y, d.z);
@@ -287,6 +359,10 @@ export class ProjectileManager {
     if (victim) {
       p.pos = at;
       p.vel = { x: 0, y: 0, z: 0 };
+      if (p.kind === 'rocket') {
+        this.explode(p, world, players, tick, events, victim.id);
+        return true;
+      }
       if (p.kind === 'knife') {
         p.endedTick = tick;
         events.push({
@@ -308,13 +384,17 @@ export class ProjectileManager {
     }
 
     if (wall) {
-      // Stick just off the surface.
+      // Stick (or, a rocket, explode) just off the surface.
       p.pos = {
         x: wall.point.x + wall.normal.x * SURFACE_OFFSET_M,
         y: wall.point.y + wall.normal.y * SURFACE_OFFSET_M,
         z: wall.point.z + wall.normal.z * SURFACE_OFFSET_M,
       };
       p.vel = { x: 0, y: 0, z: 0 };
+      if (p.kind === 'rocket') {
+        this.explode(p, world, players, tick, events);
+        return true;
+      }
       p.stuck = { to: 'world' };
       p.endTick = tick + (p.kind === 'grenade' ? GRENADE_FUSE_TICKS : KNIFE_STUCK_TICKS);
       return true;
@@ -330,12 +410,24 @@ export class ProjectileManager {
     players: readonly PlayerState[],
     tick: number,
     events: ProjectileEvent[],
+    directId: PlayerId | null = null,
   ): void {
-    const stuckTo = p.stuck?.to === 'player' ? p.stuck.id : null;
     p.endedTick = tick;
     p.vel = { x: 0, y: 0, z: 0 };
+    if (p.kind === 'rocket') {
+      events.push({
+        type: 'explode',
+        weapon: 'rocket',
+        ownerId: p.ownerId,
+        pos: { ...p.pos },
+        hits: rocketBlastHits(world, p.pos, players, p.ownerId, directId),
+      });
+      return;
+    }
+    const stuckTo = p.stuck?.to === 'player' ? p.stuck.id : null;
     events.push({
       type: 'explode',
+      weapon: 'grenade',
       ownerId: p.ownerId,
       pos: { ...p.pos },
       hits: blastHits(world, p.pos, players, stuckTo),

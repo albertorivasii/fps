@@ -1,8 +1,9 @@
 // Weapon drops and pickups (doc 09, D24). Server-authoritative; clients see drops via snapshots.
-// A drop is a class primary, or a Super Shotgun dropped by a player who died carrying one.
+// A drop is a class primary (the Super Shotgun is one since s13), or the special gun (Rocket
+// Launcher) dropped by a player who died carrying one.
 import {
-  AMMO,
   DROPS,
+  reserveCapRounds,
   WEAPONS,
   hasButton,
   raycastWorld,
@@ -36,7 +37,8 @@ export interface Drop {
   createdTick: number;
 }
 
-const reserveCap = (cls: ClassId | 'pistol'): number => WEAPONS[cls].magSize * AMMO.reserveCapMags;
+/** Reserve cap: 3 mags, or the gun's spare mags when it spawns with more (Super Shotgun: 4). */
+const reserveCap = (cls: ClassId | 'pistol'): number => reserveCapRounds(cls);
 
 /** Drop position snapped to the ground below `pos` (doc 09). */
 export function groundBelow(world: PhysicsWorld, pos: V3): V3 {
@@ -112,7 +114,7 @@ export class DropManager {
 
   /**
    * The dead player's primary drops where they died, with the ammo it had (at least 1 mag), plus
-   * 1 pistol mag (doc 09). A Super Shotgun with rounds left drops next to it as its own drop, with
+   * 1 pistol mag (doc 09). A Rocket Launcher with rockets left drops next to it as its own drop, with
    * exactly the rounds it had (no pistol mag, no minimum).
    */
   dropOnDeath(world: PhysicsWorld, victim: PlayerState, tick: number): Drop {
@@ -147,7 +149,7 @@ export class DropManager {
    * - walking over a same-class drop takes its ammo up to the reserve cap; it disappears when emptied;
    * - walking over any drop takes its pistol mag up to the cap;
    * - holding E (Interact) for 18 ticks on a different-class drop swaps primaries for this life;
-   * - walking over a Super Shotgun drop takes it with the rounds it has (or tops up one already
+   * - walking over a Rocket Launcher drop takes it with the rockets it has (or tops up one already
    *   carried, up to full); it goes into the special slot, so the primary is kept.
    * `buttons` is the player's latest input buttons (`state.prevButtons` after stepPlayer).
    */

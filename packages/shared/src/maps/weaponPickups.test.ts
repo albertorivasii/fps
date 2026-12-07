@@ -21,9 +21,9 @@ describe.each(PLAYABLE)('weapon pickup on %s', (id) => {
   const map = maps[id];
   const pickups = map.weaponPickups ?? [];
 
-  it('has exactly one Super Shotgun spawn and the map still validates', () => {
+  it('has exactly one Rocket Launcher spawn and the map still validates', () => {
     expect(pickups).toHaveLength(1);
-    expect(pickups[0]!.weapon).toBe('shotgun');
+    expect(pickups[0]!.weapon).toBe('rocket');
     const v = validateMap(map);
     expect(v.errors).toEqual([]);
     expect(v.stats.weaponPickups).toBe(1);

@@ -1,4 +1,4 @@
-// Map weapon pickups (doc 09): the Super Shotgun lying at a fixed point of the map, arena style.
+// Map weapon pickups (doc 09): the Rocket Launcher (s13; the Super Shotgun before) lying at a fixed point of the map, arena style.
 // Server-authoritative. Clients see which pickups are on their pad through `Snapshot.pickups`.
 import { PICKUPS, fullSpecialAmmo, giveSpecialAmmo, secToTicks } from '@game/shared';
 import type { MapData, MapWeaponPickup, PlayerState } from '@game/shared';

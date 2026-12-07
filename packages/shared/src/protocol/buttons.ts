@@ -11,7 +11,7 @@ export const Button = {
   SwitchWeapon: 1 << 8,
   SelectPrimary: 1 << 9,
   SelectPistol: 1 << 10,
-  /** Select the special-slot gun (the Super Shotgun pickup), if carried. */
+  /** Select the special-slot gun (the Rocket Launcher pickup since v12), if carried. */
   SelectSpecial: 1 << 11,
   /** v11: throw a sticky grenade (on press). */
   ThrowGrenade: 1 << 12,

@@ -1,11 +1,11 @@
 // Every client <-> server message (doc 04). This file is the contract.
 // Changing anything here is a cross-track change: bump PROTOCOL_VERSION, update doc 04 and the codec tests.
 import type { ClassId, DropWeaponId, KillWeapon, WeaponId } from '../config/weapons';
-import type { ThrowableKind } from '../config/throwables';
+import type { ProjectileKind } from '../config/throwables';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 11; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs. v11: throwables (buttons 12-13, own grenade/knife counts, snapshot projectile block, kill weapons 'grenade' / 'knife')
+export const PROTOCOL_VERSION = 12; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs. v11: throwables (buttons 12-13, own grenade/knife counts, snapshot projectile block, kill weapons 'grenade' / 'knife'). v12: weapon 5 = rocket (special slot, was the shotgun), class 3 = shotgun, projectile kind 2 = rocket, drop class 4 = rocket
 /** v10: `Snapshot.pickups` bit of the map's first health pack (health pack i = bit 8 + i). */
 export const HEALTH_PACK_BIT0 = 8;
 
@@ -106,7 +106,7 @@ export interface OwnPlayerExtras {
   pistolMag: number; // u8
   pistolReserve: number; // u16
   /**
-   * v6: ammo of the special-slot gun (Super Shotgun), present only while the player carries one
+   * v6: ammo of the special-slot gun (v12: Rocket Launcher; Super Shotgun before), present only while the player carries one
    * (u8 mag + u8 reserve on the wire; mag 255 = not carried, decoded as absent).
    */
   special?: { mag: number; reserve: number };
@@ -141,7 +141,7 @@ export interface SnapshotPlayer {
 
 export interface SnapshotDrop {
   id: DropId;
-  /** The dropped gun: a class primary, or (v6) the Super Shotgun. Index into DROP_WEAPON_IDS. */
+  /** The dropped gun: a class primary, or the special gun (v12: Rocket Launcher). Index into DROP_WEAPON_IDS. */
   cls: DropWeaponId;
   pos: V3;
 }
@@ -161,12 +161,12 @@ export interface SnapshotShot {
 }
 
 /**
- * v11: a live thrown projectile (sticky grenade or throwing knife). Positions are world space; a
+ * v11: a live projectile (sticky grenade or throwing knife; v12 also a rocket). Positions are world space; a
  * grenade stuck to a player is sent where it is on them each snapshot.
  */
 export interface SnapshotProjectile {
   id: ProjectileId; // u16
-  kind: ThrowableKind; // u8, index into THROWABLE_KINDS
+  kind: ProjectileKind; // u8, index into PROJECTILE_KINDS (v12: 2 = rocket)
   ownerId: PlayerId; // u8
   pos: V3; // f32 x3
   /** Direction of travel (the last one, once stuck), radians; i16 quantized like shots. */
