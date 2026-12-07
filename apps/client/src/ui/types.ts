@@ -2,6 +2,7 @@
 // render frame; F owns every screen and all lobby/scoreboard/kill-feed bookkeeping.
 import type { ClassId, MatchSettings, PlayerId, ServerJsonMessage, WeaponId } from '@game/shared';
 import type { InputSettings } from '../input/inputState';
+import type { RadarPing } from './radar';
 import type { PresetId } from '../render/presets';
 import type { VoiceSettings } from '../voice/settings';
 import type { VoiceUiState } from '../voice/types';
@@ -54,6 +55,8 @@ export interface LocalFrame {
   reloading: boolean;
   /** e.g. "Hold E — swap for SMG", or null. */
   interactPrompt: string | null;
+  /** Radar (doc 11): your predicted position (m) and the firing enemies. No radar when absent. */
+  radar?: { x: number; z: number; pings: readonly RadarPing[] };
 }
 
 /** Saved in localStorage (doc 11 Settings). */

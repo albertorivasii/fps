@@ -61,17 +61,25 @@ export const UI_CSS = `
 .ui .ammo .reloading { color: #f1c84b; font-size: 13px; }
 .ui .matchbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 14px;
   background: rgba(0,0,0,0.45); border-radius: 4px; white-space: pre; font-variant-numeric: tabular-nums; }
-.ui .killfeed { position: absolute; top: 12px; right: 16px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
-.ui .killfeed div { background: rgba(0,0,0,0.5); padding: 3px 10px; border-radius: 3px; font-size: 13px; }
-.ui .killfeed div.mine { background: rgba(45,111,214,0.55); }
-.ui .killfeed .w { color: #b9c6d3; margin: 0 6px; }
-.ui .killfeed .hs { color: #ff5a4a; font-weight: 800; letter-spacing: 0.04em; margin: 0 6px 0 2px; }
+.ui .killfeed { position: absolute; top: 14px; right: 18px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.ui .killfeed div { background: rgba(0,0,0,0.55); padding: 6px 14px; border-radius: 4px; font-size: 18px; font-weight: 600;
+  white-space: nowrap; text-shadow: 0 1px 2px #000;
+  /* Never reaches the centred match bar: very long name pairs are cut with an ellipsis. */
+  max-width: calc(50vw - 160px); overflow: hidden; text-overflow: ellipsis; }
+.ui .killfeed div.mine { background: rgba(45,111,214,0.6); }
+.ui .killfeed .w { color: #c7d3de; margin: 0 9px; font-weight: 700; }
+.ui .killfeed .hs { color: #ff5a4a; font-size: 1.1em; font-weight: 800; letter-spacing: 0.04em; margin: 0 9px 0 2px; }
+.ui .killfeed .dot { width: 0.65em; height: 0.65em; }
 .ui .prompt { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); padding: 6px 12px;
   background: rgba(0,0,0,0.55); border-radius: 4px; }
 .ui .badge { position: absolute; left: 50%; top: 70%; transform: translateX(-50%); color: #8fe3a0; font-weight: 700;
   letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; }
-.ui .net { position: absolute; left: 8px; top: 8px; font-size: 12px; color: #b9c6d3; text-shadow: 0 1px 2px #000; }
+.ui .net { position: absolute; left: 16px; top: calc(var(--radar) + 24px); font-size: 12px; color: #b9c6d3; text-shadow: 0 1px 2px #000; }
 .ui .countdown { font-size: 96px; font-weight: 800; text-shadow: 0 2px 12px #000; }
+/* Radar (top-left, CoD-style): firing enemies only. --radar is also used to put .net under it. */
+.ui { --radar: clamp(140px, 19vh, 210px); }
+.ui .radar { position: absolute; left: 16px; top: 16px; width: var(--radar); height: var(--radar);
+  border-radius: 50%; box-shadow: 0 0 8px rgba(0,0,0,0.5); }
 
 /* Crosshair, hit marker, damage arcs, scope */
 .ui .xh { position: absolute; left: 50%; top: 50%; width: 0; height: 0; --gap: 4px; }

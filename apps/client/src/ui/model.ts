@@ -28,12 +28,14 @@ import {
   formatKd,
   formatPercent,
 } from './format';
+import type { RadarFrame } from './radar';
 import type { LocalFrame } from './types';
 import { VOICE_UI_OFF } from '../voice/types';
 import type { VoiceUiState } from '../voice/types';
 
-export const KILL_FEED_MAX = 5;
-export const KILL_FEED_MS = 5000;
+/** Kill feed: the last 6 kills, 6 s each (doc 11; was 5 / 5 s before the bigger feed). */
+export const KILL_FEED_MAX = 6;
+export const KILL_FEED_MS = 6000;
 export const HIT_MARKER_MS = 250;
 export const DAMAGE_ARC_MS = 1000;
 /** Doc 06: respawn after 2 s. Only drives the countdown text; the server decides. */
@@ -304,6 +306,8 @@ export interface UiView {
   scope: boolean;
   hitMarker: { kind: 'body' | 'head' | 'kill'; opacity: number } | null;
   damageArcs: { cssDeg: number; opacity: number }[];
+  /** HUD radar (doc 11): shown while alive in a match, when the game sends radar data. */
+  radar: RadarFrame | null;
   killFeed: {
     key: number;
     killer: string;
@@ -609,6 +613,10 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
           opacity: fade(d.at, now, DAMAGE_ARC_MS),
         }))
       : [],
+    radar:
+      screen === 'game' && alive && f?.radar
+        ? { x: f.radar.x, z: f.radar.z, yaw: f.yaw, hfovDeg: f.hfovDeg, pings: f.radar.pings, now }
+        : null,
     killFeed:
       screen === 'game'
         ? s.killFeed.map((k) => ({
