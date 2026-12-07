@@ -1,15 +1,18 @@
 // Local-only shot effects (doc 03): the local player's muzzle flash and tracers appear the moment
 // the shot is predicted. They're cosmetic; hits and damage come only from the server (hitConfirm).
-// A pellet blast (Super Shotgun) draws one tracer per pellet and a bigger flash; other players'
-// blasts get a flash of their own, so they read from across the map.
+// A pellet blast (Super Shotgun) draws one bright streak per pellet along its own ray, a spark puff
+// where each pellet hits a wall (render/pelletBlast.ts) and a bigger flash; other players' blasts get
+// a flash of their own, so they read from across the map.
 import * as THREE from 'three';
 import { raycastWorld } from '@game/shared';
-import type { PhysicsWorld, ShotFired } from '@game/shared';
+import type { PhysicsWorld, PlayerId, ShotFired, V3 } from '@game/shared';
+import { PelletBlasts } from '../render/pelletBlast';
+import type { PelletEnd } from '../render/pelletBlast';
 
 const TRACER_MS = 90;
 const FLASH_MS = 45;
-/** Enough for two full 20-pellet blasts on top of automatic fire. */
-const MAX_TRACERS = 64;
+/** Single-ray tracers (pellet blasts have their own pool). */
+const MAX_TRACERS = 32;
 /** Sprite size of a normal muzzle flash and of a pellet blast (meters). */
 const FLASH_SIZE = 0.25;
 const BLAST_FLASH_SIZE = 0.75;
@@ -22,6 +25,17 @@ const MUZZLE_RIGHT = 0.12;
 const MUZZLE_DOWN = 0.12;
 /** Fully aimed, the gun is centred under the sight line, so the muzzle is just below the eye. */
 const MUZZLE_DOWN_ADS = 0.045;
+
+/**
+ * Distance along a ray to the first player it would hit (other than `ignore`), or null. Lets pellet
+ * streaks stop on a body instead of running through it to the wall behind.
+ */
+export type PlayerRayTest = (
+  origin: V3,
+  dir: V3,
+  maxDist: number,
+  ignore: PlayerId | null,
+) => number | null;
 
 interface Tracer {
   line: THREE.Line;
@@ -46,8 +60,12 @@ export class ShotEffects {
   /** Another player's shotgun blast (no light: it would cost a light per remote shooter). */
   private readonly remoteFlash: THREE.Sprite;
   private remoteFlashAt = -Infinity;
+  private readonly blasts: PelletBlasts;
 
-  constructor(private readonly world: PhysicsWorld) {
+  constructor(
+    private readonly world: PhysicsWorld,
+    private readonly hitPlayer: PlayerRayTest | null = null,
+  ) {
     this.group.name = 'shot-effects';
     const c = document.createElement('canvas');
     c.width = c.height = 64;
@@ -73,7 +91,8 @@ export class ShotEffects {
     this.remoteFlash = new THREE.Sprite(this.flash.material.clone());
     this.remoteFlash.scale.setScalar(BLAST_FLASH_SIZE);
     this.remoteFlash.visible = false;
-    this.group.add(this.flash, this.flashLight, this.remoteFlash);
+    this.blasts = new PelletBlasts(this.flash.material.map);
+    this.group.add(this.flash, this.flashLight, this.remoteFlash, this.blasts.group);
   }
 
   /** Muzzle point for a shot from `origin` looking along `dir` (world space). */
@@ -95,18 +114,28 @@ export class ShotEffects {
    * a snapshot (v5). `playerHitDist` = where the server says it hit a player; otherwise the tracer
    * runs to the first wall. Remote shots skip the flash (one shared flash is for our own gun).
    *
-   * A shot with `pellets` (Super Shotgun) draws one tracer per pellet, each to its own wall, from one
-   * muzzle point, with a bigger and longer flash; `flash: false` then means "someone else's blast"
-   * and uses the second, light-less flash sprite instead of none.
+   * A shot with `pellets` (Super Shotgun) draws one streak per pellet along its ray from one muzzle
+   * point, each ending on the first player (not `shooterId`) or wall it reaches, with a puff on the
+   * walls, and a bigger and longer flash; `flash: false` then means "someone else's blast" and uses
+   * the second, light-less flash sprite instead of none.
    */
   shot(
     shot: Pick<ShotFired, 'origin' | 'dir' | 'pellets'>,
     now: number,
-    opts: { playerHitDist?: number | null; flash?: boolean; adsT?: number } = {},
+    opts: {
+      playerHitDist?: number | null;
+      flash?: boolean;
+      adsT?: number;
+      shooterId?: PlayerId | null;
+    } = {},
   ): void {
     const from = this.muzzle(shot, opts.adsT);
     if (shot.pellets && shot.pellets.length > 0) {
-      for (const dir of shot.pellets) this.tracer(from, shot.origin, dir, null, now);
+      this.blasts.spawn(
+        from,
+        shot.pellets.map((dir) => this.pelletEnd(shot.origin, dir, opts.shooterId ?? null)),
+        now,
+      );
       if (opts.flash === false) {
         this.remoteFlash.position.copy(from);
         this.remoteFlash.material.rotation = Math.random() * Math.PI;
@@ -127,6 +156,21 @@ export class ShotEffects {
     this.flashAt = now;
     this.flashMs = ms;
     this.flashPower = power;
+  }
+
+  /** Where one pellet's ray from `origin` stops: the first player or wall, else far away. */
+  private pelletEnd(origin: V3, dir: V3, shooterId: PlayerId | null): PelletEnd {
+    const hit = raycastWorld(this.world, origin, dir, TRACER_RANGE_M);
+    let dist = hit ? hit.dist : TRACER_RANGE_M;
+    const body = this.hitPlayer?.(origin, dir, dist, shooterId) ?? null;
+    const wall = hit !== null && (body === null || body >= dist);
+    if (body !== null) dist = Math.min(dist, body);
+    return {
+      x: origin.x + dir.x * dist,
+      y: origin.y + dir.y * dist,
+      z: origin.z + dir.z * dist,
+      wall,
+    };
   }
 
   /** One tracer from the muzzle to where the ray from `origin` along `dir` ends. */
@@ -167,6 +211,7 @@ export class ShotEffects {
     this.flash.visible = f < this.flashMs;
     this.flashLight.intensity = f < this.flashMs ? this.flashPower * (1 - f / this.flashMs) : 0;
     this.remoteFlash.visible = now - this.remoteFlashAt < BLAST_FLASH_MS;
+    this.blasts.update(now);
   }
 
   dispose(): void {
@@ -175,5 +220,6 @@ export class ShotEffects {
     this.flash.material.map?.dispose();
     this.flash.material.dispose();
     this.remoteFlash.material.dispose();
+    this.blasts.dispose();
   }
 }
