@@ -677,11 +677,15 @@ describe('slide', () => {
     expect(sim.p.slideTicks).toBeGreaterThan(0);
   });
 
-  it('decays to crouch-walk speed in 1.3-1.6 s and leaves you crouched while crouch is held', () => {
+  it('peaks at 11 m/s, runs the full 1.6 s over about 11 m, and leaves you crouched while crouch is held', () => {
     const sim = sprinting();
-    run(sim, 1, SLIDE, 0, FWD);
     const z0 = sim.p.pos.z;
-    let last = hspeed(sim.p);
+    run(sim, 1, SLIDE, 0, FWD);
+    // Peak: sprint 7.5 + boost 3.5 = the 11 m/s cap (less one tick of friction).
+    const peak = hspeed(sim.p);
+    expect(peak).toBeCloseTo(MOVEMENT.slideMaxSpeed - MOVEMENT.slideFriction / 60, 5);
+    expect(peak).toBeGreaterThan(10.9);
+    let last = peak;
     let n = 1;
     while (sim.p.slideTicks > 0 && n < 120) {
       run(sim, 1, SLIDE, 0, FWD);
@@ -689,11 +693,14 @@ describe('slide', () => {
       expect(hspeed(sim.p)).toBeLessThan(last); // always slowing
       last = hspeed(sim.p);
     }
-    expect(n / 60).toBeGreaterThan(1.3);
-    expect(n / 60).toBeLessThanOrEqual(MOVEMENT.slideMaxSec);
-    expect(hspeed(sim.p)).toBeLessThan(MOVEMENT.slideEndSpeed);
-    // Covered a good distance (a sprint covers 7.5 m/s; the slide averages more than walking).
-    expect(z0 - sim.p.pos.z).toBeGreaterThan(8.5); // about 9 m (D166)
+    // Ends on the timeout, just above the end speed (11 - 5 * 1.6 = 3 m/s), not cut short by it.
+    expect(n).toBe(SLIDE_TICKS);
+    expect(hspeed(sim.p)).toBeGreaterThan(MOVEMENT.slideEndSpeed);
+    expect(hspeed(sim.p)).toBeLessThan(3.1);
+    // About 11.2 m (11 * 1.6 - 5 * 1.6^2 / 2); D166 was about 9 m.
+    const dist = z0 - sim.p.pos.z;
+    expect(dist).toBeGreaterThan(10.8);
+    expect(dist).toBeLessThan(11.6);
     expect(sim.p.slideCooldownTicks).toBe(SLIDE_COOLDOWN_TICKS);
     // Still holding crouch and sprint: stays crouched, no stance flicker, crouch-walk speed.
     run(sim, 30, SLIDE, 0, FWD, (p) => expect(p.stance).toBe('crouch'));
@@ -709,7 +716,7 @@ describe('slide', () => {
     expect(SLIDE_TICKS).toBe(Math.round(MOVEMENT.slideMaxSec * 60));
     const sim = sprinting();
     run(sim, 1, SLIDE, 0, FWD);
-    expect(slideOut(sim)).toBeLessThan(SLIDE_TICKS);
+    expect(slideOut(sim)).toBeLessThanOrEqual(SLIDE_TICKS - 1);
   });
 
   it('keeps sliding after crouch is released (D166)', () => {

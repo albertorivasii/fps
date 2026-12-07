@@ -249,8 +249,10 @@ function slideMove(s: PlayerState, wishX: number, wishZ: number, dt: number): vo
   const next = Math.max(0, speed - MOVEMENT.slideFriction * dt);
   s.vel.x = Math.sin(ang) * next;
   s.vel.z = Math.cos(ang) * next;
-  s.slideTicks--;
-  if (s.slideTicks <= 0 || next < MOVEMENT.slideEndSpeed) endSlide(s);
+  // endSlide (cooldown) must see the slide still running, so the timeout ends it before the count
+  // reaches 0 rather than after (s12: with D166 numbers the end speed always came first).
+  if (s.slideTicks <= 1 || next < MOVEMENT.slideEndSpeed) endSlide(s);
+  else s.slideTicks--;
 }
 
 function startMantle(s: PlayerState, to: V3, tick: number): void {

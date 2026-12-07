@@ -56,10 +56,10 @@ The rules below are what the numbers above are for. `movement.test.ts` checks ea
 
 The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of top speed lost). It takes the larger of the two, never their sum, and recovers at `slowRecoverPerSec` on every step. It is not sent in snapshots: the client predicts it, and a wrong value heals itself as it decays.
 
-## Slide (D158–D160, D166)
+## Slide (D158–D160, D166, s12)
 - **Start:** a crouch *press* while you were sprinting last tick, on the ground, not on a ladder, at ≥ `slideMinSpeed` 6.375 m/s (85% of sprint, so the sniper qualifies), and off cooldown.
-- **Entry:** +2 m/s along your velocity, capped at 9.5 m/s (D166; was 1.5 / 9). Crouch capsule and hitboxes; sprint off.
-- **During:** crouch doesn't need to be held. Speed drops by 4.5 m/s² (9.5 → 2.75 m/s in 1.5 s, about **9 m** from a full sprint; D166, was 7 m/s², about 0.9 s and 5 m); steering at most 40°/s. Firing works as normal (crouch + moving spread).
+- **Entry:** +3.5 m/s along your velocity, capped at 11 m/s (s12; D166 2 / 9.5, D158 1.5 / 9). From a 7.5 m/s sprint that is the full 11 m/s; a sniper (6.9 m/s sprint) peaks at 10.4 m/s. Crouch capsule and hitboxes; sprint off.
+- **During:** crouch doesn't need to be held. Speed drops by 5 m/s² (s12; D166 4.5, D158 7). From a full sprint the slide runs the whole 1.6 s, 11 → 3 m/s, and covers about **11 m** (D166: 9.5 → 2.75 m/s in 1.5 s, about 9 m); it ends on the timeout just above the end speed and hands over to crouch-walk (2.75 m/s). Steering at most 40°/s. Firing works as normal (crouch + moving spread).
 - **Ends** (then a 1 s cooldown): below 2.75 m/s, after 1.6 s, leaving the ground, mantling, or jumping. A slide-jump keeps the slide speed and stands you up. When it ends on its own you stay crouched only if crouch is held.
 - **Slide cancel (D166):** press crouch again during the slide: you stand up (if there's room) at sprint speed. In crouch-toggle mode a crouch press while sprinting forward is sent as a one-tick press instead of flipping the toggle, so the first press slides, the second cancels, and you aren't left crouched.
 - **State:** `PlayerState.slideTicks` / `slideCooldownTicks`, sent in your own snapshot entry (protocol v9) for reconciliation. Numbers in `MOVEMENT.slide*`.

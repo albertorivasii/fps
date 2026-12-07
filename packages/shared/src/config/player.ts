@@ -87,16 +87,19 @@ export const MOVEMENT = {
    * per second with only `slideSteerDegPerSec` of steering. Crouch needn't be held. Ends below
    * `slideEndSpeed`, after `slideMaxSec`, on a second crouch press (slide cancel: stand, back to sprint speed;
    * D166), on a jump (momentum kept), or on leaving the ground. From a 7.5 m/s sprint a full slide
-   * covers about 9 m in about 1.5 s.
+   * peaks at 11 m/s and covers about 11 m in 1.6 s (s12; D166 was 9.5 m/s, ~9 m in 1.5 s).
    * Another slide can't start until `slideCooldownSec` after the last one ended.
    */
   sliding: true,
   /** Derived: 85% of sprintSpeed (a sniper's 6.9 m/s sprint still qualifies). */
   slideMinSpeed: 7.5 * 0.85,
-  slideBoost: 2.0, // D166 (was 1.5)
-  slideMaxSpeed: 9.5, // D166 (was 9.0)
-  /** Speed lost per second while sliding (m/s^2): 9.5 -> 2.75 m/s in 1.5 s. D166 (was 7.0). */
-  slideFriction: 4.5,
+  slideBoost: 3.5, // s12 (D166 2.0, D158 1.5)
+  slideMaxSpeed: 11, // s12 (D166 9.5, D158 9.0)
+  /**
+   * Speed lost per second while sliding (m/s^2): 11 -> 3 m/s by the 1.6 s timeout. s12 (D166 4.5,
+   * D158 7.0).
+   */
+  slideFriction: 5,
   slideEndSpeed: 2.75,
   slideMaxSec: 1.6, // D166 (was 1.0)
   slideSteerDegPerSec: 40,
