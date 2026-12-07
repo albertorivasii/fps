@@ -1,4 +1,5 @@
-// Super Shotgun rules (docs 08, 09): the seeded pellet pattern, and the special weapon slot it lives in.
+// Super Shotgun pellet pattern (doc 08), and the special weapon slot (doc 09; the Rocket Launcher
+// pickup since s13, the Super Shotgun before).
 // Kept apart from weapons.ts so the shared spread/recoil code stays untouched. Deterministic: the
 // pattern depends only on (playerId, shotIndex, pellet index), so the client's tracers and the
 // server's hits are the same rays (doc 03).
@@ -73,7 +74,7 @@ export function pelletConeDeg(s: PlayerState): number | null {
 // The special slot
 // ---------------------------------------------------------------------------------------------
 
-/** Rounds a full special gun holds: the loaded mag plus its spare mags (2 + 2 = two blasts). */
+/** Rounds a full special gun holds: the loaded mag plus its spare mags (rocket: 1 + 2 = 3). */
 export const SPECIAL_FULL_ROUNDS =
   weaponStats(SPECIAL_WEAPON).magSize * (1 + weaponStats(SPECIAL_WEAPON).spareMags);
 

@@ -8,7 +8,7 @@ import type { V3 } from '../math/vec3';
 export type { InputCmd };
 
 export type Stance = 'stand' | 'crouch';
-/** 'special' = the map-pickup gun (Super Shotgun), only while `WeaponState.specialAmmo` is set. */
+/** 'special' = the map-pickup gun (Rocket Launcher), only while `WeaponState.specialAmmo` is set. */
 export type ActiveSlot = 'primary' | 'pistol' | 'special';
 
 export interface AmmoState {
@@ -37,8 +37,8 @@ export interface WeaponState {
   primaryAmmo: AmmoState;
   pistolAmmo: AmmoState;
   /**
-   * Ammo of the special-slot gun (`SPECIAL_WEAPON`, the Super Shotgun), or null when the player
-   * doesn't carry one. Given by a map pickup or a shotgun drop; removed once it is spent.
+   * Ammo of the special-slot gun (`SPECIAL_WEAPON`, the Rocket Launcher), or null when the player
+   * doesn't carry one. Given by a map pickup or a rocket launcher drop; removed once it is spent.
    */
   specialAmmo: AmmoState | null;
   /** Earliest tick the active gun may fire again (fire interval). */

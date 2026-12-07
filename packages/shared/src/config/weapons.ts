@@ -3,23 +3,26 @@
 import type { ThrowableKind } from './throwables';
 
 /** Primary classes a player can pick (D19). Wire index = position in this array. */
-export const CLASS_IDS = ['sniper', 'ar', 'smg'] as const;
+export const CLASS_IDS = ['sniper', 'ar', 'smg', 'shotgun'] as const; // s13: shotgun is a class
 export type ClassId = (typeof CLASS_IDS)[number];
 
 /** Every gun. Wire index (`Snapshot.weapon`) = position in this array. New guns go at the end. */
-export const WEAPON_IDS = ['sniper', 'ar', 'smg', 'pistol', 'shotgun'] as const;
+export const WEAPON_IDS = ['sniper', 'ar', 'smg', 'pistol', 'shotgun', 'rocket'] as const;
 export type WeaponId = (typeof WEAPON_IDS)[number];
 
 /**
  * Map-pickup weapons: carried in the extra "special" slot next to the class primary and the pistol,
- * never a spawn loadout. Only the Super Shotgun so far.
+ * never a spawn loadout. The Rocket Launcher (s13; the Super Shotgun until it became a class).
  */
-export const SPECIAL_WEAPON_IDS = ['shotgun'] as const;
+export const SPECIAL_WEAPON_IDS = ['rocket'] as const;
 export type SpecialWeaponId = (typeof SPECIAL_WEAPON_IDS)[number];
 /** The gun the special slot holds. */
-export const SPECIAL_WEAPON: SpecialWeaponId = 'shotgun';
+export const SPECIAL_WEAPON: SpecialWeaponId = 'rocket';
 
-/** What a weapon drop can be. Wire index (`Snapshot.drops[].cls`) = position in this array. */
+/**
+ * What a weapon drop can be. Wire index (`Snapshot.drops[].cls`) = position in this array:
+ * sniper, ar, smg, shotgun (a class since s13, index unchanged), rocket.
+ */
 export const DROP_WEAPON_IDS = [...CLASS_IDS, ...SPECIAL_WEAPON_IDS] as const;
 export type DropWeaponId = (typeof DROP_WEAPON_IDS)[number];
 
@@ -97,6 +100,11 @@ export interface WeaponStats {
   pellets?: number;
   /** Rounds one trigger pull takes from the magazine (both barrels = 2). Default 1. */
   roundsPerShot?: number;
+  /**
+   * Rocket-style guns: a shot launches a server-simulated projectile of this kind (`ROCKET` in `config/throwables.ts`)
+   * instead of a hitscan ray. Absent = hitscan.
+   */
+  projectile?: 'rocket';
   /**
    * A reload may start and keep going while sprinting (SMG, D146). Default false: sprinting cancels
    * a reload and blocks starting one. Firing is blocked while sprinting either way.
@@ -199,8 +207,8 @@ export const WEAPONS = {
     recoilRecoverDegPerSec: 10,
     recoilRecoverWhileFiringFrac: 0,
   },
-  // Super Shotgun: a map pickup (see PICKUPS), not a class. Double barrel: one pull fires both shells
-  // as a single 20-pellet blast, then it breaks open to reload. Tuned against 150 HP (50 shield + 100
+  // Super Shotgun: a class primary since s13 (a map pickup before). Double barrel: one pull fires both
+  // shells as a single 20-pellet blast, then it breaks open to reload. Tuned against 150 HP (50 shield + 100
   // health, S9): a blast centred on the chest always kills out to 10 m (hip or aimed), one aimed at
   // the edge of the body (half a body width off) still does >= 120 there, it never kills past 15 m and
   // is chip damage at 20 m+ (`sim/shotgun.test.ts` pins it; doc 08 has the measured table).
@@ -213,7 +221,7 @@ export const WEAPONS = {
     headMultiplier: 1.0, // pellets get no headshot bonus
     falloff: { startM: 10, endM: 20, minMult: 0.25 }, // per pellet; S9 (was 8 -> 20 x0.3, D147)
     magSize: 2,
-    spareMags: 1, // the pickup is loaded + 1 spare mag = 2 blasts
+    spareMags: 4, // s13 class: loaded + 4 spare pairs = 5 blasts (was 1 as a pickup)
     reloadSec: 1.2, // D147: 20% faster (was 1.5)
     adsSec: 0.2,
     adsZoom: 1.0, // no zoom; aiming only tightens the cone a little
@@ -227,6 +235,31 @@ export const WEAPONS = {
     recoilRecoverWhileFiringFrac: 0,
     pellets: 20,
     roundsPerShot: 2,
+  },
+  // Rocket Launcher (s13): the map pickup in the special slot. Each shot launches a rocket projectile
+  // (`ROCKET` in `config/throwables.ts`: speed, direct hit, splash); the gun stats here are only handling and ammo.
+  rocket: {
+    name: 'Rocket Launcher',
+    role: 'power',
+    fireMode: 'semi',
+    fireIntervalSec: 1.0, // also how long the empty launcher stays in hand after the last rocket
+    bodyDamage: 0, // damage comes from the rocket (ROCKET.directDamage + splash), not a ray
+    headMultiplier: 1.0,
+    falloff: null,
+    magSize: 1,
+    spareMags: 2, // the pickup is 1 loaded + 2 spare = 3 rockets
+    reloadSec: 2.5,
+    adsSec: 0.25,
+    adsZoom: 1.5,
+    scopeOverlay: false,
+    hipSpreadDeg: 0, // rockets fly straight down the crosshair
+    adsSpreadDeg: 0,
+    moveSpeedMult: 0.9,
+    recoilKickDeg: 3,
+    recoilWobbleDeg: 0.5,
+    recoilRecoverDegPerSec: 10,
+    recoilRecoverWhileFiringFrac: 0,
+    projectile: 'rocket',
   },
 } as const satisfies Record<WeaponId, WeaponStats>;
 
@@ -275,7 +308,10 @@ export const SPREAD = {
 
 /** Ammo rules (doc 09, D23). */
 export const AMMO = {
-  /** Reserve can never exceed this many mags. Pickups never overfill. */
+  /**
+   * Reserve can never exceed this many mags. Pickups never overfill. A gun that spawns with more
+   * spare mags (Super Shotgun class: 4) uses its `spareMags` instead (`reserveCapRounds`).
+   */
   reserveCapMags: 3,
   /** Reloading always takes the full reload time (no partial-reload tricks). */
   partialReload: false,
@@ -301,6 +337,10 @@ export const DROPS = {
 
 export const weaponStats = (id: WeaponId): WeaponStats => WEAPONS[id];
 
+/** Most rounds a gun's reserve may hold: max(AMMO.reserveCapMags, its spareMags) full mags. */
+export const reserveCapRounds = (id: WeaponId): number =>
+  WEAPONS[id].magSize * Math.max(AMMO.reserveCapMags, WEAPONS[id].spareMags);
+
 /**
  * Map weapon pickups (doc 09): arena-style items at fixed points from the map JSON (`weaponPickups`).
  * Present at match start, taken by walking over them, back `respawnSec` after being taken.
@@ -311,7 +351,7 @@ export const PICKUPS = {
   heightM: 1.2,
   /** Snapshots carry pickup presence as a u8 bitmask, so a map can hold at most this many. */
   maxPerMap: 8,
-  shotgun: { respawnSec: 60 }, // D146 (was 90)
+  rocket: { respawnSec: 60 }, // s13: same pad and timer as the Super Shotgun had (D146)
 } as const satisfies { radiusM: number; heightM: number; maxPerMap: number } & Record<
   SpecialWeaponId,
   { respawnSec: number }

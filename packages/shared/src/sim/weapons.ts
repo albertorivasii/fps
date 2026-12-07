@@ -27,6 +27,7 @@ export const FIRE_INTERVAL_TICKS: Record<WeaponId, number> = {
   smg: Math.max(1, secToTicks(WEAPONS.smg.fireIntervalSec)),
   pistol: Math.max(1, secToTicks(WEAPONS.pistol.fireIntervalSec)),
   shotgun: Math.max(1, secToTicks(WEAPONS.shotgun.fireIntervalSec)),
+  rocket: Math.max(1, secToTicks(WEAPONS.rocket.fireIntervalSec)),
 };
 export const SWAP_TICKS = secToTicks(HANDLING.swapSec);
 export const SPRINT_OUT_TICKS = secToTicks(HANDLING.sprintOutSec);
@@ -198,7 +199,7 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
   }
   if (state.mantle !== null) w.reloadEndTick = null;
 
-  // Special slot (Super Shotgun pickup): once it is out of rounds and the last blast's fire interval
+  // Special slot (Rocket Launcher pickup): once it is out of rounds and the last shot's fire interval
   // is over, it is gone for good and the primary comes back up.
   if (w.specialAmmo && w.specialAmmo.mag + w.specialAmmo.reserve === 0 && tick >= w.nextFireTick)
     w.specialAmmo = null;
