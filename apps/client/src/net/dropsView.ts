@@ -1,19 +1,26 @@
 // Weapon drops from snapshots: a simple class-colored crate that bobs and spins, so they read at a
-// distance. Positions come interpolated from the snapshot buffer. A dropped Super Shotgun is drawn as
-// the gun itself (a little higher, so it is not hidden inside the primary dropped next to it).
+// distance. Positions come interpolated from the snapshot buffer. A dropped Rocket Launcher (the special
+// gun) is drawn as the launcher itself (a little higher, so it is not hidden inside the primary dropped
+// next to it). The Super Shotgun is a class since s13, so it drops as a class crate.
 import * as THREE from 'three';
 import type { ClassId } from '@game/shared';
-import { buildShotgunWorldModel } from '../render/shotgunModel';
+import { SPECIAL_WEAPON } from '@game/shared';
+import { buildRocketWorldModel } from '../render/rocketModel';
 import type { InterpDrop } from './snapshotBuffer';
 
-const CLASS_COLORS: Record<ClassId, string> = { sniper: '#5aa9e6', ar: '#e6b84c', smg: '#7ee07a' };
+const CLASS_COLORS: Record<ClassId, string> = {
+  sniper: '#5aa9e6',
+  ar: '#e6b84c',
+  smg: '#7ee07a',
+  shotgun: '#e0745a',
+};
 
 export class DropsView {
   readonly group = new THREE.Group();
   private readonly meshes = new Map<number, THREE.Mesh>();
-  private readonly shotgun = buildShotgunWorldModel();
+  private readonly special = buildRocketWorldModel();
   /** Recentres the gun (grip at its origin, muzzle -z) so it spins about its middle. */
-  private readonly shotgunGeo = this.shotgun.geometry.clone().translate(0, -0.03, 0.15);
+  private readonly specialGeo = this.special.geometry.clone().translate(0, -0.055, 0.16);
   private readonly geo = new THREE.BoxGeometry(0.7, 0.18, 0.22);
   private readonly mats = new Map<ClassId, THREE.MeshStandardMaterial>();
 
@@ -41,14 +48,14 @@ export class DropsView {
       seen.add(d.id);
       let m = this.meshes.get(d.id);
       if (!m) {
-        m = new THREE.Mesh(this.geo, this.shotgun.material);
+        m = new THREE.Mesh(this.geo, this.special.material);
         m.castShadow = true;
         this.meshes.set(d.id, m);
         this.group.add(m);
       }
-      const special = d.cls === 'shotgun';
-      m.geometry = special ? this.shotgunGeo : this.geo;
-      m.material = d.cls === 'shotgun' ? this.shotgun.material : this.mat(d.cls);
+      const special = d.cls === SPECIAL_WEAPON;
+      m.geometry = special ? this.specialGeo : this.geo;
+      m.material = d.cls === SPECIAL_WEAPON ? this.special.material : this.mat(d.cls);
       m.position.set(
         d.pos.x,
         d.pos.y + (special ? 0.6 : 0.35) + Math.sin(timeSec * 2 + d.id) * 0.06,
@@ -65,9 +72,9 @@ export class DropsView {
 
   dispose(): void {
     this.geo.dispose();
-    this.shotgunGeo.dispose();
-    this.shotgun.geometry.dispose();
-    (this.shotgun.material as THREE.Material).dispose();
+    this.specialGeo.dispose();
+    this.special.geometry.dispose();
+    (this.special.material as THREE.Material).dispose();
     for (const m of this.mats.values()) m.dispose();
   }
 }

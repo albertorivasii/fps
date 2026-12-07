@@ -39,7 +39,7 @@ export interface LocalFrame {
   reserve: number;
   pistolMag: number;
   pistolReserve: number;
-  /** Ammo of the Super Shotgun in the special slot, or null/absent when the player has none. */
+  /** Ammo of the Rocket Launcher in the special slot, or null/absent when the player has none. */
   special?: { mag: number; reserve: number } | null;
   /** v11 throwables carried (absent = not known, e.g. the offline sandbox). */
   grenades?: number;

@@ -127,7 +127,10 @@ interface GunRecipe {
   peak: number;
 }
 
-/** Per-gun recipes: sniper heavy crack, shotgun boom, SMG light and fast, AR mid, pistol pop. */
+/**
+ * Per-gun recipes: sniper heavy crack, shotgun boom, SMG light and fast, AR mid, pistol pop,
+ * rocket launch whoosh.
+ */
 export const GUN_RECIPES: Record<WeaponId, GunRecipe> = {
   sniper: {
     dur: 1.3,
@@ -173,6 +176,16 @@ export const GUN_RECIPES: Record<WeaponId, GunRecipe> = {
     tail: { lp: 350, gain: 0.5, tau: 0.3 },
     drive: 2.5,
     peak: 0.98,
+  },
+  // Rocket launch: a soft pop, a deep thump and a long bright hiss of the motor leaving the tube.
+  rocket: {
+    dur: 1.2,
+    crack: { hp: 900, gain: 0.5, tau: 0.012 },
+    body: { lp: 3800, gain: 1.1, tau: 0.32 },
+    thump: { f0: 95, f1: 30, gain: 1.25, tau: 0.2 },
+    tail: { lp: 320, gain: 0.6, tau: 0.45 },
+    drive: 2.4,
+    peak: 1,
   },
 };
 
@@ -393,6 +406,7 @@ export function synthAll(sr: number): Record<SoundId, Float32Array> {
     shot_smg: synthGun('smg', sr, 31),
     shot_pistol: synthGun('pistol', sr, 41),
     shot_shotgun: synthGun('shotgun', sr, 51),
+    shot_rocket: synthGun('rocket', sr, 61),
     step0: synthStep(0, sr),
     step1: synthStep(1, sr),
     step2: synthStep(2, sr),

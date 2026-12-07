@@ -127,6 +127,8 @@ export class ShotEffects {
       flash?: boolean;
       adsT?: number;
       shooterId?: PlayerId | null;
+      /** False: flash only, no tracer (a rocket launch). Default true. */
+      tracer?: boolean;
     } = {},
   ): void {
     const from = this.muzzle(shot, opts.adsT);
@@ -143,7 +145,8 @@ export class ShotEffects {
       } else this.fireFlash(from, now, BLAST_FLASH_SIZE, BLAST_FLASH_MS, 9);
       return;
     }
-    this.tracer(from, shot.origin, shot.dir, opts.playerHitDist ?? null, now);
+    if (opts.tracer !== false)
+      this.tracer(from, shot.origin, shot.dir, opts.playerHitDist ?? null, now);
     if (opts.flash === false) return;
     this.fireFlash(from, now, FLASH_SIZE, FLASH_MS, 4);
   }

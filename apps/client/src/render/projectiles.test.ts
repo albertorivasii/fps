@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { GRENADE } from '@game/shared';
 import type { SnapshotProjectile } from '@game/shared';
@@ -63,6 +64,23 @@ describe('ProjectilesView', () => {
     );
     v.update(10);
     v.clear();
+    expect(v.group.children).toHaveLength(flashes);
+    v.dispose();
+  });
+
+  it('draws a rocket as a glowing body pointing along its flight, and drops it when it ends', () => {
+    const v = new ProjectilesView({ light: false });
+    const flashes = MAX_EXPLOSIONS;
+    v.sync([proj(7, { kind: 'rocket', yaw: Math.PI / 2, pitch: 0.2 })], 0);
+    expect(v.group.children).toHaveLength(flashes + 1);
+    const m = v.group.children.at(-1) as THREE.Mesh;
+    expect(m.children).toHaveLength(1); // the motor glow
+    expect(m.rotation.y).toBeCloseTo(Math.PI / 2);
+    expect(m.rotation.x).toBeCloseTo(0.2);
+    // Its geometry points along -z (like the knife), so yaw/pitch aim it.
+    m.geometry.computeBoundingBox();
+    expect(m.geometry.boundingBox!.min.z).toBeLessThan(-0.15);
+    v.sync([proj(7, { kind: 'rocket', ended: true })], 0.1);
     expect(v.group.children).toHaveLength(flashes);
     v.dispose();
   });

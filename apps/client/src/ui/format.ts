@@ -5,6 +5,7 @@ export const CLASS_LABEL: Record<ClassId, string> = {
   sniper: 'Sniper',
   ar: 'Assault Rifle',
   smg: 'SMG',
+  shotgun: 'Super Shotgun',
 };
 export const WEAPON_LABEL: Record<KillWeapon, string> = {
   sniper: 'Sniper',
@@ -12,6 +13,7 @@ export const WEAPON_LABEL: Record<KillWeapon, string> = {
   smg: 'SMG',
   pistol: 'Pistol',
   shotgun: 'Shotgun',
+  rocket: 'Rocket',
   melee: 'Melee',
   grenade: 'Grenade',
   knife: 'Knife',

@@ -7,6 +7,15 @@
 import * as THREE from 'three';
 import type { WeaponId } from '@game/shared';
 import { SHOTGUN_BEAD_Z, SHOTGUN_EYE_Z, SHOTGUN_SIGHT_Y, SHOTGUN_STOCK_Z } from './shotgunModel';
+import {
+  ROCKET_EYE_Z,
+  ROCKET_FRONT_BASE_Y,
+  ROCKET_FRONT_Z,
+  ROCKET_REAR_BASE_Y,
+  ROCKET_REAR_Z,
+  ROCKET_SIGHT_Y,
+  ROCKET_STOCK_Z,
+} from './rocketModel';
 
 /** The viewmodel camera keeps this vertical FOV at all times, also while the world camera zooms for ADS. */
 export const VIEWMODEL_VFOV = 55;
@@ -206,6 +215,43 @@ export const WEAPON_RIGS: Record<WeaponId, WeaponRigSpec> = {
       halfW: 0.013,
       halfD: 0.021,
       forearm: [-0.35, -0.75, 0.55],
+    },
+  },
+  // The Rocket Launcher is procedural (rocketModel.ts). Iron sights on two mounts above the tube; the
+  // tube sits low enough under the sight line that, aimed, it is a narrow wedge at the bottom.
+  rocket: {
+    hipPos: [0.12, -0.17, -0.28],
+    hipRot: [0.02, 0.05, -0.03],
+    sightY: ROCKET_SIGHT_Y,
+    eyeZ: ROCKET_EYE_Z,
+    rearZ: ROCKET_REAR_Z,
+    frontZ: ROCKET_FRONT_Z,
+    stockZ: ROCKET_STOCK_Z,
+    sights: {
+      rearBaseY: ROCKET_REAR_BASE_Y,
+      frontBaseY: ROCKET_FRONT_BASE_Y,
+      notchW: 0.01,
+      earW: 0.006,
+      postW: 0.005,
+    },
+    kickBack: 0.06,
+    kickRise: 0.08,
+    right: {
+      pos: [0, -0.012, 0.005],
+      up: [0, 0.97, -0.25],
+      back: [0, 0.25, 0.97],
+      halfW: 0.015,
+      halfD: 0.018,
+      forearm: [0.3, -0.5, 0.81],
+    },
+    // On the vertical front grip.
+    left: {
+      pos: [0, -0.005, -0.25],
+      up: [0, 1, 0],
+      back: [-0.45, 0, 0.89],
+      halfW: 0.013,
+      halfD: 0.015,
+      forearm: [-0.6, -0.55, 0.58],
     },
   },
 };
