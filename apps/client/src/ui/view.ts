@@ -9,6 +9,7 @@ import { PRESETS } from '../render/presets';
 import type { PresetId } from '../render/presets';
 import { h, replaceIfChanged, setStyle, setText, show, toggleClass } from './dom';
 import { CLASS_LABEL } from './format';
+import { RadarView } from './radarView';
 import type { ColorSwatch, UiView } from './model';
 import { ADS_MULT_RANGE, SENSITIVITY_RANGE, keyLabel, rebind } from './settings';
 import type { ClientSettings } from './types';
@@ -74,6 +75,7 @@ export class UiDom {
 
   // HUD
   private readonly hudEl: HTMLDivElement;
+  private readonly radar = new RadarView();
   private readonly shieldFill: HTMLElement;
   private readonly shieldNum: HTMLElement;
   private readonly healthBar: HTMLElement;
@@ -264,6 +266,7 @@ export class UiDom {
       this.arcs,
       this.prompt,
       this.badge,
+      this.radar.el,
     );
 
     // ---- Death ----
@@ -558,6 +561,9 @@ export class UiDom {
     show(this.prompt, hud.interactPrompt !== null);
     if (hud.interactPrompt) setText(this.prompt, hud.interactPrompt);
     show(this.badge, hud.protected);
+
+    show(this.radar.el, v.radar !== null);
+    if (v.radar) this.radar.draw(v.radar);
 
     show(this.crosshair, v.crosshair.visible);
     setStyle(this.crosshair, '--gap', `${v.crosshair.gapPx}px`);

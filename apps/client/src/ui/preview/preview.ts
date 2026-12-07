@@ -3,6 +3,7 @@
 import { HEALTH } from '@game/shared';
 import type { LobbyStateData, ServerJsonMessage } from '@game/shared';
 import { createGameUi } from '../index';
+import { RadarPings } from '../radar';
 import type { LocalFrame } from '../types';
 
 const log = (...a: unknown[]) => console.log('[ui action]', ...a);
@@ -54,11 +55,14 @@ const lobby: LobbyStateData = {
     { id: 1, nickname: 'You', cls: 'ar', color: 0 },
     { id: 2, nickname: 'Bo', cls: 'sniper', color: 1 },
     { id: 3, nickname: 'Cyd<script>', cls: 'smg', color: 6 },
+    { id: 4, nickname: 'Longest_Name_16c', cls: 'ar', color: 3 },
   ],
   settings: { map: 'desert-outpost', scoreLimit: 20, timeLimitSec: 600 },
 };
 
 let tick = 0;
+// Radar sample data: the "radar" scene records shots around you; the view turns slowly.
+const radarPings = new RadarPings();
 let frame: LocalFrame = {
   serverTick: 0,
   pingMs: 38,
@@ -79,10 +83,16 @@ let frame: LocalFrame = {
   spawnProtected: false,
   reloading: false,
   interactPrompt: null,
+  radar: { x: 0, z: 0, pings: radarPings.list },
 };
 setInterval(() => {
   tick += 1;
-  frame = { ...frame, serverTick: tick, spreadDeg: 1.2 + Math.abs(Math.sin(tick / 40)) * 2 };
+  frame = {
+    ...frame,
+    serverTick: tick,
+    spreadDeg: 1.2 + Math.abs(Math.sin(tick / 40)) * 2,
+    yaw: Math.sin(tick / 240) * 0.6,
+  };
   ui.setFrame(frame);
 }, 1000 / 60);
 
@@ -202,6 +212,32 @@ const scene = {
   menu() {
     ui.openMenu();
   },
+  killfeed() {
+    const kills = [
+      [1, 2, 'ar', true],
+      [4, 3, 'sniper', true],
+      [2, 4, 'shotgun', false],
+      [3, 1, 'smg', false],
+      [4, 2, 'pistol', true],
+      [1, 4, 'melee', false],
+    ] as const;
+    kills.forEach(([killerId, victimId, weapon, headshot], i) =>
+      setTimeout(
+        () => send({ t: 'event', kind: 'kill', killerId, victimId, weapon, headshot }),
+        i * 250,
+      ),
+    );
+  },
+  radar() {
+    // Bo fires 12 m ahead and slightly left, Cyd 25 m to the right, the 16-char player 90 m behind
+    // (pinned to the rim). Each dot holds 2 s and fades; Bo keeps shooting for a while.
+    const now = performance.now();
+    radarPings.record(2, -4, -12, now);
+    radarPings.record(3, 25, 2, now);
+    radarPings.record(4, 10, 90, now);
+    for (let i = 1; i <= 6; i++)
+      setTimeout(() => radarPings.record(2, -4 + i, -12 + i * 0.5, performance.now()), i * 300);
+  },
   results() {
     send({
       t: 'matchEnd',
@@ -264,7 +300,7 @@ for (const name of Object.keys(scene) as (keyof typeof scene)[]) {
   bar.append(b);
 }
 const start = new URLSearchParams(location.search).get('scene') as keyof typeof scene | null;
-const IN_GAME = ['combat', 'scope', 'pistol', 'death', 'scoreboard', 'menu'];
+const IN_GAME = ['combat', 'scope', 'pistol', 'death', 'scoreboard', 'menu', 'killfeed', 'radar'];
 if (start && start in scene) {
   if (start !== 'lobby' && start !== 'join') scene.lobby();
   if (IN_GAME.includes(start)) scene.playing();

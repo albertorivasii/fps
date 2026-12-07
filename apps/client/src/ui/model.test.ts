@@ -3,6 +3,7 @@ import { HEALTH, PLAYER_COLORS } from '@game/shared';
 import type { LobbyStateData, ServerJsonMessage } from '@game/shared';
 import {
   KILL_FEED_MAX,
+  KILL_FEED_MS,
   applyDisconnect,
   applyMessage,
   barPercent,
@@ -378,10 +379,11 @@ describe('HUD', () => {
 });
 
 describe('kill feed, death screen, scoreboard', () => {
-  it('keeps the last 5 kills for 5 s, highlights mine, keeps names of leavers', () => {
+  it('keeps the last KILL_FEED_MAX kills for KILL_FEED_MS, highlights mine, keeps names of leavers', () => {
     const s = playing();
-    for (let i = 0; i < 7; i++) applyMessage(s, kill(2, 1, i === 6), i * 100);
-    let v = buildView(s, 700, opts);
+    for (let i = 0; i < KILL_FEED_MAX + 2; i++)
+      applyMessage(s, kill(2, 1, i === KILL_FEED_MAX + 1), i * 100);
+    let v = buildView(s, (KILL_FEED_MAX + 2) * 100, opts);
     expect(v.killFeed).toHaveLength(KILL_FEED_MAX);
     expect(v.killFeed.at(-1)).toMatchObject({
       killer: 'Bo',
@@ -401,8 +403,9 @@ describe('kill feed, death screen, scoreboard', () => {
     );
     v = buildView(s, 800, opts);
     expect(v.killFeed[0]?.killer).toBe('Bo');
-    prune(s, 5700);
-    expect(buildView(s, 5700, opts).killFeed).toEqual([]);
+    const gone = (KILL_FEED_MAX + 1) * 100 + KILL_FEED_MS;
+    prune(s, gone);
+    expect(buildView(s, gone, opts).killFeed).toEqual([]);
   });
 
   it('death screen: killer, weapon, respawn countdown, cleared on my spawn', () => {
@@ -571,5 +574,33 @@ describe('player colors (v7)', () => {
     expect(preferredColorRequest(s, NaN)).toBeNull();
     expect(preferredColorRequest(s, PLAYER_COLORS.length)).toBeNull();
     expect(preferredColorRequest(initialState(), 4)).toBeNull(); // not joined
+  });
+});
+
+describe('radar', () => {
+  const pings = [{ id: 2, x: 3, z: -4, at: 900 }];
+
+  it('is shown while alive in a match, with your position, yaw, FOV and the pings', () => {
+    const s = playing();
+    s.frame = frame({ yaw: 1.2, hfovDeg: 80, radar: { x: 5, z: 6, pings } });
+    expect(buildView(s, 1000, opts).radar).toEqual({
+      x: 5,
+      z: 6,
+      yaw: 1.2,
+      hfovDeg: 80,
+      pings,
+      now: 1000,
+    });
+  });
+
+  it('is hidden when dead, outside a match, or when the game sends no radar data', () => {
+    const s = playing();
+    s.frame = frame({ alive: false, radar: { x: 0, z: 0, pings } });
+    expect(buildView(s, 1000, opts).radar).toBeNull();
+    s.frame = frame();
+    expect(buildView(s, 1000, opts).radar).toBeNull();
+    const l = joined();
+    l.frame = frame({ radar: { x: 0, z: 0, pings } });
+    expect(buildView(l, 1000, opts).radar).toBeNull();
   });
 });

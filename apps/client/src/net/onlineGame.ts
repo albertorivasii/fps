@@ -48,6 +48,7 @@ import { createRenderer } from '../render/renderer';
 import type { GameRenderer } from '../render/renderer';
 import { Viewmodel } from '../render/viewmodel';
 import type { LocalFrame } from '../ui';
+import { RadarPings } from '../ui/radar';
 import { DropsView } from './dropsView';
 import { ShotEffects } from './effects';
 import type { NetClient } from './netClient';
@@ -135,6 +136,8 @@ export class OnlineGame {
   /** Other players' shots (v5), drawn when the interpolated view reaches their snapshot tick. */
   private remoteShots: { tick: number; shot: SnapshotShot }[] = [];
   private remoteBlastSeed = 0;
+  /** HUD radar: firing enemies (doc 11), recorded with the remote shots below. */
+  private readonly radarPings = new RadarPings();
   private scoreboard = false;
   private releasing = false;
   private disposed = false;
@@ -570,6 +573,7 @@ export class OnlineGame {
     while (this.remoteShots.length > 0 && this.remoteShots[0]!.tick <= frame.tick) {
       const { shot } = this.remoteShots.shift()!;
       const shooter = frame.players.find((p) => p.id === shot.shooterId);
+      if (shooter) this.radarPings.record(shot.shooterId, shooter.pos.x, shooter.pos.z, now);
       if (!shooter || !this.effects) continue;
       const origin = {
         x: shooter.pos.x,
@@ -626,6 +630,7 @@ export class OnlineGame {
       spawnProtected: own?.spawnProtected ?? false,
       reloading: s.weapon.reloadEndTick !== null,
       interactPrompt: this.interactPrompt(s),
+      radar: { x: s.pos.x, z: s.pos.z, pings: this.radarPings.list },
     };
   }
 
