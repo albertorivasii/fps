@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { BODY, viewDir } from '@game/shared';
-import { FirstPersonCamera, hfovToVfov, verticalFov, zoomLookScale } from './fpCamera';
+import {
+  FirstPersonCamera,
+  SLIDE_FOV_KICK_DEG,
+  SLIDE_ROLL_DEG,
+  hfovToVfov,
+  verticalFov,
+  zoomLookScale,
+} from './fpCamera';
 
 const pose = { x: 1, y: 2, z: 3, yaw: 0, pitch: 0, crouching: false, adsT: 0, zoom: 1 };
 
@@ -72,5 +79,17 @@ describe('FirstPersonCamera', () => {
     expect(fp.fovSetting).toBe(110);
     fp.setFov(10);
     expect(fp.fovSetting).toBe(70);
+  });
+
+  it('kicks the FOV and rolls the view a little while sliding, then settles back', () => {
+    const fp = new FirstPersonCamera();
+    fp.update(pose, 0);
+    const base = fp.camera.fov;
+    fp.update({ ...pose, crouching: true, sliding: true }, 0);
+    expect(fp.camera.fov).toBeCloseTo(verticalFov(90 + SLIDE_FOV_KICK_DEG), 5);
+    expect(fp.camera.rotation.z).toBeCloseTo((SLIDE_ROLL_DEG * Math.PI) / 180, 5);
+    for (let i = 0; i < 60; i++) fp.update({ ...pose, crouching: true }, 1 / 60);
+    expect(fp.camera.fov).toBeCloseTo(base, 3);
+    expect(Math.abs(fp.camera.rotation.z)).toBeLessThan(1e-3);
   });
 });

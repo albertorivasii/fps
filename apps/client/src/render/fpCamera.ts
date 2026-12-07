@@ -8,6 +8,11 @@ export const DEFAULT_FOV = 90;
 export const MIN_FOV = 70;
 export const MAX_FOV = 110;
 const REF_ASPECT = 16 / 9;
+/** While sliding: the FOV setting widens by this much (horizontal degrees) and the view rolls left. */
+export const SLIDE_FOV_KICK_DEG = 5;
+export const SLIDE_ROLL_DEG = 3;
+/** Slide kick blend rate (1/s): in and out in about 0.15 s. */
+const SLIDE_BLEND_RATE = 20;
 const D2R = Math.PI / 180;
 
 /** Horizontal FOV (deg, at `aspect`) -> vertical FOV (deg). */
@@ -49,6 +54,8 @@ export interface CameraPose {
   adsT: number;
   /** adsZoom of the held weapon. */
   zoom: number;
+  /** Sliding (PlayerState.slideTicks > 0): small FOV kick and camera roll. */
+  sliding?: boolean;
 }
 
 export class FirstPersonCamera {
@@ -56,6 +63,8 @@ export class FirstPersonCamera {
   fovSetting = DEFAULT_FOV;
   /** Eye height is smoothed so crouching doesn't snap. */
   private eye: number = BODY.standEyeHeight;
+  /** Slide kick blend, 0..1. */
+  private slide = 0;
 
   constructor(aspect = 16 / 9) {
     this.camera = new THREE.PerspectiveCamera(verticalFov(DEFAULT_FOV), aspect, 0.05, 1000);
@@ -82,8 +91,17 @@ export class FirstPersonCamera {
     // Crouch transition takes about 0.1 s.
     this.eye = dt <= 0 ? targetEye : this.eye + (targetEye - this.eye) * (1 - Math.exp(-dt * 25));
     this.camera.position.set(pose.x, pose.y + this.eye, pose.z);
-    this.camera.rotation.set(pose.pitch, pose.yaw, 0);
-    const fov = verticalFov(this.fovSetting, this.effectiveZoom(pose.adsT, pose.zoom));
+    const slideTarget = pose.sliding ? 1 : 0;
+    this.slide =
+      dt <= 0
+        ? slideTarget
+        : this.slide + (slideTarget - this.slide) * (1 - Math.exp(-dt * SLIDE_BLEND_RATE));
+    if (slideTarget === 0 && this.slide < 1e-3) this.slide = 0;
+    this.camera.rotation.set(pose.pitch, pose.yaw, this.slide * SLIDE_ROLL_DEG * D2R);
+    const fov = verticalFov(
+      this.fovSetting + this.slide * SLIDE_FOV_KICK_DEG,
+      this.effectiveZoom(pose.adsT, pose.zoom),
+    );
     if (Math.abs(fov - this.camera.fov) > 1e-4) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

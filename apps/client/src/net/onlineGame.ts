@@ -498,6 +498,7 @@ export class OnlineGame {
         crouching: alive && s.stance === 'crouch',
         adsT,
         zoom,
+        sliding: alive && s.slideTicks > 0,
       },
       dt,
     );
@@ -510,6 +511,7 @@ export class OnlineGame {
             grounded: s.grounded,
             crouching: s.stance === 'crouch',
             sprinting: s.sprinting,
+            sliding: s.slideTicks > 0,
             ads: s.weapon.adsT > 0.5,
             onLadder: s.ladder >= 0,
             vy: s.vel.y,

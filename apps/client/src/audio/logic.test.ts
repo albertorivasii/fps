@@ -4,6 +4,7 @@ import {
   FOOTSTEP,
   FootstepTracker,
   ReloadEdges,
+  SLIDE_AUDIO,
   VoiceLimiter,
   attenuation,
   busGain,
@@ -85,6 +86,43 @@ describe('footsteps', () => {
       speed: 5,
       grounded: false,
     });
+  });
+});
+
+describe('slides', () => {
+  it('a slide scrapes once when it starts and makes no footsteps', () => {
+    const t = new FootstepTracker();
+    const sprint = mover({ sprinting: true, speed: 7.5 });
+    const slide = mover({ crouching: true, sliding: true, speed: 8.5 });
+    t.update(1 / 60, sprint);
+    expect(t.update(1 / 60, slide).slide).toBe(true);
+    let scrapes = 0;
+    let steps = 0;
+    for (let i = 0; i < 50; i++) {
+      const e = t.update(1 / 60, slide);
+      if (e.slide) scrapes++;
+      if (e.step) steps++;
+    }
+    expect(scrapes).toBe(0);
+    expect(steps).toBe(0);
+    // Ends, then a new slide scrapes again.
+    t.update(1 / 60, mover({ crouching: true, speed: 2.5 }));
+    expect(t.update(1 / 60, slide).slide).toBe(true);
+    // Not in the air.
+    const air = new FootstepTracker();
+    expect(air.update(1 / 60, { ...slide, grounded: false }).slide).toBe(false);
+  });
+
+  it('remote slides are inferred: crouched, grounded and fast', () => {
+    const base = { crouching: true, sprinting: false, ads: false, onLadder: false };
+    const fast = SLIDE_AUDIO.remoteMinSpeed + 1;
+    expect(remoteMover({ ...base, vel: { x: fast, y: 0, z: 0 } }).sliding).toBe(true);
+    // Crouch-walking (even with a fast gun) is not a slide.
+    expect(remoteMover({ ...base, vel: { x: 2.9, y: 0, z: 0 } }).sliding).toBe(false);
+    expect(remoteMover({ ...base, crouching: false, vel: { x: fast, y: 0, z: 0 } }).sliding).toBe(
+      false,
+    );
+    expect(remoteMover({ ...base, vel: { x: fast, y: 4, z: 0 } }).sliding).toBe(false);
   });
 });
 

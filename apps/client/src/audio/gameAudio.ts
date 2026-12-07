@@ -11,6 +11,7 @@ import {
   MELEE_RANGE_M,
   RELOAD_RANGE_M,
   ReloadEdges,
+  SLIDE_AUDIO,
   STEP_SOUNDS,
   reloadCues,
   remoteMover,
@@ -175,6 +176,14 @@ export class GameAudio {
   }
 
   private emitSteps(e: StepEvents, scale: number, pos?: V3): void {
+    if (e.slide) {
+      // Own slides at full gain: the scrape is the slide's main feedback.
+      this.sink.play('slide', {
+        gain: SLIDE_AUDIO.gain,
+        rate: jitter(0.05),
+        ...(pos ? { pos, falloff: { model: 'linear' as const, maxM: SLIDE_AUDIO.rangeM } } : {}),
+      });
+    }
     if (e.land !== null) {
       this.sink.play('land', {
         gain: e.land * scale,

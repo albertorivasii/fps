@@ -17,6 +17,8 @@ export interface MoverState {
   /** Aiming down sights (walking while aimed is silent). */
   ads: boolean;
   onLadder?: boolean;
+  /** Sliding (own: PlayerState.slideTicks > 0; remote: inferred, see `remoteMover`). No steps. */
+  sliding?: boolean;
   /** Vertical velocity (m/s), for landings. */
   vy: number;
 }
@@ -46,9 +48,20 @@ export const FOOTSTEP = {
   startPhase: 0.6,
 } as const;
 
+/** Slide scrape: played once when a slide starts (no wire bit: remote slides are inferred). */
+export const SLIDE_AUDIO = {
+  gain: 0.8,
+  rangeM: 16,
+  /**
+   * A remote player counts as sliding when crouched, grounded and faster than this (m/s): crouch-walk
+   * tops out at 2.9 m/s, and a slide starts above 7.8 m/s and ends at 2.75.
+   */
+  remoteMinSpeed: 4.5,
+} as const;
+
 /** How a mover's steps sound right now, or null when they make none. */
 export function stepProfile(m: MoverState): StepProfile | null {
-  if (!m.grounded || m.onLadder || m.speed < FOOTSTEP.minSpeed) return null;
+  if (!m.grounded || m.onLadder || m.sliding || m.speed < FOOTSTEP.minSpeed) return null;
   if (m.crouching) return FOOTSTEP.crouch;
   if (m.sprinting) return FOOTSTEP.sprint;
   if (m.ads) return null; // walking aimed is silent
@@ -60,6 +73,8 @@ export interface StepEvents {
   step: StepProfile | null;
   /** A landing this frame: gain 0..1 from the fall speed. */
   land: number | null;
+  /** A slide started this frame. */
+  slide: boolean;
 }
 
 /**
@@ -71,9 +86,12 @@ export class FootstepTracker {
   private phase: number = FOOTSTEP.startPhase;
   private airborne = false;
   private fallSpeed = 0;
+  private sliding = false;
 
   update(dt: number, m: MoverState): StepEvents {
-    const out: StepEvents = { step: null, land: null };
+    const sliding = m.sliding === true && m.grounded;
+    const out: StepEvents = { step: null, land: null, slide: sliding && !this.sliding };
+    this.sliding = sliding;
     if (!m.grounded) {
       this.airborne = true;
       this.fallSpeed = Math.max(this.fallSpeed, -m.vy);
@@ -107,6 +125,7 @@ export class FootstepTracker {
     this.phase = FOOTSTEP.startPhase;
     this.airborne = false;
     this.fallSpeed = 0;
+    this.sliding = false;
   }
 }
 
@@ -118,9 +137,12 @@ export function remoteMover(p: {
   ads: boolean;
   onLadder: boolean;
 }): MoverState {
+  const speed = Math.hypot(p.vel.x, p.vel.z);
+  const grounded = p.onLadder || Math.abs(p.vel.y) < FOOTSTEP.remoteGroundedVy;
   return {
-    speed: Math.hypot(p.vel.x, p.vel.z),
-    grounded: p.onLadder || Math.abs(p.vel.y) < FOOTSTEP.remoteGroundedVy,
+    speed,
+    grounded,
+    sliding: p.crouching && grounded && !p.onLadder && speed > SLIDE_AUDIO.remoteMinSpeed,
     crouching: p.crouching,
     sprinting: p.sprinting,
     ads: p.ads,
@@ -149,6 +171,7 @@ export const SOUND_IDS = [
   'rack',
   'shell',
   'whoosh',
+  'slide',
 ] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 
