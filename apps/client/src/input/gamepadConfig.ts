@@ -24,6 +24,38 @@ export const GAMEPAD = {
   maxFrameDt: 0.1,
 } as const;
 
+/**
+ * Controller aim assist (doc 07 "Aim assist"): slowdown + rotational tracking, gamepad only, no snap.
+ * Client-only view adjustment (the InputCmd still carries plain yaw/pitch). The numbers are the
+ * 100% strength values; the strength setting scales the effect (slowdown towards none, tracking
+ * fraction and cap towards 0).
+ */
+export const AIM_ASSIST = {
+  /** The cone around a target: body capsule radius + margin (m), turned into an angle by distance. */
+  bodyRadiusM: 0.35,
+  marginM: 0.35,
+  /** Right-stick look speed multiplier inside the cone (hip / ADS). */
+  slowdownHip: 0.6,
+  slowdownAds: 0.5,
+  /** Fraction of the target's angular velocity (relative to the camera) added to the view. */
+  trackHip: 0.25,
+  trackAds: 0.4,
+  /** Most the tracking may turn the view, degrees per second. */
+  trackMaxDegPerSec: 20,
+  /** No assist beyond these distances (m), eye to chest. */
+  rangeHipM: 40,
+  rangeAdsM: 60,
+  /** Treated as aiming from this adsT on. */
+  adsThreshold: 0.5,
+  /** Longest frame used for tracking (s); longer gaps restart the target's velocity estimate. */
+  maxFrameDt: 0.1,
+  /** A target bearing jump bigger than this in one frame (respawn, teleport) restarts the estimate. */
+  maxBearingJumpDeg: 10,
+} as const;
+
+/** Settings range for the aim assist strength slider (percent). */
+export const AIM_ASSIST_STRENGTH_RANGE = { min: 0, max: 100, step: 5 } as const;
+
 /** Settings ranges for the Controller section. */
 export const PAD_LOOK_SENS_RANGE = { min: 40, max: 600, step: 10 } as const;
 export const PAD_ADS_MULT_RANGE = { min: 0.2, max: 2, step: 0.05 } as const;

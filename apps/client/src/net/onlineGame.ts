@@ -17,6 +17,7 @@ import {
   isVaulting,
   pelletDirections,
   raycastHitboxes,
+  raycastWorld,
   viewDir,
   spawnPlayer,
   v3,
@@ -36,7 +37,14 @@ import type {
   V3,
 } from '@game/shared';
 import { GameAudio, getAudioEngine } from '../audio';
-import { InputState, RecoilView, attachInput, createPointerLock } from '../input';
+import {
+  AIM_ASSIST,
+  AimAssist,
+  InputState,
+  RecoilView,
+  attachInput,
+  createPointerLock,
+} from '../input';
 import type { InputSettings, PointerLock } from '../input';
 import { setupEnvironment } from '../render/environment';
 import type { MapLighting } from '../render/environment';
@@ -116,6 +124,8 @@ export class OnlineGame {
   private readonly smoother = new CorrectionSmoother();
   /** Recoil shown on the camera, so the crosshair is where the shots go. */
   private readonly recoil = new RecoilView();
+  /** Controller aim assist (doc 07): slowdown + tracking on the pad's look, never the mouse's. */
+  private readonly aimAssist = new AimAssist();
   private readonly fps = new FpsCounter();
   /** Sound effects (post-v1 audio): the page's one AudioEngine, unlocked by main.ts. */
   private readonly sound = getAudioEngine();
@@ -308,6 +318,7 @@ export class OnlineGame {
     this.smoother.clear();
     this.input.setLook(yaw, 0);
     this.recoil.reset();
+    this.aimAssist.reset();
     this.prevPos = { ...s.pos };
     this.deadCam = null;
   }
@@ -504,6 +515,7 @@ export class OnlineGame {
     const adsT = alive ? s.weapon.adsT : 0;
     const alpha = this.acc * 60;
     const o = this.smoother.offset;
+    this.stepAimAssist(s, alpha, adsT, dt);
     const look = alive ? this.recoil.view(this.input, alpha) : this.input;
     const sh = this.shake.sample(dt);
     const base = alive
@@ -593,6 +605,56 @@ export class OnlineGame {
         `tick ${net.clock.serverTick(now).toFixed(0)}`;
     }
   };
+
+  /**
+   * Controller aim assist for this frame (doc 07): picks the enemy nearest the crosshair from the
+   * interpolated players, sets the right-stick slowdown (used by the pad's look next frame) and adds
+   * the tracking rotation to the look angles. Pure math in input/aimAssist.ts.
+   */
+  private stepAimAssist(s: PlayerState, alpha: number, adsT: number, dt: number): void {
+    const lookStick = this.input.takePadLook();
+    const world = this.view?.world;
+    if (!s.alive || !world) {
+      this.aimAssist.reset();
+      this.input.setPadAssistScale(1);
+      return;
+    }
+    const pad = this.input.currentSettings.pad;
+    const me = this.myId;
+    const eye = {
+      x: this.prevPos.x + (s.pos.x - this.prevPos.x) * alpha,
+      y:
+        this.prevPos.y +
+        (s.pos.y - this.prevPos.y) * alpha +
+        eyeHeight(s.stance === 'crouch' ? 'crouch' : 'stand'),
+      z: this.prevPos.z + (s.pos.z - this.prevPos.z) * alpha,
+    };
+    const r = this.aimAssist.update({
+      enabled: pad.aimAssist,
+      strength: pad.aimAssistStrength / 100,
+      usingPad: this.input.usingPad,
+      eye,
+      yaw: this.input.yaw,
+      pitch: this.input.pitch,
+      ads: adsT >= AIM_ASSIST.adsThreshold,
+      lookStick,
+      moveStick: this.input.padMoveMag,
+      dt,
+      targets: this.interp?.players.filter((p) => p.id !== me) ?? [],
+      visible: (from, to) => {
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const dz = to.z - from.z;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist < 1e-3) return true;
+        const hit = raycastWorld(world, from, { x: dx / dist, y: dy / dist, z: dz / dist }, dist);
+        return !hit || hit.dist >= dist - 0.05;
+      },
+    });
+    this.input.setPadAssistScale(r.lookScale);
+    if (r.dYaw !== 0 || r.dPitch !== 0)
+      this.input.setLook(this.input.yaw + r.dYaw, this.input.pitch + r.dPitch);
+  }
 
   /**
    * Cosmetic pellet stop: distance to the first remote player (as drawn, at the interpolated tick)

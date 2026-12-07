@@ -77,20 +77,36 @@ describe('settings', () => {
       adsMult: 1,
       moveDeadzone: 0.15,
       lookDeadzone: 0.12,
+      aimAssist: true,
+      aimAssistStrength: 100,
     });
     // A save from before controller support has no `pad`.
     expect(sanitizeSettings({ input: { sensitivity: 3 } }).input.pad).toEqual(
       DEFAULT_SETTINGS.input.pad,
     );
     const s = sanitizeSettings({
-      input: { pad: { lookSensitivity: 9999, adsMult: 'x', moveDeadzone: -1, lookDeadzone: 0.2 } },
+      input: {
+        pad: {
+          lookSensitivity: 9999,
+          adsMult: 'x',
+          moveDeadzone: -1,
+          lookDeadzone: 0.2,
+          aimAssist: 'yes',
+          aimAssistStrength: 250,
+        },
+      },
     });
     expect(s.input.pad).toEqual({
       lookSensitivity: 600,
       adsMult: 1,
       moveDeadzone: 0,
       lookDeadzone: 0.2,
+      aimAssist: true,
+      aimAssistStrength: 100,
     });
+    expect(
+      sanitizeSettings({ input: { pad: { aimAssist: false, aimAssistStrength: 42.4 } } }).input.pad,
+    ).toMatchObject({ aimAssist: false, aimAssistStrength: 42 });
     const store = memStore();
     const saved = loadSettings(null);
     saved.input.pad.lookSensitivity = 320;

@@ -5,6 +5,7 @@ import { DEFAULT_BINDINGS } from '../input/bindings';
 import type { Action, Bindings } from '../input/bindings';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputState';
 import {
+  AIM_ASSIST_STRENGTH_RANGE,
   PAD_ADS_MULT_RANGE,
   PAD_DEADZONE_RANGE,
   PAD_LOOK_SENS_RANGE,
@@ -125,6 +126,15 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
           dp.lookDeadzone,
           PAD_DEADZONE_RANGE.min,
           PAD_DEADZONE_RANGE.max,
+        ),
+        aimAssist: bool(rp.aimAssist, dp.aimAssist),
+        aimAssistStrength: Math.round(
+          num(
+            rp.aimAssistStrength,
+            dp.aimAssistStrength,
+            AIM_ASSIST_STRENGTH_RANGE.min,
+            AIM_ASSIST_STRENGTH_RANGE.max,
+          ),
         ),
       },
       padBindings: sanitizePadBindings(i.padBindings),
