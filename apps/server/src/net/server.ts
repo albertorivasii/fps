@@ -74,7 +74,6 @@ export function createGameServer(env: Env, { log, hooks }: GameServerOptions): G
     },
     snapshotRate: env.snapshotRate,
     autoStart: env.devAutoStart,
-    iceServers: env.iceServers,
     log,
     hooks: hooks ? composeHooks(combat.hooks, hooks) : combat.hooks,
     combat,
