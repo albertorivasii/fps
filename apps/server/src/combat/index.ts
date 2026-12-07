@@ -1,7 +1,7 @@
 // Track D: server combat. Plugs into the room only through RoomHooks (no edits to the tick loop).
 // - onWeaponStep: lag-compensated hitscan and melee, damage, hitConfirm/damaged/kill events, stats.
-// - afterTick: shield regen, pickups, drop despawn, then record lag-comp history.
-// - drops: snapshot entries. pickups: which map weapon pickups are on their pad.
+// - afterTick: shield regen, pickups, health packs, drop despawn, then record lag-comp history.
+// - drops: snapshot entries. pickups: which map weapon pickups and health packs are on their pad.
 // Match rules (scoring, respawn timers, phases) belong to track E, reached through `onKill`.
 import {
   damageAtRange,
@@ -27,6 +27,7 @@ import type { Room, RoomHooks } from '../room/room';
 import type { RoomPlayer } from '../room/registry';
 import { DropManager } from './drops';
 import { WeaponPickups } from './pickups';
+import { HealthPacks } from './healthPacks';
 import { HitboxHistory, rewindTick } from './history';
 import { resolveHitscan, resolveMelee, yawToward } from './hitscan';
 import type { ShotHit, Target } from './hitscan';
@@ -35,6 +36,7 @@ import type { CombatStats } from './stats';
 
 export { DropManager } from './drops';
 export { WeaponPickups, pickupRespawnTicks } from './pickups';
+export { HealthPacks, HEALTH_PACK_RESPAWN_TICKS } from './healthPacks';
 export { HitboxHistory, rewindTick, MAX_REWIND_TICKS, HISTORY_TICKS } from './history';
 export { resolveHitscan, resolveMelee, yawToward, MAX_SHOT_DISTANCE } from './hitscan';
 export type { CombatStats } from './stats';
@@ -57,6 +59,7 @@ export class Combat {
   readonly history = new HitboxHistory();
   readonly dropManager = new DropManager();
   readonly pickups = new WeaponPickups();
+  readonly healthPacks = new HealthPacks();
   private readonly book = new StatsBook();
   readonly hooks: Required<RoomHooks>;
 
@@ -85,12 +88,14 @@ export class Combat {
   clearDrops(): void {
     this.dropManager.clear();
     this.pickups.reset();
+    this.healthPacks.reset();
   }
 
-  /** Snapshot bitmask of the map weapon pickups lying on their pad. */
+  /** Snapshot bitmask: weapon pickups in bits 0..7, health packs in bits 8..15 (v10). */
   pickupBits(room: Room, tick: number): number {
     if (this.pickups.mapOf() !== room.map) this.pickups.reset(room.map);
-    return this.pickups.bits(tick);
+    if (this.healthPacks.mapOf() !== room.map) this.healthPacks.reset(room.map);
+    return this.pickups.bits(tick) | this.healthPacks.bits(tick);
   }
 
   drops(): SnapshotDrop[] {
@@ -273,6 +278,7 @@ export class Combat {
     for (const s of states) regenShield(s, tick, TICK_DT);
     this.dropManager.update(states, tick);
     this.pickups.update(room.map, states, tick);
+    this.healthPacks.update(room.map, states, tick);
     this.dropManager.expire(tick);
     this.history.record(states, tick);
   }

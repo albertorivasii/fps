@@ -307,6 +307,24 @@ export function synthSlide(sr: number): Float32Array {
   return finish(out, 0.6, sr);
 }
 
+/** Health pack (D169): two quick rising sine notes, soft attack. Own player only. */
+export function synthHeal(sr: number): Float32Array {
+  const dur = 0.3;
+  const n = Math.round(dur * sr);
+  const out = new Float32Array(n);
+  const notes: [number, number][] = [
+    [0, 880],
+    [0.09, 1318.5],
+  ];
+  for (const [at, hz] of notes)
+    for (let i = Math.round(at * sr); i < n; i++) {
+      const t = i / sr - at;
+      const env = Math.min(1, t / 0.008) * Math.exp(-t / 0.09);
+      out[i]! += (Math.sin(2 * Math.PI * hz * t) + 0.3 * Math.sin(4 * Math.PI * hz * t)) * env;
+    }
+  return finish(out, 0.6, sr);
+}
+
 /** Renders every sound at sample rate `sr`. */
 export function synthAll(sr: number): Record<SoundId, Float32Array> {
   return {
@@ -326,5 +344,6 @@ export function synthAll(sr: number): Record<SoundId, Float32Array> {
     shell: synthMechanical('shell', sr),
     whoosh: synthWhoosh(sr),
     slide: synthSlide(sr),
+    heal: synthHeal(sr),
   };
 }

@@ -38,7 +38,8 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 9 (v9: slide timers in the own entry)', () => expect(PROTOCOL_VERSION).toBe(9));
+  it('is 10 (v10: u16 pickup bits, health packs in bits 8..15)', () =>
+    expect(PROTOCOL_VERSION).toBe(10));
 });
 
 describe('Input', () => {
@@ -164,7 +165,7 @@ describe('Snapshot', () => {
         SNAPSHOT_OWN_EXTRA_BYTES +
         2 * SNAPSHOT_DROP_BYTES +
         1 + // v5 shot count
-        1, // v6 pickup bits
+        2, // v10 pickup bits (u16)
     );
     expect(decodeSnapshot(bytes)).toEqual(snap);
   });
@@ -227,11 +228,11 @@ describe('Snapshot', () => {
     };
     const bytes = encodeSnapshot(s);
     expect(decodeSnapshot(bytes)).toEqual(s);
-    // Same size as without a special gun: the two special bytes and the pickup byte are always sent.
+    // Same size as without a special gun: the two special bytes and the pickup bits are always sent.
     expect(bytes.byteLength).toBe(
       encodeSnapshot(snap).byteLength + SNAPSHOT_DROP_BYTES + SNAPSHOT_SHOT_BYTES,
     );
-    expect(bytes[bytes.byteLength - 1]).toBe(0b101);
+    expect(decodeSnapshot(bytes).pickups).toBe(0b101);
   });
 
   it('tells "no special gun" from an empty one, and "no pickups present" decodes as absent', () => {
@@ -250,6 +251,9 @@ describe('Snapshot', () => {
     expect(none.pickups).toBeUndefined();
     expect(decodeSnapshot(encodeSnapshot({ ...snap, pickups: 0 })).pickups).toBeUndefined();
     expect(decodeSnapshot(encodeSnapshot({ ...snap, pickups: 0xff })).pickups).toBe(0xff);
+    // v10: u16, health packs in bits 8..15.
+    expect(decodeSnapshot(encodeSnapshot({ ...snap, pickups: 0x8105 })).pickups).toBe(0x8105);
+    expect(decodeSnapshot(encodeSnapshot({ ...snap, pickups: 0xff00 })).pickups).toBe(0xff00);
   });
 
   it('round-trips the slide timers in the own entry (v9) and clamps them to a byte', () => {

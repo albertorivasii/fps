@@ -13,6 +13,21 @@ export const HEALTH = {
   fallDamage: false,
 } as const;
 
+/**
+ * Health packs (doc 09, D169): fixed points from the map JSON (`healthPacks`), walk over to take,
+ * only when hurt. Health never regenerates, so they're the only way to get it back before respawn.
+ * Walk-over radius and height are the weapon pickups' (`PICKUPS.radiusM` / `heightM`).
+ */
+export const HEALTH_PACKS = {
+  /** Health restored (capped at `HEALTH.maxHealth`). The shield regenerates on its own. */
+  heal: 50,
+  respawnSec: 30,
+  /** Snapshot bits 8..15 of the pickup mask, so a map can hold at most this many. */
+  maxPerMap: 8,
+  /** Horizontal distance from every player spawn (closer than weapon pickups' 8 m). */
+  minSpawnDistanceM: 5,
+} as const;
+
 /** Effective HP of a fresh player. */
 export const TOTAL_HP = HEALTH.maxShield + HEALTH.maxHealth;
 

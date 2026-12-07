@@ -83,6 +83,11 @@ export class GameAudio {
     this.localReload = [];
   }
 
+  /** Picked up a health pack (D169). */
+  localHeal(): void {
+    this.sink.play('heal', { gain: 0.55 });
+  }
+
   localMelee(): void {
     this.sink.play('whoosh', { gain: 0.6, rate: jitter(0.05) });
   }

@@ -39,6 +39,10 @@ export interface MapWeaponPickup {
   weapon: 'shotgun';
   pos: Vec3;
 } // pos on the walking surface. Never collides; the sim's world ignores it (server pickup logic only)
+/** A health pack (doc 09, D169). `pos` on the walking surface; never collides (server logic only). */
+export interface MapHealthPack {
+  pos: Vec3;
+}
 export interface MapEnvironment {
   hdri: string;
   sun: { dir: Vec3; intensity: number };
@@ -60,4 +64,9 @@ export interface MapData {
    * `Snapshot.pickups`. Optional: a map without the field has none.
    */
   weaponPickups?: MapWeaponPickup[];
+  /**
+   * Health packs (D169), at most `HEALTH_PACKS.maxPerMap`. Index i is bit 8 + i of
+   * `Snapshot.pickups`. Optional: a map without the field has none.
+   */
+  healthPacks?: MapHealthPack[];
 }

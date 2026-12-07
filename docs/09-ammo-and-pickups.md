@@ -40,3 +40,19 @@ Arena style: one Super Shotgun lies at a fixed, central spot on each map (`weapo
 - **Two players at once.** The server checks players in join order on the tick, so the one who joined first gets it.
 
 The client shows the pad all the time (dim ring while the gun is away, bright ring and the gun turning above it while it is there). Which pads are full comes from the snapshot's pickup bitmask ([04](04-protocol.md)), so joining mid-match shows the right state. `/?offline` runs the same rules locally.
+
+## Health packs (D169)
+Health never regenerates (only the shield does), so health packs are the way to get it back before a respawn.
+
+- **Where:** `healthPacks` in the map file, at most 8 per map (`HEALTH_PACKS.maxPerMap`). Each map has three, one per lane, at least 5 m from every spawn and 10 m from the Super Shotgun pad; the validator checks surface, standing room and reachability like a weapon pickup.
+
+| Map | Long | Medium | Short |
+|---|---|---|---|
+| Desert Outpost | (-23.5, -1.5, 2.5) | (-6.5, 0, -7) | (23.5, 0, 0) |
+| Downtown Crossroads | (-19.5, 0, 17.5) | (-6.5, 0, -2.5) | (11, 0, 0) |
+| Drydock | (-24, 0, 0) | (5, 0, -1.5) | (23.5, 0, 16) |
+
+- **Taking one:** walk over it (same radius as weapon pickups). +50 health (`HEALTH_PACKS.heal`), capped at 100; the shield is left to regenerate. A player at full health leaves it there.
+- **Respawn:** back 30 s after it's taken (`respawnSec`), and all are back at match start.
+- **Wire:** bits 8..15 of the snapshot pickup mask (protocol v10, [04](04-protocol.md)).
+- **Look and sound:** a white med kit with a red cross floating and turning over a pad with a red ring (dim while it's gone); a short rising two-note chime when you pick one up (your own pickups only).

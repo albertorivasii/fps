@@ -1477,5 +1477,6 @@
     "medium": "-12<=x<=11",
     "short": "x>11"
   },
-  "weaponPickups": [{ "weapon": "shotgun", "pos": [-4.5, 0, 4.5] }]
+  "weaponPickups": [{ "weapon": "shotgun", "pos": [-4.5, 0, 4.5] }],
+  "healthPacks": [{ "pos": [-24, 0, 0] }, { "pos": [5, 0, -1.5] }, { "pos": [23.5, 0, 16] }]
 }

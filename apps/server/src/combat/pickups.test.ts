@@ -5,6 +5,9 @@ import {
   Button,
   DEG2RAD,
   FIRE_INTERVAL_TICKS,
+  HEALTH,
+  HEALTH_PACKS,
+  HEALTH_PACK_BIT0,
   PHASES,
   PICKUPS,
   SPECIAL_FULL_ROUNDS,
@@ -27,13 +30,15 @@ import { FfaMode } from '../match/FfaMode';
 import { Room } from '../room/room';
 import type { RoomPlayer } from '../room/registry';
 import { FakeConn } from '../room/testing';
-import { Combat, WeaponPickups, pickupRespawnTicks } from './index';
+import { Combat, HEALTH_PACK_RESPAWN_TICKS, WeaponPickups, pickupRespawnTicks } from './index';
 import type { KillReport } from './index';
 import { DROP_DESPAWN_TICKS } from './drops';
 
 beforeAll(() => initPhysics());
 
 const RESPAWN_TICKS = secToTicks(PICKUPS.shotgun.respawnSec);
+/** Weapon pickup bits only (v10: health packs use bits 8..15). Absent = none. */
+const wbits = (n: number | undefined): number | undefined => (n ?? 0) & 0xff || undefined;
 const MAP = 'desert-outpost';
 const PAD = maps[MAP].weaponPickups![0]!.pos;
 const EYE_Y = 1.65;
@@ -192,7 +197,7 @@ describe('map pickup through the room', () => {
     const A = addAt(h, PAD[0] + 5, PAD[2]);
     const B = addAt(h, PAD[0] + 5, PAD[2] + 12);
     idle(h, 4);
-    expect(lastSnap(A.conn).pickups).toBe(1);
+    expect(wbits(lastSnap(A.conn).pickups)).toBe(1);
     expect(lastSnap(A.conn).players.find((p) => p.own)!.own!.special).toBeUndefined();
 
     moveTo(A.p.state, PAD[0] + 0.5, PAD[2], PAD[1]);
@@ -210,7 +215,7 @@ describe('map pickup through the room', () => {
     });
     idle(h, 2);
     const mine = lastSnap(A.conn);
-    expect(mine.pickups).toBeUndefined(); // absent = taken
+    expect(wbits(mine.pickups)).toBeUndefined(); // absent = taken
     const own = mine.players.find((p) => p.own)!;
     expect(own.weapon).toBe('shotgun');
     expect(own.own!.special).toEqual({ mag: 2, reserve: 2 });
@@ -223,17 +228,17 @@ describe('map pickup through the room', () => {
     moveTo(s, PAD[0] + 5, PAD[2]);
     while (h.tick < takenAt + RESPAWN_TICKS) tick(h);
     // h.tick === takenAt + 5400 has not run yet: the last tick simulated is one short of 90 s.
-    expect(h.combat.pickupBits(h.room, h.tick - 1)).toBe(0);
+    expect(h.combat.pickupBits(h.room, h.tick - 1) & 0xff).toBe(0);
     expect(
       snapshots(A.conn)
         .filter((x) => x.tick > takenAt)
-        .every((x) => !x.pickups),
+        .every((x) => !wbits(x.pickups)),
     ).toBe(true);
     tick(h); // tick takenAt + 5400
-    expect(h.combat.pickupBits(h.room, takenAt + RESPAWN_TICKS)).toBe(1);
+    expect(h.combat.pickupBits(h.room, takenAt + RESPAWN_TICKS) & 0xff).toBe(1);
     idle(h, 2);
-    expect(lastSnap(A.conn).pickups).toBe(1);
-    const firstBack = snapshots(B.conn).find((x) => x.tick > takenAt && x.pickups === 1)!;
+    expect(wbits(lastSnap(A.conn).pickups)).toBe(1);
+    const firstBack = snapshots(B.conn).find((x) => x.tick > takenAt && wbits(x.pickups) === 1)!;
     // Snapshots go out every 2nd tick: the first one at or after the 90 s mark carries it.
     const due = takenAt + RESPAWN_TICKS;
     expect(firstBack.tick).toBe(due + (due % 2));
@@ -245,12 +250,12 @@ describe('map pickup through the room', () => {
     arm(A.p, h.tick);
     moveTo(A.p.state, PAD[0], PAD[2], PAD[1]);
     idle(h, 3);
-    expect(h.combat.pickupBits(h.room, h.tick)).toBe(1);
+    expect(h.combat.pickupBits(h.room, h.tick) & 0xff).toBe(1);
     expect(A.p.state.weapon.specialAmmo).toEqual({ mag: 2, reserve: 2 });
     A.p.state.weapon.specialAmmo = { mag: 0, reserve: 2 };
     tick(h);
     expect(A.p.state.weapon.specialAmmo).toEqual({ mag: 0, reserve: 4 });
-    expect(h.combat.pickupBits(h.room, h.tick)).toBe(0);
+    expect(h.combat.pickupBits(h.room, h.tick) & 0xff).toBe(0);
   });
 
   it('a client joining mid-match sees the pickup state, and match start resets it', () => {
@@ -280,7 +285,7 @@ describe('map pickup through the room', () => {
       expect(room.phase).toBe('playing');
     };
     start();
-    expect(lastSnap(ca).pickups).toBe(1);
+    expect(wbits(lastSnap(ca).pickups)).toBe(1);
 
     // A takes it; a third player joins 10 s later.
     moveTo(a.state, PAD[0], PAD[2], PAD[1]);
@@ -291,7 +296,7 @@ describe('map pickup through the room', () => {
     room.addPlayer(cc, 'C');
     run(2);
     expect(snapshots(cc).length).toBeGreaterThan(0);
-    expect(snapshots(cc).every((s) => s.pickups === undefined)).toBe(true);
+    expect(snapshots(cc).every((s) => wbits(s.pickups) === undefined)).toBe(true);
     expect(lastSnap(cc).players.find((p) => p.id === a.id)!.weapon).toBe('shotgun');
 
     // A joiner after the respawn sees it back.
@@ -300,16 +305,16 @@ describe('map pickup through the room', () => {
     const cd = new FakeConn();
     room.addPlayer(cd, 'D');
     run(2);
-    expect(snapshots(cd)[0]!.pickups).toBe(1);
+    expect(wbits(snapshots(cd)[0]!.pickups)).toBe(1);
 
     // Taken again, then the match ends and a new one starts: it is back without waiting 90 s.
     moveTo(a.state, PAD[0], PAD[2], PAD[1]);
     a.state.weapon.specialAmmo = null;
     run(2);
-    expect(lastSnap(ca).pickups).toBeUndefined();
+    expect(wbits(lastSnap(ca).pickups)).toBeUndefined();
     combat.clearDrops(); // what MatchController calls at match start and end
     run(2);
-    expect(lastSnap(ca).pickups).toBe(1);
+    expect(wbits(lastSnap(ca).pickups)).toBe(1);
   });
 });
 
@@ -504,7 +509,7 @@ describe('ammo sources and drops', () => {
     expect(h.combat.dropManager.list().some((d) => d.cls === 'shotgun')).toBe(false);
     // The map timer only knows about the map pickup: still counting from when A took it.
     expect(h.combat.pickups.availableAtTick(0)).toBe(takenAt + RESPAWN_TICKS);
-    expect(h.combat.pickupBits(h.room, h.tick)).toBe(0);
+    expect(h.combat.pickupBits(h.room, h.tick) & 0xff).toBe(0);
   });
 
   it('a player without one takes a dropped shotgun exactly as it lies, and it despawns after 30 s', () => {
@@ -541,5 +546,44 @@ describe('ammo sources and drops', () => {
     A.p.state.weapon.specialAmmo = { mag: 0, reserve: 0 };
     h.combat.dropManager.dropOnDeath(h.room.world, A.p.state, h.tick);
     expect(h.combat.dropManager.list().map((d) => d.cls)).toEqual(['ar']);
+  });
+});
+
+describe('health packs through the room (D169)', () => {
+  const PACK = maps[MAP].healthPacks![0]!.pos;
+  const BIT = 1 << HEALTH_PACK_BIT0;
+
+  it('heal a hurt player who walks over them, then come back 30 s later to the tick', () => {
+    const h = harness();
+    const A = addAt(h, PACK[0] + 6, PACK[2]);
+    idle(h, 4);
+    expect((lastSnap(A.conn).pickups ?? 0) & BIT).toBe(BIT);
+    // Full health: walks over it, it stays.
+    moveTo(A.p.state, PACK[0], PACK[2], PACK[1]);
+    idle(h, 2);
+    expect(h.combat.pickupBits(h.room, h.tick) & BIT).toBe(BIT);
+    expect(A.p.state.health).toBe(HEALTH.maxHealth);
+    // Hurt: takes it, +50 health, the shield is left to regen.
+    A.p.state.health = 20;
+    A.p.state.shield = 0;
+    idle(h, 1);
+    const takenAt = h.tick - 1;
+    expect(A.p.state.health).toBe(20 + HEALTH_PACKS.heal);
+    expect(h.combat.pickupBits(h.room, h.tick) & BIT).toBe(0);
+    expect(h.combat.healthPacks.isPresent(0, takenAt + HEALTH_PACK_RESPAWN_TICKS - 1)).toBe(false);
+    expect(h.combat.healthPacks.isPresent(0, takenAt + HEALTH_PACK_RESPAWN_TICKS)).toBe(true);
+    expect(HEALTH_PACK_RESPAWN_TICKS).toBe(secToTicks(30));
+  });
+
+  it('are all back at match start, and weapon pickup bits are untouched', () => {
+    const h = harness();
+    const A = addAt(h, PACK[0], PACK[2]);
+    A.p.state.pos.y = PACK[1];
+    A.p.state.health = 10;
+    idle(h, 2);
+    expect(h.combat.pickupBits(h.room, h.tick) & BIT).toBe(0);
+    expect(h.combat.pickupBits(h.room, h.tick) & 0xff).toBe(1); // the shotgun is still there
+    h.combat.clearDrops();
+    expect(h.combat.pickupBits(h.room, h.tick) & BIT).toBe(BIT);
   });
 });

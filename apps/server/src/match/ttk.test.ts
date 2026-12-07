@@ -195,16 +195,16 @@ describe('Q12 time-to-kill (measured)', () => {
     for (const c of checks) c();
     // The sniper is a one-shot body kill at every range (doc 08).
     for (const dist of RANGES) expect(theoreticalTtk('sniper', dist, 'body').shots).toBe(1);
-    // D167: AR 4 body / 3 head at every range (300 / 200 ms); SMG 4 body / 3 head inside 10 m.
+    // D168: AR 5 body at every range (400 ms), 3 head to 30 m; SMG 4 body / 3 head inside 10 m.
     for (const dist of RANGES) {
-      expect(theoreticalTtk('ar', dist, 'body').shots).toBe(4);
-      expect(theoreticalTtk('ar', dist, 'body').sec).toBeCloseTo(0.3, 9);
-      expect(theoreticalTtk('ar', dist, 'head').shots).toBe(3);
+      expect(theoreticalTtk('ar', dist, 'body').shots).toBe(5);
+      expect(theoreticalTtk('ar', dist, 'body').sec).toBeCloseTo(0.4, 9);
     }
+    for (const dist of [5, 15, 30]) expect(theoreticalTtk('ar', dist, 'head').shots).toBe(3);
     expect(theoreticalTtk('smg', 5, 'body').shots).toBe(4);
     expect(theoreticalTtk('smg', 5, 'body').sec).toBeCloseTo(0.2, 9);
     expect(theoreticalTtk('smg', 5, 'head').shots).toBe(3);
-    // The SMG is faster up close (5 m and 15 m); past ~18 m its falloff makes the AR faster.
+    // The SMG is faster up close (5 m and 15 m); from 22 m its falloff makes the AR faster.
     for (const dist of [5, 15])
       expect(theoreticalTtk('smg', dist, 'body').sec).toBeLessThan(
         theoreticalTtk('ar', dist, 'body').sec,
