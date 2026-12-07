@@ -315,6 +315,26 @@ describe('HUD', () => {
     expect(buildView(s, 0, opts).killFeed.at(-1)).toMatchObject({ weapon: 'Shotgun' });
   });
 
+  it('shows grenade and knife counts under the ammo, and grenade / knife kills in the feed', () => {
+    const s = playing();
+    s.frame = frame({ grenades: 1, knives: 0 });
+    expect(buildView(s, 0, opts).hud.throwablesText).toBe('Grenade 1  ·  Knife 0');
+    s.frame = frame();
+    expect(buildView(s, 0, opts).hud.throwablesText).toBe('');
+    applyMessage(
+      s,
+      { t: 'event', kind: 'kill', killerId: 1, victimId: 2, weapon: 'grenade', headshot: false },
+      0,
+    );
+    expect(buildView(s, 0, opts).killFeed.at(-1)).toMatchObject({ weapon: 'Grenade' });
+    applyMessage(
+      s,
+      { t: 'event', kind: 'kill', killerId: 2, victimId: 1, weapon: 'knife', headshot: false },
+      0,
+    );
+    expect(buildView(s, 0, opts).killFeed.at(-1)).toMatchObject({ weapon: 'Knife' });
+  });
+
   it('hides the crosshair and shows the scope for a scoped sniper', () => {
     const s = playing();
     s.frame = frame({ weapon: 'sniper', cls: 'sniper', adsT: 1 });

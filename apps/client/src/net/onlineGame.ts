@@ -44,6 +44,7 @@ import { FpsCounter } from '../render/fpsCounter';
 import { buildMap } from '../render/mapBuilder';
 import { MaterialLibrary } from '../render/materials';
 import { PickupsView } from '../render/pickupsView';
+import { CameraShake, ProjectilesView, shakeStrength } from '../render/projectiles';
 import { PlayerAvatars } from '../render/players';
 import { PRESETS } from '../render/presets';
 import type { PresetId } from '../render/presets';
@@ -56,6 +57,7 @@ import { DropsView } from './dropsView';
 import { ShotEffects } from './effects';
 import type { NetClient } from './netClient';
 import { CorrectionSmoother, Predictor } from './prediction';
+import { ProjectileCues } from './projectileCues';
 import type { InterpFrame } from './snapshotBuffer';
 
 export interface OnlineHooks {
@@ -104,6 +106,10 @@ export class OnlineGame {
   private artRequested = false;
   private readonly drops = new DropsView();
   private readonly pickups = new PickupsView();
+  /** Thrown grenades and knives (v11), their cues (sounds, explosion flash) and the blast shake. */
+  private readonly projectiles: ProjectilesView;
+  private readonly projectileCues = new ProjectileCues();
+  private readonly shake = new CameraShake();
   /** Own health last frame (-1 while dead), to hear health pack pickups. */
   private healthSeen = -1;
   private readonly smoother = new CorrectionSmoother();
@@ -149,6 +155,8 @@ export class OnlineGame {
 
   constructor(private readonly opts: OnlineOptions) {
     this.gr = createRenderer(opts.container, opts.preset);
+    // The explosion light only above Low; decided once (adding a light later recompiles shaders).
+    this.projectiles = new ProjectilesView({ light: opts.preset !== 'low' });
     this.cleanups.push(
       this.gr.onResize((w, h) => {
         this.fp.setAspect(w / h);
@@ -260,6 +268,7 @@ export class OnlineGame {
 
   private onSnapshot(s: Snapshot): void {
     for (const shot of s.shots ?? []) this.remoteShots.push({ tick: s.tick, shot });
+    this.projectileCues.push(s);
     const own = s.players.find((p) => p.own);
     if (!own) return;
     this.ownEntry = own;
@@ -320,6 +329,9 @@ export class OnlineGame {
     this.view?.dispose();
     this.effects?.dispose();
     this.audio.reset();
+    this.projectiles.clear();
+    this.projectileCues.clear();
+    this.shake.reset();
 
     const scene = new THREE.Scene();
     const materials = new MaterialLibrary();
@@ -348,7 +360,7 @@ export class OnlineGame {
         this.viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
     });
     this.pickups.setMap(map);
-    scene.add(this.avatars.group, this.drops.group, this.pickups.group);
+    scene.add(this.avatars.group, this.drops.group, this.pickups.group, this.projectiles.group);
     const effects = new ShotEffects(world, this.rayHitsRemotePlayer);
     scene.add(effects.group);
     this.effects = effects;
@@ -404,6 +416,7 @@ export class OnlineGame {
     }
     if (res.reloadStarted) this.audio.localReloadStart(heldWeapon(pred.state));
     if (res.melee) this.audio.localMelee();
+    if (res.thrown) this.audio.localThrow();
   }
 
   private readonly frame = (now: number): void => {
@@ -477,8 +490,11 @@ export class OnlineGame {
       );
       this.drops.sync(this.interp.drops, this.time);
       this.pickups.sync(this.interp.pickups, this.time);
+      this.projectiles.sync(this.interp.projectiles, this.time);
+      this.playProjectileCues(this.interp.tick);
     }
     this.effects?.update(now);
+    this.projectiles.update(this.time);
 
     const s = pred.state;
     const alive = s.alive;
@@ -488,18 +504,20 @@ export class OnlineGame {
     const alpha = this.acc * 60;
     const o = this.smoother.offset;
     const look = alive ? this.recoil.view(this.input, alpha) : this.input;
-    const camPos = alive
+    const sh = this.shake.sample(dt);
+    const base = alive
       ? {
           x: this.prevPos.x + (s.pos.x - this.prevPos.x) * alpha + o.x,
           y: this.prevPos.y + (s.pos.y - this.prevPos.y) * alpha + o.y,
           z: this.prevPos.z + (s.pos.z - this.prevPos.z) * alpha + o.z,
         }
       : (this.deadCam ?? s.pos);
+    const camPos = { x: base.x + sh.x, y: base.y + sh.y, z: base.z + sh.z };
     this.fp.update(
       {
         ...camPos,
-        yaw: look.yaw,
-        pitch: look.pitch,
+        yaw: look.yaw + sh.yaw,
+        pitch: look.pitch + sh.pitch,
         crouching: alive && s.stance === 'crouch',
         adsT,
         zoom,
@@ -598,6 +616,33 @@ export class OnlineGame {
     return best;
   };
 
+  /**
+   * Throwable sounds and the explosion flash for projectile cues the view has reached (v11). Our
+   * own throws already played their whoosh from prediction; everything after that (stick, hit,
+   * explosion) is the server's and positional.
+   */
+  private playProjectileCues(viewTick: number): void {
+    for (const c of this.projectileCues.take(viewTick)) {
+      const { p } = c;
+      if (c.type === 'thrown') {
+        if (p.ownerId !== this.myId) this.audio.remoteThrow(p.pos);
+      } else if (c.type === 'stuck') {
+        if (p.kind === 'grenade') this.audio.grenadeStick(p.pos);
+        else this.audio.knifeHit(p.pos);
+      } else if (p.kind === 'knife') {
+        this.audio.knifeHit(p.pos);
+      } else {
+        this.audio.grenadeExplosion(p.pos);
+        this.projectiles.explode(p.pos, this.time);
+        const me = this.predictor?.state;
+        if (me?.alive) {
+          const d = Math.hypot(p.pos.x - me.pos.x, p.pos.y - me.pos.y - 1, p.pos.z - me.pos.z);
+          this.shake.add(shakeStrength(d));
+        }
+      }
+    }
+  }
+
   /** Tracers for queued remote shots whose snapshot tick the interpolated view has reached. */
   private drawRemoteShots(now: number): void {
     const frame = this.interp;
@@ -659,6 +704,8 @@ export class OnlineGame {
       pistolMag: pistol.mag,
       pistolReserve: pistol.reserve,
       special: s.weapon.specialAmmo ? { ...s.weapon.specialAmmo } : null,
+      grenades: s.weapon.grenades,
+      knives: s.weapon.knives,
       adsT: s.alive ? s.weapon.adsT : 0,
       spreadDeg: currentSpreadDeg(s),
       hfovDeg: hfov,
@@ -670,9 +717,14 @@ export class OnlineGame {
     };
   }
 
-  /** "Hold E" prompt for a different-class drop in reach (same rule as the server's swap). */
+  /**
+   * "Hold E" prompt for a different-class drop in reach (same rule as the server's swap), or a
+   * warning while someone's sticky grenade is stuck to us.
+   */
   private interactPrompt(s: PlayerState): string | null {
     if (!s.alive || !this.interp) return null;
+    if (this.interp.projectiles.some((p) => p.stuckTo === this.myId && !p.ended))
+      return 'Sticky grenade on you!';
     for (const d of this.interp.drops) {
       if (d.cls === s.weapon.primary || d.cls === 'shotgun') continue; // walk-over, no prompt
       const h = Math.hypot(d.pos.x - s.pos.x, d.pos.z - s.pos.z);
@@ -694,6 +746,7 @@ export class OnlineGame {
     this.avatars.dispose();
     this.drops.dispose();
     this.pickups.dispose();
+    this.projectiles.dispose();
     this.gr.dispose();
   }
 }

@@ -71,6 +71,8 @@ const ACTION_BUTTON: Partial<Record<Action, number>> = {
   selectPrimary: Button.SelectPrimary,
   selectPistol: Button.SelectPistol,
   selectSpecial: Button.SelectSpecial,
+  throwGrenade: Button.ThrowGrenade,
+  throwKnife: Button.ThrowKnife,
 };
 
 /** Wraps an angle to (-PI, PI]. */

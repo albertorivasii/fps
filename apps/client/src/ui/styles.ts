@@ -59,6 +59,7 @@ export const UI_CSS = `
 .ui .ammo { position: absolute; right: 24px; bottom: 24px; text-align: right; text-shadow: 0 1px 3px #000; }
 .ui .ammo .count { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ui .ammo .reloading { color: #f1c84b; font-size: 13px; }
+.ui .ammo .throwables { font-size: 13px; margin-top: 2px; color: #e8e2d0; font-variant-numeric: tabular-nums; }
 .ui .matchbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 14px;
   background: rgba(0,0,0,0.45); border-radius: 4px; white-space: pre; font-variant-numeric: tabular-nums; }
 .ui .killfeed { position: absolute; top: 14px; right: 18px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }

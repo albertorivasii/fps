@@ -76,6 +76,8 @@ let frame: LocalFrame = {
   reserve: 90,
   pistolMag: 12,
   pistolReserve: 36,
+  grenades: 1,
+  knives: 1,
   adsT: 0,
   spreadDeg: 1.2,
   hfovDeg: 90,

@@ -2,6 +2,7 @@
 // polling lives in gamepadDriver.ts. Standard mapping, CoD-like default layout:
 //   left stick move · L3 sprint (toggle) · right stick look · LT aim · RT fire · A jump · B crouch
 //   X reload (tap) / interact (hold) · Y swap weapon · RB melee · D-pad up Super Shotgun
+//   LB sticky grenade · D-pad right throwing knife
 //   Start menu · Back/View (hold) scoreboard
 import type { Action } from './bindings';
 import { GAMEPAD, PadAxis, PadButton } from './gamepadConfig';
@@ -86,6 +87,8 @@ const PULSE: ReadonlyArray<[number, Action]> = [
   [PadButton.X, 'reload'],
   [PadButton.Y, 'switchWeapon'],
   [PadButton.Up, 'selectSpecial'],
+  [PadButton.LB, 'throwGrenade'],
+  [PadButton.Right, 'throwKnife'],
 ];
 
 export interface PadFrameResult {

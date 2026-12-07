@@ -91,6 +91,9 @@ export function applyServerFields(s: PlayerState, p: SnapshotPlayer, world: Phys
     w.specialAmmo = p.own.special ? { ...p.own.special } : null;
     s.slideTicks = p.own.slideTicks;
     s.slideCooldownTicks = p.own.slideCooldownTicks;
+    // v11: throwables carried (thrown, taken back, reset on spawn: all decided by the server).
+    w.grenades = p.own.grenades;
+    w.knives = p.own.knives;
   }
   // Never hold a gun we don't have (the own extras win over the held-weapon byte).
   if (w.active === 'special' && !w.specialAmmo) w.active = 'primary';
