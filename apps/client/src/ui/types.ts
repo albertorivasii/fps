@@ -41,6 +41,9 @@ export interface LocalFrame {
   pistolReserve: number;
   /** Ammo of the Super Shotgun in the special slot, or null/absent when the player has none. */
   special?: { mag: number; reserve: number } | null;
+  /** v11 throwables carried (absent = not known, e.g. the offline sandbox). */
+  grenades?: number;
+  knives?: number;
   /** ADS progress 0..1. */
   adsT: number;
   /** Current spread cone (degrees), from shared currentSpreadDeg. */

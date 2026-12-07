@@ -3,7 +3,10 @@
 // (`MouseEvent.button`), and the wheel as `WheelUp` / `WheelDown`.
 // Track F's settings screen rebinds keys by passing a modified copy of DEFAULT_BINDINGS to InputState.
 
-/** Every action the player can bind. Most map to an `InputCmd` button; the rest are client-only UI actions. */
+/**
+ * Every action the player can bind. Most map to an `InputCmd` button; the rest are client-only UI
+ * actions. A new action also needs one line in DEFAULT_PAD_BINDINGS (padBindings.ts) for the pad.
+ */
 export type Action =
   | 'forward'
   | 'back'
@@ -21,6 +24,8 @@ export type Action =
   | 'selectPrimary'
   | 'selectPistol'
   | 'selectSpecial'
+  | 'throwGrenade'
+  | 'throwKnife'
   | 'scoreboard';
 
 export type Bindings = Record<Action, string[]>;
@@ -44,6 +49,9 @@ export const DEFAULT_BINDINGS: Bindings = {
   selectPistol: ['Digit2'],
   // The Super Shotgun pickup, while carried.
   selectSpecial: ['Digit3'],
+  // Throwables (v11): thrown on the press.
+  throwGrenade: ['KeyG'],
+  throwKnife: ['KeyF'],
   scoreboard: ['Tab'],
 };
 

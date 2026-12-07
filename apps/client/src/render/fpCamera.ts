@@ -2,7 +2,7 @@
 // 16:9, which keeps the view the same on any aspect ratio ("Hor+"). Three.js wants vertical FOV.
 // ADS divides the FOV angle by the weapon's `adsZoom` (config/weapons.ts), lerped by ADS progress.
 import * as THREE from 'three';
-import { BODY } from '@game/shared';
+import { BODY, MANTLE } from '@game/shared';
 
 export const DEFAULT_FOV = 90;
 export const MIN_FOV = 70;
@@ -56,6 +56,8 @@ export interface CameraPose {
   zoom: number;
   /** Sliding (PlayerState.slideTicks > 0): small FOV kick and camera roll. */
   sliding?: boolean;
+  /** Vaulting through a window (shared `isVaulting`): the eye ducks to `MANTLE.vaultEyeHeight`. */
+  vaulting?: boolean;
 }
 
 export class FirstPersonCamera {
@@ -87,9 +89,14 @@ export class FirstPersonCamera {
 
   /** Applies a pose. `dt` (seconds) drives eye-height smoothing; pass 0 to snap. */
   update(pose: CameraPose, dt: number): void {
-    const targetEye = pose.crouching ? BODY.crouchEyeHeight : BODY.standEyeHeight;
-    // Crouch transition takes about 0.1 s.
-    this.eye = dt <= 0 ? targetEye : this.eye + (targetEye - this.eye) * (1 - Math.exp(-dt * 25));
+    const targetEye = pose.vaulting
+      ? MANTLE.vaultEyeHeight
+      : pose.crouching
+        ? BODY.crouchEyeHeight
+        : BODY.standEyeHeight;
+    // Crouch transition takes about 0.1 s; the duck into a window vault is quicker.
+    const rate = pose.vaulting ? 40 : 25;
+    this.eye = dt <= 0 ? targetEye : this.eye + (targetEye - this.eye) * (1 - Math.exp(-dt * rate));
     this.camera.position.set(pose.x, pose.y + this.eye, pose.z);
     const slideTarget = pose.sliding ? 1 : 0;
     this.slide =

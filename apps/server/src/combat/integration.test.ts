@@ -79,7 +79,7 @@ describe('combat + match flow', () => {
         renderTick: t,
         buttons: Button.Fire | Button.Ads,
         yaw: 0,
-        pitch: Math.atan2(1 - 1.65, 10),
+        pitch: Math.atan2(1.3 - 1.65, 10),
         moveX: 0,
         moveZ: 0,
       },
@@ -104,7 +104,7 @@ describe('combat + match flow', () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ shooterId: a.id, weapon: 'sniper' });
     expect(seen[0]!.yaw).toBeCloseTo(0, 2);
-    expect(seen[0]!.pitch).toBeCloseTo(Math.atan2(1 - 1.65, 10), 2);
+    expect(seen[0]!.pitch).toBeCloseTo(Math.atan2(1.3 - 1.65, 10), 2);
     expect(seen[0]!.hitDist).toBeGreaterThan(9);
     expect(seen[0]!.hitDist).toBeLessThan(10.5);
     expect(shotsIn(ca)).toHaveLength(0);

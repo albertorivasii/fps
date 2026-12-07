@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIRE_INTERVAL_TICKS } from './weapons';
 import { HEALTH, TOTAL_HP, WEAPONS, secToTicks } from '../config';
-import { applyDamage, damageAtRange, falloffMult, regenShield } from './damage';
+import { applyDamage, bodyZoneMultiplier, damageAtRange, falloffMult, regenShield } from './damage';
 import { createPlayerState, spawnPlayer } from './state';
 import type { PlayerState } from './types';
 
@@ -101,6 +101,40 @@ describe('applyDamage', () => {
     expect(r.dealt).toBe(TOTAL_HP); // overkill is not counted
     expect(p.alive).toBe(false);
     expect(p.health).toBe(0);
+  });
+
+  it('sniper: one shot from the bottom of the chest up, two below it (s12)', () => {
+    const shot = (zone: { headshot: boolean; legshot?: boolean; lowerBody?: boolean }) => {
+      const p = fresh();
+      const base = damageAtRange('sniper', 40) * bodyZoneMultiplier('sniper', zone);
+      return { p, r: applyDamage(p, { base, weapon: 'sniper', tick: 1 }, zone.headshot) };
+    };
+    // Head and chest kill.
+    expect(shot({ headshot: true }).r.killed).toBe(true);
+    expect(shot({ headshot: false, legshot: false, lowerBody: false }).r.killed).toBe(true);
+    // Stomach/hips (below the chest, above the waist) and legs: 125, alive, second shot kills.
+    for (const zone of [
+      { headshot: false, legshot: false, lowerBody: true },
+      { headshot: false, legshot: true, lowerBody: true },
+    ]) {
+      const { p, r } = shot(zone);
+      expect(r.dealt).toBe(125);
+      expect(r.killed).toBe(false);
+      expect(p.health).toBe(TOTAL_HP - 125);
+      expect(applyDamage(p, { base: r.dealt, weapon: 'sniper', tick: 2 }, false).killed).toBe(true);
+    }
+  });
+
+  it('body zones: only the sniper sets one; AR, SMG, pistol and shotgun are 1 everywhere', () => {
+    expect(WEAPONS.sniper.lowerBodyMultiplier).toBe(0.5);
+    expect(bodyZoneMultiplier('sniper', { headshot: false, legshot: true, lowerBody: true })).toBe(
+      0.5,
+    );
+    expect(bodyZoneMultiplier('sniper', { headshot: true })).toBe(1);
+    for (const w of ['ar', 'smg', 'pistol', 'shotgun'] as const)
+      for (const legshot of [false, true])
+        for (const lowerBody of [false, true])
+          expect(bodyZoneMultiplier(w, { headshot: false, legshot, lowerBody })).toBe(1);
   });
 
   // 150 HP (50 shield + 100 health), through the real shield-then-health path. D168: AR 34 (head

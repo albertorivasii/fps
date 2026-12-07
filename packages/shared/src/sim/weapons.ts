@@ -160,6 +160,7 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     reloadStarted: false,
     reloadFinished: false,
     swapStarted: false,
+    thrown: null,
   };
   const buttons = input.buttons;
   const prev = state.prevButtons;

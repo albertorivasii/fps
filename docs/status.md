@@ -124,6 +124,19 @@ User goal: gamepad support, sliding, AR/SMG 2 fewer bullets to kill, Super Shotg
 
 **Open:** nothing seen in a browser or on a real controller yet; feel numbers (stick speed, slide) untuned by play.
 
+## Session 10 (2026-12-07): throwables, window vault, pad binds, tuning, merged and pushed
+
+User goal: sticky grenade, throwing knife, faster slide, mantle through windows, custom gamepad binds, sniper one-shot only from the bottom of the chest up. Four subagents in worktrees, merged through `track/s12-integration`.
+
+| Branch | What | Notes |
+|---|---|---|
+| `track/s12-throwables` | Sticky grenade + throwing knife, server-simulated projectiles, protocol v11 | D176–D179 |
+| `track/s12-window-mantle` | Vault through thin windows; Drydock gets two windows | D173–D174 |
+| `track/s12-pad-binds` | Rebindable controller buttons in settings | D175 |
+| `track/s12-tuning` | Slide peak 11 m/s (~11 m); sniper chest line | D171–D172 |
+
+**State:** 1040 tests pass; typecheck, lint, build green (macOS). **Open:** nothing seen in a browser yet (grenade/knife meshes, explosion, vault camera, rebind UI); the `?offline` sandbox doesn't simulate projectiles; no remote throw or vault animation.
+
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
 2. **Integration playtest:** 2–6 browser tabs on Desert Outpost, a full match from lobby to results.

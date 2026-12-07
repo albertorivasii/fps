@@ -291,6 +291,8 @@ export interface UiView {
     ammoText: string;
     weaponText: string;
     pistolText: string;
+    /** v11: "Grenade 1 · Knife 1" under the ammo, or '' when the game doesn't send counts. */
+    throwablesText: string;
     reloading: boolean;
     matchBar: string;
     interactPrompt: string | null;
@@ -535,6 +537,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
               ? `${WEAPONS[f.cls].name} ${f.mag} / ${f.reserve}`
               : `Pistol ${f.pistolMag} / ${f.pistolReserve}`) +
             (specialText ? `  ·  ${specialText}` : ''),
+      throwablesText: throwablesText(f),
       reloading: !!f?.reloading,
       matchBar,
       interactPrompt: alive ? (f?.interactPrompt ?? null) : null,
@@ -612,4 +615,10 @@ function buildResults(s: UiState): NonNullable<UiView['results']> {
       left: st.left,
     })),
   };
+}
+
+/** v11 throwables readout (doc 11): grenade and knife counts, '' without a frame or counts. */
+export function throwablesText(f: LocalFrame | null | undefined): string {
+  if (!f || f.grenades === undefined || f.knives === undefined) return '';
+  return `Grenade ${f.grenades}  ·  Knife ${f.knives}`;
 }

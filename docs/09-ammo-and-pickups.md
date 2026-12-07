@@ -24,6 +24,8 @@
 
 No other ammo or health pickups exist on the maps in v1 (see the open question on health packs in [15](15-open-questions.md)).
 
+**Throwables** (one sticky grenade and one throwing knife per life, see [08](08-weapons.md)) are never resupplied by drops or pickups. The only way to get one back is to walk up to your own knife stuck in the map.
+
 ## Server authority
 Pickups are processed on the server tick: overlap check plus the interact button held for 18 ticks. The client may show the prompt immediately but only changes ammo or weapon when a snapshot confirms it.
 

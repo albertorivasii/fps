@@ -1,5 +1,6 @@
 import { HEALTH, TICK_DT, WEAPONS, secToTicks } from '../config';
-import type { WeaponId } from '../config/weapons';
+import { isWeaponId } from '../config/weapons';
+import type { WeaponId, WeaponStats } from '../config/weapons';
 import type { Damage, DamageResult, PlayerState } from './types';
 
 /** Below this much health a player counts as dead (guards float residue from fractional damage). */
@@ -22,13 +23,37 @@ export function damageAtRange(weapon: WeaponId, distanceM: number): number {
   return WEAPONS[weapon].bodyDamage * falloffMult(weapon, distanceM);
 }
 
+/** Which body zones a hit landed in (`HitboxHit` / the server's `ShotHit`). */
+export interface BodyZoneHit {
+  headshot: boolean;
+  /** Below `HITBOX.*.legTop` (the waist). */
+  legshot?: boolean;
+  /** Below `HITBOX.*.chestBottom` (stomach, hips, legs). */
+  lowerBody?: boolean;
+}
+
+/**
+ * Body-zone damage multiplier for `weapon` (D146, s12). Each weapon may set a multiplier per zone
+ * line: `legMultiplier` below the waist, `lowerBodyMultiplier` below the chest. The lowest zone the
+ * hit is in that the weapon sets wins; head hits and hits above every line are 1 (the head
+ * multiplier is applied by `applyDamage`). Today only the sniper sets one (lower body ×0.5).
+ */
+export function bodyZoneMultiplier(weapon: WeaponId, hit: BodyZoneHit): number {
+  if (hit.headshot) return 1;
+  const w: WeaponStats = WEAPONS[weapon];
+  if (hit.legshot && w.legMultiplier !== undefined) return w.legMultiplier;
+  if ((hit.lowerBody || hit.legshot) && w.lowerBodyMultiplier !== undefined)
+    return w.lowerBodyMultiplier;
+  return 1;
+}
+
 /** True while `target` is spawn-protected at `tick`. */
 export const isSpawnProtected = (target: PlayerState, tick: number): boolean =>
   tick < target.spawnProtectedUntilTick;
 
 /**
  * Applies one hit to `target`. Mutates it.
- * - Headshot multiplies `dmg.base` by the weapon's headMultiplier (melee: no multiplier).
+ * - Headshot multiplies `dmg.base` by the weapon's headMultiplier (melee and throwables: none).
  * - Shield first; overflow carries into health in the same hit.
  * - Sets `lastDamageTick = dmg.tick` (shield regen delay) and `alive = false` at 0 health.
  * - Spawn-protected and dead targets take no damage.
@@ -44,7 +69,7 @@ export function applyDamage(target: PlayerState, dmg: Damage, headshot: boolean)
   };
   if (!target.alive || isSpawnProtected(target, dmg.tick) || !(dmg.base > 0)) return none;
 
-  const mult = headshot && dmg.weapon !== 'melee' ? WEAPONS[dmg.weapon].headMultiplier : 1;
+  const mult = headshot && isWeaponId(dmg.weapon) ? WEAPONS[dmg.weapon].headMultiplier : 1;
   let remaining = dmg.base * mult;
 
   const shieldBefore = target.shield;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HITBOX } from '../config';
 import { rayCapsule, raySphere, segmentSegmentDistSq } from '../math/geom';
 import { hitboxesAt, meleeSweepHits, raycastHitboxes } from './hitbox';
 
@@ -49,6 +50,32 @@ describe('hitboxes', () => {
     const up = hitboxesAt(o(0, 2, 0), 'stand');
     expect(raycastHitboxes(o(0, 2.8, 20), o(0, 0, -1), up, 100)?.legshot).toBe(true);
     expect(raycastHitboxes(o(0, 3.0, 20), o(0, 0, -1), up, 100)?.legshot).toBe(false);
+  });
+  it('a body hit below the bottom of the chest is a lower-body hit; stance moves the line (s12)', () => {
+    const hit = (hb: ReturnType<typeof hitboxesAt>, y: number) =>
+      raycastHitboxes(o(0, y, 20), o(0, 0, -1), hb, 100);
+    const stand = hitboxesAt(o(0, 0, 0), 'stand');
+    expect(HITBOX.stand.chestBottom).toBeCloseTo(1.12);
+    expect(HITBOX.crouch.chestBottom).toBeCloseTo(0.62);
+    // Between the waist and the shoulders in both stances.
+    for (const h of [HITBOX.stand, HITBOX.crouch]) {
+      expect(h.chestBottom).toBeGreaterThan(h.legTop);
+      expect(h.chestBottom).toBeLessThan(h.bodyTop);
+    }
+    expect(hit(stand, 1.3)?.lowerBody).toBe(false);
+    expect(hit(stand, 1.13)?.lowerBody).toBe(false);
+    expect(hit(stand, 1.11)?.lowerBody).toBe(true);
+    expect(hit(stand, 1.11)?.legshot).toBe(false); // stomach: lower body, not legs
+    expect(hit(stand, 0.5)).toMatchObject({ lowerBody: true, legshot: true });
+    expect(hit(stand, 1.62)).toMatchObject({ headshot: true, lowerBody: false });
+    const crouch = hitboxesAt(o(0, 0, 0), 'crouch');
+    expect(hit(crouch, 0.7)?.lowerBody).toBe(false);
+    expect(hit(crouch, 0.6)).toMatchObject({ lowerBody: true, legshot: false });
+    expect(hit(crouch, 0.3)).toMatchObject({ lowerBody: true, legshot: true });
+    // The line follows the feet.
+    const up = hitboxesAt(o(0, 2, 0), 'stand');
+    expect(hit(up, 3.1)?.lowerBody).toBe(true);
+    expect(hit(up, 3.15)?.lowerBody).toBe(false);
   });
   it('respects maxDist and misses wide shots', () => {
     const hb = hitboxesAt(o(0, 0, 0), 'stand');

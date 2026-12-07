@@ -9,6 +9,7 @@ import {
   PAD_DEADZONE_RANGE,
   PAD_LOOK_SENS_RANGE,
 } from '../input/gamepadConfig';
+import { DEFAULT_PAD_BINDINGS, clonePadBindings, sanitizePadBindings } from '../input/padBindings';
 import { DEFAULT_FOV, MAX_FOV, MIN_FOV } from '../render/fpCamera';
 import { DEFAULT_PRESET, isPresetId } from '../render/presets';
 import { CHAT_RESERVED_CODES } from './chatModel';
@@ -25,6 +26,7 @@ export const DEFAULT_SETTINGS: ClientSettings = {
     ...DEFAULT_INPUT_SETTINGS,
     bindings: cloneBindings(DEFAULT_BINDINGS),
     pad: { ...DEFAULT_INPUT_SETTINGS.pad },
+    padBindings: clonePadBindings(DEFAULT_PAD_BINDINGS),
   },
   fovDeg: DEFAULT_FOV,
   preset: DEFAULT_PRESET,
@@ -46,7 +48,12 @@ export function cloneBindings(b: Bindings): Bindings {
 export function cloneSettings(s: ClientSettings): ClientSettings {
   return {
     ...s,
-    input: { ...s.input, bindings: cloneBindings(s.input.bindings), pad: { ...s.input.pad } },
+    input: {
+      ...s.input,
+      bindings: cloneBindings(s.input.bindings),
+      pad: { ...s.input.pad },
+      padBindings: clonePadBindings(s.input.padBindings),
+    },
   };
 }
 
@@ -120,6 +127,7 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
           PAD_DEADZONE_RANGE.max,
         ),
       },
+      padBindings: sanitizePadBindings(i.padBindings),
     },
     fovDeg: Math.round(num(r.fovDeg, d.fovDeg, MIN_FOV, MAX_FOV)),
     preset: isPresetId(r.preset) ? r.preset : d.preset,

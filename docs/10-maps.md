@@ -14,6 +14,7 @@
 | Cover spacing | Something to duck behind every 8–12 m in the Medium and Long lanes |
 | Ladders | Long enough to reach the 3.5 m platforms. Each platform has a ladder on at least one end |
 | Mantle ledges | Crates, walls, and windows at 0.9–1.4 m to give alternate routes |
+| Windows | Sill 0.6–1.2 m, opening 0.8–1.4 m tall and ≥ 0.8 m wide, wall ≤ 0.6 m deep, floor on both sides: players vault through them ([07](07-player.md), window vault). A window is just boxes: sill + lintel + wall pieces either side. `maps/windows.test.ts` lists every window and checks it is vaultable both ways |
 | Pacing check | Walk time between the two farthest spawns is ≤ 12 s at run speed. With 3 players, contact should happen every ~5 s |
 
 ## Spawns

@@ -6,6 +6,7 @@ import {
   HEALTH,
   MAX_REWIND_MS,
   TOTAL_HP,
+  WEAPONS,
   decodeServerMessage,
   initPhysics,
   msToTicks,
@@ -202,7 +203,7 @@ describe('kills', () => {
     const b = addAt(h, 0, 0, 180, 'smg');
     tick(h);
     aim(a.p);
-    tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 10) });
+    tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.3, 10) });
     expect(b.p.state.alive).toBe(false);
     for (const c of [a.conn, b.conn]) {
       expect(c.events('kill')[0]).toMatchObject({
@@ -237,29 +238,67 @@ describe('kills', () => {
     expect(h.kills[0]).toMatchObject({ headshot: true });
   });
 
-  it('sniper: one shot kills from the waist up, the legs take two (D146)', () => {
-    const h = harness();
-    const a = addAt(h, 0, 10, 0, 'sniper');
-    const b = addAt(h, 0, 0, 180, 'smg');
-    tick(h);
-    aim(a.p);
-    // Chest (1.0 m) is covered by the kill test above; just above the waist kills too.
-    tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(0.95, 10) });
-    expect(b.p.state.alive).toBe(false);
-
-    const h2 = harness();
-    const s = addAt(h2, 0, 10, 0, 'sniper');
-    const v = addAt(h2, 0, 0, 180, 'smg');
-    tick(h2);
-    aim(s.p);
-    const legs = pitchTo(0.5, 10);
-    tick(h2, s.p, { buttons: Button.Fire | Button.Ads, pitch: legs });
-    expect(v.p.state.alive).toBe(true);
-    expect(s.conn.events('hitConfirm')[0]).toMatchObject({ damage: 125, killed: false });
+  it('sniper: one shot kills from the bottom of the chest up; stomach, hips and legs take two (s12)', () => {
+    /** A sniper 10 m from a full-HP target (crouched or not) fires once at height `y`. */
+    function snipe(y: number, crouch = false) {
+      const h = harness();
+      const s = addAt(h, 0, 10, 0, 'sniper');
+      const v = addAt(h, 0, 0, 180, 'smg');
+      if (crouch) v.p.state.stance = 'crouch';
+      tick(h);
+      aim(s.p);
+      tick(h, s.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(y, 10) });
+      return { h, s, v };
+    }
+    // Aim heights are at the target's centre; the ray meets the capsule's front ~0.3 m early, so the
+    // impact is a little higher than `y`, and the 0.3° ADS spread moves it up to 5 cm at 10 m. The
+    // exact line is pinned in hitbox.test.ts; these keep a margin.
+    for (const [y, crouch] of [
+      [1.3, false], // chest
+      [1.62, false], // head
+      [0.75, true], // crouched chest
+      [0.97, true], // crouched head
+    ] as const) {
+      const { v } = snipe(y, crouch);
+      expect(v.p.state.alive, `${y} ${crouch}`).toBe(false);
+    }
+    for (const [y, crouch] of [
+      [1.0, false], // stomach, below the chest
+      [0.95, false], // hips, above the waist
+      [0.5, false], // legs
+      [0.5, true], // crouched stomach
+      [0.3, true], // crouched legs
+    ] as const) {
+      const { v, s } = snipe(y, crouch);
+      expect(v.p.state.alive, `${y} ${crouch}`).toBe(true);
+      expect(s.conn.events('hitConfirm')[0]).toMatchObject({
+        damage: 125,
+        killed: false,
+        headshot: false,
+      });
+    }
+    // Two lower-body shots kill.
+    const { h, s, v } = snipe(0.5);
     for (let i = 0; i < FIRE_INTERVAL_TICKS.sniper + 2; i++)
-      tick(h2, s.p, { buttons: Button.Ads, pitch: legs });
-    tick(h2, s.p, { buttons: Button.Fire | Button.Ads, pitch: legs });
+      tick(h, s.p, { buttons: Button.Ads, pitch: pitchTo(0.5, 10) });
+    tick(h, s.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(0.5, 10) });
     expect(v.p.state.alive).toBe(false);
+  });
+
+  it('AR and SMG body damage is the same high or low (no body zones)', () => {
+    for (const cls of ['ar', 'smg'] as const)
+      for (const y of [1.3, 1.0, 0.5]) {
+        const h = harness();
+        const a = addAt(h, 0, 10, 0, cls);
+        addAt(h, 0, 0, 180, 'smg');
+        tick(h);
+        aim(a.p);
+        tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(y, 10) });
+        expect(a.conn.events('hitConfirm')[0], `${cls} ${y}`).toMatchObject({
+          damage: WEAPONS[cls].bodyDamage,
+          headshot: false,
+        });
+      }
   });
 
   it('dead players stop being targets (no double kill)', () => {
@@ -276,7 +315,7 @@ describe('kills', () => {
         renderTick: h.tick,
         buttons: Button.Fire | Button.Ads,
         yaw: 0,
-        pitch: pitchTo(1, 10),
+        pitch: pitchTo(1.3, 10),
         moveX: 0,
         moveZ: 0,
       },
@@ -288,7 +327,7 @@ describe('kills', () => {
         renderTick: h.tick,
         buttons: Button.Fire | Button.Ads,
         yaw: yawC,
-        pitch: pitchTo(1, 10),
+        pitch: pitchTo(1.3, 10),
         moveX: 0,
         moveZ: 0,
       },
@@ -406,7 +445,7 @@ describe('afterTick', () => {
     const b = addAt(h, 0, 0, 180);
     tick(h);
     aim(a.p);
-    tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 10) });
+    tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.3, 10) });
     expect(h.combat.drops()).toHaveLength(1);
     h.combat.clearDrops();
     expect(h.combat.drops()).toHaveLength(0);

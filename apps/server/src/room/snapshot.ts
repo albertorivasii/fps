@@ -5,6 +5,7 @@ import type {
   Snapshot,
   SnapshotDrop,
   SnapshotPlayer,
+  SnapshotProjectile,
   SnapshotShot,
 } from '@game/shared';
 
@@ -36,6 +37,8 @@ export function toSnapshotPlayer(s: PlayerState, tick: number, own: boolean): Sn
       pistolReserve: w.pistolAmmo.reserve,
       slideTicks: s.slideTicks,
       slideCooldownTicks: s.slideCooldownTicks,
+      grenades: w.grenades,
+      knives: w.knives,
     };
     if (w.specialAmmo) p.own.special = { mag: w.specialAmmo.mag, reserve: w.specialAmmo.reserve };
   }
@@ -45,7 +48,8 @@ export function toSnapshotPlayer(s: PlayerState, tick: number, own: boolean): Sn
 /**
  * Builds the snapshot for one receiver: every player, with `own` extras only on the receiver's
  * entry, the receiver's own lastProcessedSeq, and other players' shots (v5; the receiver's own
- * shots are predicted locally, so they're left out), and the map weapon pickups on their pad (v6).
+ * shots are predicted locally, so they're left out), the map weapon pickups on their pad (v6), and
+ * the live thrown projectiles (v11, everyone's, the receiver's own included).
  */
 export function buildSnapshot(
   tick: number,
@@ -55,6 +59,7 @@ export function buildSnapshot(
   drops: SnapshotDrop[],
   shots: readonly SnapshotShot[] = [],
   pickups = 0,
+  projectiles: readonly SnapshotProjectile[] = [],
 ): Snapshot {
   const players: SnapshotPlayer[] = [];
   for (const s of states) players.push(toSnapshotPlayer(s, tick, s.id === receiverId));
@@ -62,6 +67,7 @@ export function buildSnapshot(
   const others = shots.filter((sh) => sh.shooterId !== receiverId);
   if (others.length > 0) snap.shots = others;
   if (pickups !== 0) snap.pickups = pickups;
+  if (projectiles.length > 0) snap.projectiles = [...projectiles];
   return snap;
 }
 

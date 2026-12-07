@@ -1,6 +1,7 @@
 // Simulation state. Owned by track C; shape agreed in M0 so client, server, and combat can build against it.
 // All timers are absolute server ticks (shared never reads a clock). Angles are radians.
 import type { ClassId, KillWeapon, WeaponId } from '../config/weapons';
+import type { ThrowableKind } from '../config/throwables';
 import type { InputCmd, PlayerId } from '../protocol/types';
 import type { V3 } from '../math/vec3';
 
@@ -20,8 +21,13 @@ export interface MantleState {
   endTick: number;
   /** Feet position when the mantle started. */
   from: V3;
-  /** Feet position standing on the ledge. */
+  /** Feet position standing on the ledge (a window vault: on the floor beyond the window). */
   to: V3;
+  /**
+   * Window vaults only: feet height while passing over the sill. Absent for a ledge mantle.
+   * In-memory only (mantles are not on the wire; both sides simulate them).
+   */
+  over?: number;
 }
 
 export interface WeaponState {
@@ -69,6 +75,12 @@ export interface WeaponState {
   recoilFold: number;
   /** `PlayerState.pitch` at the previous weapon step (measures the player's own pitch movement). */
   lastPitch: number;
+  /** Sticky grenades carried (GRENADE.perLife at spawn). Own snapshot entry (v11). */
+  grenades: number;
+  /** Throwing knives carried (KNIFE.perLife at spawn, +1 for taking a stuck one back). v11. */
+  knives: number;
+  /** Earliest tick another throw may happen (THROW.cooldownSec). */
+  nextThrowTick: number;
 }
 
 export interface PlayerState {
@@ -132,6 +144,8 @@ export interface WeaponStepResult {
   reloadStarted: boolean;
   reloadFinished: boolean;
   swapStarted: boolean;
+  /** The throwable thrown this step (`stepThrow`), or null. The server spawns the projectile. */
+  thrown: ThrowableKind | null;
 }
 
 /** Damage about to be applied. `base` is the body damage after range falloff. */

@@ -13,6 +13,8 @@ export const WEAPON_LABEL: Record<KillWeapon, string> = {
   pistol: 'Pistol',
   shotgun: 'Shotgun',
   melee: 'Melee',
+  grenade: 'Grenade',
+  knife: 'Knife',
 };
 
 /** Doc 06 join errors. */

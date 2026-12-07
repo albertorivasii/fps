@@ -56,10 +56,10 @@ The rules below are what the numbers above are for. `movement.test.ts` checks ea
 
 The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of top speed lost). It takes the larger of the two, never their sum, and recovers at `slowRecoverPerSec` on every step. It is not sent in snapshots: the client predicts it, and a wrong value heals itself as it decays.
 
-## Slide (D158–D160, D166)
+## Slide (D158–D160, D166, s12)
 - **Start:** a crouch *press* while you were sprinting last tick, on the ground, not on a ladder, at ≥ `slideMinSpeed` 6.375 m/s (85% of sprint, so the sniper qualifies), and off cooldown.
-- **Entry:** +2 m/s along your velocity, capped at 9.5 m/s (D166; was 1.5 / 9). Crouch capsule and hitboxes; sprint off.
-- **During:** crouch doesn't need to be held. Speed drops by 4.5 m/s² (9.5 → 2.75 m/s in 1.5 s, about **9 m** from a full sprint; D166, was 7 m/s², about 0.9 s and 5 m); steering at most 40°/s. Firing works as normal (crouch + moving spread).
+- **Entry:** +3.5 m/s along your velocity, capped at 11 m/s (s12; D166 2 / 9.5, D158 1.5 / 9). From a 7.5 m/s sprint that is the full 11 m/s; a sniper (6.9 m/s sprint) peaks at 10.4 m/s. Crouch capsule and hitboxes; sprint off.
+- **During:** crouch doesn't need to be held. Speed drops by 5 m/s² (s12; D166 4.5, D158 7). From a full sprint the slide runs the whole 1.6 s, 11 → 3 m/s, and covers about **11 m** (D166: 9.5 → 2.75 m/s in 1.5 s, about 9 m); it ends on the timeout just above the end speed and hands over to crouch-walk (2.75 m/s). Steering at most 40°/s. Firing works as normal (crouch + moving spread).
 - **Ends** (then a 1 s cooldown): below 2.75 m/s, after 1.6 s, leaving the ground, mantling, or jumping. A slide-jump keeps the slide speed and stands you up. When it ends on its own you stay crouched only if crouch is held.
 - **Slide cancel (D166):** press crouch again during the slide: you stand up (if there's room) at sprint speed. In crouch-toggle mode a crouch press while sprinting forward is sent as a one-tick press instead of flipping the toggle, so the first press slides, the second cancels, and you aren't left crouched.
 - **State:** `PlayerState.slideTicks` / `slideCooldownTicks`, sent in your own snapshot entry (protocol v9) for reconciliation. Numbers in `MOVEMENT.slide*`.
@@ -75,6 +75,16 @@ The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of to
 - Triggered by pressing jump (or holding jump while airborne) when facing a ledge between **0.5 m and 1.6 m** above your feet that has standing room on top.
 - Takes 0.35 s, during which you can't fire. The animation lerps you up and over.
 - Mantle checks use shapes from the map data (see [10](10-maps.md)).
+
+### Window vault (s12)
+- If the ledge has **no standing room** on top (a lintel or wall above it), the same jump press **vaults you through** instead, when all of these hold (numbers in shared `MANTLE`):
+  - the sill is **thin**: the wall is at most `windowMaxDepth` **0.6 m** deep;
+  - the gap above the sill is at least `windowMinOpening` **0.8 m** tall and a capsule (0.7 m) wide. You don't have to be centred: the vault lines you up with the gap if it is wide enough;
+  - there is **floor on the far side** where a crouched player fits, no more than `windowMaxDrop` **2.5 m** below the sill top.
+- Takes `vaultDurationSec` **0.45 s**, crouched (crouch hitboxes), and you can't fire: rise to the sill, move through the gap at sill height, drop onto the far floor. You land crouched and stand up if there is room.
+- The camera ducks to `vaultEyeHeight` **0.45 m** above the feet during the vault, so the view goes through the gap rather than through the lintel.
+- Same shared sim on client and server. The vault reuses the mantle state (`MantleState.over` = feet height over the sill, in memory only), so no protocol change: the snapshot's crouch flag already matches.
+- A ledge with standing room (a sill under an opening 1.8 m+ tall, or a plain wall) is still a normal mantle onto its top.
 
 ## Ladders
 - Map-defined ladder volumes. Moving forward into a ladder attaches you to it.
@@ -95,6 +105,7 @@ The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of to
 | Melee | V or Mouse4 |
 | Swap primary ↔ pistol | 1 / 2 / Q / scroll |
 | Super Shotgun (while carried) | 3, and it joins the Q / scroll cycle |
+| Throw sticky grenade / knife | G / F (on press; see [08](08-weapons.md) Throwables) |
 | Interact (pick up weapon) | E (hold 0.3 s) |
 | Scoreboard | Tab (hold) |
 | Menu / release mouse | Esc |
@@ -115,6 +126,16 @@ Gamepad API, standard mapping (PlayStation: A = Cross, B = Circle, X = Square, Y
 | Swap weapon | Y |
 | Melee | RB |
 | Super Shotgun | D-pad up |
+| Throw sticky grenade / knife | LB / D-pad right |
 | Esc menu | Start (toggles) |
 | Scoreboard | Back / View (hold) |
+| Primary / pistol | unbound (Y cycles) |
+
+**Custom buttons.** The table above is the default layout (`DEFAULT_PAD_BINDINGS` in `apps/client/src/input/padBindings.ts`). Every button action can be rebound in Settings → Controller buttons; the sticks stay fixed (left move, right look) and Start is always the Esc menu. Buttons are standard-mapping indexes, LT/RT included (past the 0.3 threshold), plus the D-pad, L3/R3 and Back. The special behaviours follow the action, not the button:
+- **Sprint** toggles on from whatever button it's on; aim, fire or crouch end it (from their own buttons), and crouch keeps it one tick so it slides.
+- **Reload** is one tick per press; every other action is held while its button is down, like a key.
+- **Reload and interact may share a button** (the default X: press reloads, hold interacts). No other two actions share one.
+- **Conflicts swap:** binding a button already in use gives the other action your old button; if that button is still taken (the reload/interact partner), the other action is left unbound.
+
+Bindings are saved with the other settings (`input.padBindings`). Bad saves fall back per action; an action missing from an older save gets its default only if that button is free; a save where two actions clash resets to the defaults.
 

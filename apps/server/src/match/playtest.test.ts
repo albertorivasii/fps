@@ -25,7 +25,7 @@ function setup() {
   });
   let t = 0;
   let seq = 0;
-  const aim = { yaw: 0, pitch: Math.atan2(1 - 1.65, 10), moveX: 0, moveZ: 0 };
+  const aim = { yaw: 0, pitch: Math.atan2(1.3 - 1.65, 10), moveX: 0, moveZ: 0 };
   /** Like a real client, the shooter sends an (idle) input every tick, so recoil recovers. */
   let shooterId: number | null = null;
   const run = (n: number) => {

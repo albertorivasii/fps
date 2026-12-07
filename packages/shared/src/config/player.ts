@@ -87,16 +87,19 @@ export const MOVEMENT = {
    * per second with only `slideSteerDegPerSec` of steering. Crouch needn't be held. Ends below
    * `slideEndSpeed`, after `slideMaxSec`, on a second crouch press (slide cancel: stand, back to sprint speed;
    * D166), on a jump (momentum kept), or on leaving the ground. From a 7.5 m/s sprint a full slide
-   * covers about 9 m in about 1.5 s.
+   * peaks at 11 m/s and covers about 11 m in 1.6 s (s12; D166 was 9.5 m/s, ~9 m in 1.5 s).
    * Another slide can't start until `slideCooldownSec` after the last one ended.
    */
   sliding: true,
   /** Derived: 85% of sprintSpeed (a sniper's 6.9 m/s sprint still qualifies). */
   slideMinSpeed: 7.5 * 0.85,
-  slideBoost: 2.0, // D166 (was 1.5)
-  slideMaxSpeed: 9.5, // D166 (was 9.0)
-  /** Speed lost per second while sliding (m/s^2): 9.5 -> 2.75 m/s in 1.5 s. D166 (was 7.0). */
-  slideFriction: 4.5,
+  slideBoost: 3.5, // s12 (D166 2.0, D158 1.5)
+  slideMaxSpeed: 11, // s12 (D166 9.5, D158 9.0)
+  /**
+   * Speed lost per second while sliding (m/s^2): 11 -> 3 m/s by the 1.6 s timeout. s12 (D166 4.5,
+   * D158 7.0).
+   */
+  slideFriction: 5,
   slideEndSpeed: 2.75,
   slideMaxSec: 1.6, // D166 (was 1.0)
   slideSteerDegPerSec: 40,
@@ -122,6 +125,19 @@ export const MANTLE = {
   maxHeight: 1.6,
   durationSec: 0.35,
   canFire: false,
+  /**
+   * Window vault (s12): when a ledge in reach has no standing room on top, but it is a thin sill
+   * (wall no deeper than `windowMaxDepth`) under a gap at least `windowMinOpening` tall and a
+   * capsule wide, with floor on the far side no more than `windowMaxDrop` below the sill top, the
+   * jump vaults you through it, crouched, in `vaultDurationSec`. You land crouched and stand up
+   * if there is room.
+   */
+  windowMaxDepth: 0.6,
+  windowMinOpening: 0.8,
+  windowMaxDrop: 2.5,
+  vaultDurationSec: 0.45,
+  /** Client camera only: eye height above the feet while vaulting, so the view stays in the gap. */
+  vaultEyeHeight: 0.45,
 } as const;
 
 export const LADDER = {
@@ -141,12 +157,30 @@ export const LADDER = {
 /**
  * Hitboxes (doc 03: "sizes in config/player.ts"). Doc 03 gives no numbers, so these are proposed by track S.
  * Heights are measured from the feet. The body capsule runs from feet + radius to `bodyTop - radius`.
- * `legTop` is the waist: a body hit whose impact point is below it is a leg hit (weapon
- * `legMultiplier`, D146).
+ * Body zone lines (impact height above the feet), used by weapon damage zones:
+ * - `legTop` is the waist: a body hit below it is a leg hit (weapon `legMultiplier`, D146).
+ * - `chestBottom` is the bottom of the rib cage: a body hit below it (stomach, hips, legs) is a
+ *   lower-body hit (weapon `lowerBodyMultiplier`, s12). Placed 45% of the way from the waist to the
+ *   shoulders (`bodyTop`) in both stances: 0.85 + 0.45 * 0.60 = 1.12 standing, 0.45 + 0.45 * 0.37
+ *   = 0.62 crouched.
  */
 export const HITBOX = {
-  stand: { headCenterY: 1.62, headRadius: 0.16, bodyRadius: 0.32, bodyTop: 1.45, legTop: 0.85 },
-  crouch: { headCenterY: 0.97, headRadius: 0.16, bodyRadius: 0.32, bodyTop: 0.82, legTop: 0.45 },
+  stand: {
+    headCenterY: 1.62,
+    headRadius: 0.16,
+    bodyRadius: 0.32,
+    bodyTop: 1.45,
+    legTop: 0.85,
+    chestBottom: 1.12,
+  },
+  crouch: {
+    headCenterY: 0.97,
+    headRadius: 0.16,
+    bodyRadius: 0.32,
+    bodyTop: 0.82,
+    legTop: 0.45,
+    chestBottom: 0.62,
+  },
 } as const;
 
 /** Crouch is hold by default, with a toggle option in client settings (doc 07). */

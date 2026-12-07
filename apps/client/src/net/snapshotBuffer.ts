@@ -7,6 +7,7 @@ import type {
   PlayerId,
   Snapshot,
   SnapshotPlayer,
+  SnapshotProjectile,
   WeaponId,
 } from '@game/shared';
 import type { V3 } from '@game/shared';
@@ -41,11 +42,16 @@ export interface InterpDrop {
   pos: V3;
 }
 
+/** A thrown projectile at the render tick (v11). `ended` = its last snapshot (exploded / hit). */
+export type InterpProjectile = SnapshotProjectile;
+
 export interface InterpFrame {
   /** Render tick actually used after clamping to the buffer. */
   tick: number;
   players: InterpPlayer[];
   drops: InterpDrop[];
+  /** Thrown grenades and knives (v11), interpolated like drops. */
+  projectiles: InterpProjectile[];
   /** Map weapon pickups on their pad at this tick (bit i = pickup i). Discrete: not interpolated. */
   pickups: number;
   /** True if we ran past the newest snapshot (late packets). */
@@ -78,6 +84,31 @@ const copyPlayer = (p: SnapshotPlayer): InterpPlayer => ({
   weapon: p.weapon,
   cls: p.cls,
 });
+
+const copyProjectile = (p: SnapshotProjectile): InterpProjectile => ({ ...p, pos: { ...p.pos } });
+const projectilesOf = (s: Snapshot): InterpProjectile[] =>
+  (s.projectiles ?? []).map(copyProjectile);
+
+/** Projectiles between snapshots `a` and `b` at `t`: positions lerped by id, the rest from `b`. */
+function lerpProjectiles(a: Snapshot, b: Snapshot, t: number): InterpProjectile[] {
+  const prev = new Map((a.projectiles ?? []).map((p) => [p.id, p]));
+  return (b.projectiles ?? []).map((pb) => {
+    const out = copyProjectile(pb);
+    const pa = prev.get(pb.id);
+    if (!pa) return out;
+    out.pos = {
+      x: lerp(pa.pos.x, pb.pos.x, t),
+      y: lerp(pa.pos.y, pb.pos.y, t),
+      z: lerp(pa.pos.z, pb.pos.z, t),
+    };
+    out.yaw = lerpAngle(pa.yaw, pb.yaw, t);
+    out.pitch = lerp(pa.pitch, pb.pitch, t);
+    // Sticking or ending shows when the view reaches the snapshot that says so.
+    if (t < 0.5) out.stuck = pa.stuck;
+    out.ended = pa.ended;
+    return out;
+  });
+}
 
 export class SnapshotBuffer {
   private snaps: Snapshot[] = [];
@@ -115,6 +146,7 @@ export class SnapshotBuffer {
         tick: n === 1 ? last.tick : first.tick,
         players: (n === 1 ? last : first).players.map(copyPlayer),
         drops: (n === 1 ? last : first).drops.map((d) => ({ ...d, pos: { ...d.pos } })),
+        projectiles: projectilesOf(n === 1 ? last : first),
         pickups: (n === 1 ? last : first).pickups ?? 0,
         extrapolated: n === 1 && renderTick > last.tick,
       };
@@ -136,6 +168,7 @@ export class SnapshotBuffer {
           return c;
         }),
         drops: last.drops.map((d) => ({ ...d, pos: { ...d.pos } })),
+        projectiles: projectilesOf(last),
         pickups: last.pickups ?? 0,
         extrapolated: renderTick > last.tick,
       };
@@ -193,6 +226,13 @@ export class SnapshotBuffer {
     });
 
     // The item leaves its pad when the view reaches the snapshot that says so.
-    return { tick: renderTick, players, drops, pickups: a.pickups ?? 0, extrapolated: false };
+    return {
+      tick: renderTick,
+      players,
+      drops,
+      projectiles: lerpProjectiles(a, b, t),
+      pickups: a.pickups ?? 0,
+      extrapolated: false,
+    };
   }
 }

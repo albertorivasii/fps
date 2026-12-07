@@ -20,6 +20,7 @@ import {
   giveSpecialAmmo,
   hasButton,
   heldWeapon,
+  isVaulting,
   secToTicks,
   spawnPlayer,
   stepPlayer,
@@ -291,6 +292,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         adsT,
         zoom,
         sliding: player.slideTicks > 0,
+        vaulting: isVaulting(player),
       },
       dt,
     );

@@ -7,6 +7,7 @@ import { clamp, lerp } from '../math/geom';
 import { DEG2RAD, cloneV3 } from '../math/vec3';
 import type { V3 } from '../math/vec3';
 import {
+  RAPIER,
   WORLD_QUERY_FLAGS,
   WORLD_QUERY_GROUPS,
   capsuleBlocked,
@@ -25,6 +26,7 @@ import type { InputCmd, PlayerState } from './types';
 export const MOVE_AXIS_MAX = 127;
 
 export const MANTLE_TICKS = secToTicks(MANTLE.durationSec);
+export const VAULT_TICKS = secToTicks(MANTLE.vaultDurationSec);
 const MAX_PITCH = LOOK.maxPitchDeg * DEG2RAD;
 const SPRINT_COS = Math.cos(MOVEMENT.sprintMaxAngleDeg * DEG2RAD);
 /** Distances ahead of the capsule surface probed for a mantle ledge. */
@@ -208,6 +210,118 @@ function findMantleTarget(s: PlayerState, w: PhysicsWorld): V3 | null {
   return null;
 }
 
+/** Heights above the feet that window probes start from, top down, 0.2 m apart (< windowMinOpening). */
+const WINDOW_STARTS: number[] = [];
+for (let h = MANTLE.maxHeight + 0.05; h > MANTLE.minHeight; h -= 0.2) WINDOW_STARTS.push(h);
+/** How far past the far face of the sill the landing spot is tried (beyond the capsule radius). */
+const WINDOW_LANDINGS = [0.1, 0.35];
+/** Sill faces are probed this far below the sill top. */
+const SILL_FACE_DROP = 0.03;
+
+/** True when a box (half extents along right, up, forward) turned to `yaw` overlaps map geometry. */
+function boxBlocked(
+  w: PhysicsWorld,
+  center: V3,
+  yaw: number,
+  hx: number,
+  hy: number,
+  hz: number,
+): boolean {
+  const rot = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+  return (
+    w.rapier.intersectionWithShape(
+      center,
+      rot,
+      new RAPIER.Cuboid(hx, hy, hz),
+      WORLD_QUERY_FLAGS,
+      WORLD_QUERY_GROUPS,
+    ) !== null
+  );
+}
+
+/** Sill top in reach at (x, z): first floor-like hit 0.5-1.6 m above the feet, probed top down. */
+function sillTop(s: PlayerState, w: PhysicsWorld, x: number, z: number): number | null {
+  for (const start of WINDOW_STARTS) {
+    const hit = raycastWorld(
+      w,
+      { x, y: s.pos.y + start, z },
+      { x: 0, y: -1, z: 0 },
+      start - MANTLE.minHeight,
+    );
+    // dist 0: the probe started inside the wall or lintel; try lower.
+    if (!hit || hit.dist <= 0 || hit.normal.y < 0.7) continue;
+    const h = hit.point.y - s.pos.y;
+    if (h >= MANTLE.minHeight && h <= MANTLE.maxHeight) return hit.point.y;
+  }
+  return null;
+}
+
+/**
+ * Window vault (MANTLE.window*): a thin sill in reach with a gap above it at least
+ * `windowMinOpening` tall and a capsule wide, and floor on the far side where a crouched capsule
+ * fits. Returns the landing spot and the feet height over the sill, or null. Only tried when the
+ * ledge mantle finds no standing room.
+ */
+function findWindowTarget(s: PlayerState, w: PhysicsWorld): { to: V3; over: number } | null {
+  const { fx, fz, rx, rz } = yawBasis(s.yaw);
+  const r = BODY.capsuleRadius;
+  /** Point `d` ahead and `side` to the right of the player, at height y. */
+  const at = (d: number, y: number, side = 0): V3 => ({
+    x: s.pos.x + fx * d + rx * side,
+    y,
+    z: s.pos.z + fz * d + rz * side,
+  });
+  const fwd = { x: fx, y: 0, z: fz };
+  const back = { x: -fx, y: 0, z: -fz };
+  for (const ahead of MANTLE_PROBES) {
+    const d = r + ahead;
+    const probe = at(d, 0);
+    const ledge = sillTop(s, w, probe.x, probe.z);
+    if (ledge === null) continue;
+    const faceY = ledge - SILL_FACE_DROP;
+    // Near face of the sill, straight ahead.
+    const near = raycastWorld(w, at(0, faceY), fwd, d + 0.05);
+    if (!near || near.dist <= 0) continue;
+    // Far face: a ray back toward the player from just past the deepest allowed sill. Starting inside
+    // solid (dist 0) means the wall is too thick or something stands right behind it.
+    const reach = MANTLE.windowMaxDepth + 0.05;
+    const backHit = raycastWorld(w, at(near.dist + reach, faceY), back, reach);
+    if (!backHit || backHit.dist <= 0) continue;
+    const far = near.dist + reach - backHit.dist;
+    if (far - near.dist > MANTLE.windowMaxDepth + 1e-6) continue;
+    const over = ledge + SKIN;
+    const gapH = MANTLE.windowMinOpening / 2;
+    // Line up with the gap: find the jambs either side (over the middle of the sill) and shift the
+    // path sideways so a capsule clears both.
+    const mid = at((near.dist + far) / 2, ledge + gapH);
+    const side = (dir: 1 | -1): number =>
+      raycastWorld(w, mid, { x: rx * dir, y: 0, z: rz * dir }, 2 * r)?.dist ?? 2 * r;
+    const right = side(1);
+    const left = side(-1);
+    if (right + left < 2 * r + 0.02) continue;
+    const shift = right < r + 0.01 ? right - r - 0.01 : left < r + 0.01 ? r + 0.01 - left : 0;
+    for (const extra of WINDOW_LANDINGS) {
+      const landD = far + r + extra;
+      const top = over + 0.3;
+      const floor = raycastWorld(
+        w,
+        at(landD, top, shift),
+        { x: 0, y: -1, z: 0 },
+        top - (ledge - MANTLE.windowMaxDrop),
+      );
+      if (!floor || floor.dist <= 0 || floor.normal.y < 0.7) continue;
+      const to = at(landD, floor.point.y + SKIN, shift);
+      if (capsuleBlocked(w, to, 'crouch')) continue;
+      // The gap: from the near face to the landing spot, a capsule wide, windowMinOpening tall.
+      const len = (landD - near.dist) / 2;
+      const center = at(near.dist + len, ledge + gapH, shift);
+      if (boxBlocked(w, center, s.yaw, r, gapH - 0.005, len)) continue;
+      return { to, over };
+    }
+  }
+  return null;
+}
+
 /** Stands up if a standing capsule fits here. */
 function standIfRoom(s: PlayerState, w: PhysicsWorld): void {
   if (!capsuleBlocked(w, { x: s.pos.x, y: s.pos.y + SKIN, z: s.pos.z }, 'stand'))
@@ -249,34 +363,63 @@ function slideMove(s: PlayerState, wishX: number, wishZ: number, dt: number): vo
   const next = Math.max(0, speed - MOVEMENT.slideFriction * dt);
   s.vel.x = Math.sin(ang) * next;
   s.vel.z = Math.cos(ang) * next;
-  s.slideTicks--;
-  if (s.slideTicks <= 0 || next < MOVEMENT.slideEndSpeed) endSlide(s);
+  // endSlide (cooldown) must see the slide still running, so the timeout ends it before the count
+  // reaches 0 rather than after (s12: with D166 numbers the end speed always came first).
+  if (s.slideTicks <= 1 || next < MOVEMENT.slideEndSpeed) endSlide(s);
+  else s.slideTicks--;
 }
 
-function startMantle(s: PlayerState, to: V3, tick: number): void {
+/**
+ * Starts a ledge mantle (ends standing on the ledge) or, with `over`, a window vault (crouched,
+ * through the gap, onto the floor beyond).
+ */
+function startMantle(s: PlayerState, to: V3, tick: number, over?: number): void {
   endSlide(s);
-  s.mantle = { startTick: tick, endTick: tick + MANTLE_TICKS, from: cloneV3(s.pos), to };
+  const ticks = over === undefined ? MANTLE_TICKS : VAULT_TICKS;
+  s.mantle = { startTick: tick, endTick: tick + ticks, from: cloneV3(s.pos), to };
+  if (over !== undefined) s.mantle.over = over;
   s.vel.x = s.vel.y = s.vel.z = 0;
   s.grounded = false;
   s.sprinting = false;
   s.ladder = -1;
-  s.stance = 'stand';
+  s.stance = over === undefined ? 'stand' : 'crouch';
 }
 
-/** Mantle animation: rise first, then move over the ledge. Ends standing on the ledge. */
-function stepMantle(s: PlayerState, tick: number): void {
+/** True while the player is vaulting through a window (crouched mantle; the camera ducks). */
+export function isVaulting(s: PlayerState): boolean {
+  return s.mantle?.over !== undefined;
+}
+
+/**
+ * Mantle animation: rise first, then move over the ledge. Ends standing on the ledge.
+ * A window vault rises to the sill, moves through the gap at sill height, then drops onto the far
+ * floor; it ends crouched, standing up if there is room.
+ */
+function stepMantle(s: PlayerState, w: PhysicsWorld, tick: number): void {
   const m = s.mantle!;
   const span = Math.max(1, m.endTick - m.startTick);
   const t = clamp((tick - m.startTick) / span, 0, 1);
-  const ty = clamp(t / 0.6, 0, 1);
-  const th = clamp((t - 0.3) / 0.7, 0, 1);
-  s.pos.x = lerp(m.from.x, m.to.x, th);
-  s.pos.y = lerp(m.from.y, m.to.y, ty);
-  s.pos.z = lerp(m.from.z, m.to.z, th);
+  if (m.over === undefined) {
+    const ty = clamp(t / 0.6, 0, 1);
+    const th = clamp((t - 0.3) / 0.7, 0, 1);
+    s.pos.x = lerp(m.from.x, m.to.x, th);
+    s.pos.y = lerp(m.from.y, m.to.y, ty);
+    s.pos.z = lerp(m.from.z, m.to.z, th);
+  } else {
+    const th = clamp((t - 0.25) / 0.55, 0, 1);
+    s.pos.x = lerp(m.from.x, m.to.x, th);
+    s.pos.z = lerp(m.from.z, m.to.z, th);
+    s.pos.y =
+      t < 0.8
+        ? lerp(m.from.y, m.over, clamp(t / 0.3, 0, 1))
+        : lerp(m.over, m.to.y, clamp((t - 0.8) / 0.2, 0, 1));
+  }
   if (tick >= m.endTick) {
+    const vault = m.over !== undefined;
     s.pos = cloneV3(m.to);
     s.mantle = null;
     s.grounded = true;
+    if (vault) standIfRoom(s, w);
   }
 }
 
@@ -358,7 +501,7 @@ export function stepMovement(
 
   if (s.mantle) {
     s.sprinting = false;
-    stepMantle(s, tick);
+    stepMantle(s, world, tick);
     return;
   }
 
@@ -432,11 +575,17 @@ export function stepMovement(
     }
   }
 
-  // Mantle: press jump (or hold it while airborne) facing a 0.5-1.6 m ledge with room on top.
+  // Mantle: press jump (or hold it while airborne) facing a 0.5-1.6 m ledge with room on top, or
+  // vault through a window (a thin sill under a gap) when there is no room on top.
   if (jumpPressed || (jumpHeld && !s.grounded)) {
     const to = findMantleTarget(s, world);
     if (to) {
       startMantle(s, to, tick);
+      return;
+    }
+    const win = findWindowTarget(s, world);
+    if (win) {
+      startMantle(s, win.to, tick, win.over);
       return;
     }
   }

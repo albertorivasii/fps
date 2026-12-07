@@ -5,7 +5,11 @@ import { WEAPONS, eyeHeight } from '@game/shared';
 import type { PlayerId, V3, WeaponId } from '@game/shared';
 import type { SoundHandle } from './engine';
 import {
+  EXPLOSION_REF_M,
   FOOTSTEP,
+  KNIFE_HIT_RANGE_M,
+  STICK_RANGE_M,
+  THROW_RANGE_M,
   FootstepTracker,
   GUN_AUDIO,
   MELEE_RANGE_M,
@@ -90,6 +94,52 @@ export class GameAudio {
 
   localMelee(): void {
     this.sink.play('whoosh', { gain: 0.6, rate: jitter(0.05) });
+  }
+
+  /** We threw a grenade or knife (predicted, first time only). */
+  localThrow(): void {
+    this.sink.play('throw', { gain: 0.6, rate: jitter(0.05) });
+  }
+
+  // ---- Thrown projectiles (positional; ours too, they're out in the world) ----
+
+  /** Someone else threw something (a new projectile in the snapshots). */
+  remoteThrow(pos: V3): void {
+    this.sink.play('throw', {
+      gain: 0.6,
+      rate: jitter(0.05),
+      pos,
+      falloff: { model: 'linear', maxM: THROW_RANGE_M },
+    });
+  }
+
+  /** A sticky grenade stuck to something: thunk + armed beep. */
+  grenadeStick(pos: V3): void {
+    this.sink.play('stick', {
+      gain: 0.8,
+      rate: jitter(0.02),
+      pos,
+      falloff: { model: 'linear', maxM: STICK_RANGE_M },
+    });
+  }
+
+  grenadeExplosion(pos: V3): void {
+    this.sink.play('explosion', {
+      gain: 1,
+      rate: jitter(0.04),
+      pos,
+      falloff: { model: 'inverse', refM: EXPLOSION_REF_M },
+    });
+  }
+
+  /** A knife stuck in a wall or hit a player. */
+  knifeHit(pos: V3): void {
+    this.sink.play('knifeHit', {
+      gain: 0.8,
+      rate: jitter(0.06),
+      pos,
+      falloff: { model: 'linear', maxM: KNIFE_HIT_RANGE_M },
+    });
   }
 
   /** Once per frame with our predicted state; null while dead or spectating. */

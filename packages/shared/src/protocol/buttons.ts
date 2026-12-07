@@ -13,12 +13,16 @@ export const Button = {
   SelectPistol: 1 << 10,
   /** Select the special-slot gun (the Super Shotgun pickup), if carried. */
   SelectSpecial: 1 << 11,
+  /** v11: throw a sticky grenade (on press). */
+  ThrowGrenade: 1 << 12,
+  /** v11: throw a knife (on press). */
+  ThrowKnife: 1 << 13,
 } as const;
 
 export type ButtonName = keyof typeof Button;
 
 /** All defined bits. The server should mask unknown bits off. */
-export const BUTTONS_MASK = (1 << 12) - 1;
+export const BUTTONS_MASK = (1 << 14) - 1;
 
 export const hasButton = (buttons: number, b: number): boolean => (buttons & b) !== 0;
 

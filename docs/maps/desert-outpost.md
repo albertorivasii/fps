@@ -47,6 +47,7 @@ Tower, Wadi, Rocks, Market, Well, Mudbrick, Roof, Garage, Catwalk, Pump House, N
   - an east perimeter alley with staggered crates, to keep sightlines under 15 m;
   - a South Gate arch;
   - roof parapets.
+- **Windows (s12):** every window is 1.2 m wide, with a 1.1 m sill, a 1.0 m opening and a 0.4 m wall, so players vault through them (doc 07, window vault). No geometry changed for this; `maps/windows.test.ts` checks each one. The mudbrick building has three: north wall (x −5…−3.8, z −5.8) and south wall (x 3.5…4.7, z 5.8), both ways, and east wall (x 5.8, z 3…4.2), inward only, because the crate just inside it is a step in but blocks the way out. The pump house's west wall (x 12.2, z −1…0.2) and the south shed's west wall (x 12.2, z 19…20.2) join the market to the short lane both ways.
 - **Ways up:** the mudbrick roof can be reached by an interior ladder through a hatch, or by an exterior crate mantle chain (0 → 1.2 → 2.4 → 3.5 m). Every platform still has a way up if any single ladder is removed.
 - **No prop collision:** all props are `collide: 'none'`, so collision comes only from brushes.
 - **Materials:** `sand`, `rock`, `adobe_wall`, `concrete`, `rusted_metal`, `wood_crate`, `wood`, `canvas`.

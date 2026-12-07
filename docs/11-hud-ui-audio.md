@@ -10,12 +10,12 @@
 | Hit marker | center | Only on server `hitConfirm`. White for body, red for a headshot, X-shaped flash on a kill |
 | Damage direction | around center | A red arc pointing toward the damage source for 1 s |
 | Shield + health | bottom-left | Blue shield bar stacked above a white/red health bar, with numbers |
-| Ammo | bottom-right | `24 / 90` plus the weapon name, and the pistol's ammo in smaller text. Holding the Super Shotgun: `2 / 2` (shells in the gun / spare shells) with the primary and pistol in the small text; carrying it while holding another gun adds `Super Shotgun 2 / 2` to the small text |
-| Kill feed | top-right | 18 px semi-bold (D156). Last 6 kills, 6 s each: `Killer [weapon] Victim`; a kill by a head hit shows a red **◎ HEADSHOT** tag between the weapon and the victim (D147). Your own name highlighted. Rows never wrap; capped at `50vw − 160px` with an ellipsis so they never reach the match bar |
+| Ammo | bottom-right | `24 / 90` plus the weapon name, and the pistol's ammo in smaller text. Holding the Super Shotgun: `2 / 2` (shells in the gun / spare shells) with the primary and pistol in the small text; carrying it while holding another gun adds `Super Shotgun 2 / 2` to the small text. Under it, `Grenade 1 · Knife 1`: the throwables carried (v11) |
+| Kill feed | top-right | 18 px semi-bold (D156). Last 6 kills, 6 s each: `Killer [weapon] Victim` (weapon also `Melee`, `Grenade`, `Knife`); a kill by a head hit shows a red **◎ HEADSHOT** tag between the weapon and the victim (D147). Your own name highlighted. Rows never wrap; capped at `50vw − 160px` with an ellipsis so they never reach the match bar |
 | Radar | top-left | Circular, `clamp(140px, 19vh, 210px)`, turns with your view (up = facing), faint view cone, you as an arrow in the middle. Enemies show as red dots only when they fire (snapshot `shots`), at their interpolated position at that shot; one dot per shooter, held 2 s then faded over 0.5 s; past 40 m pinned to the rim. No melee. Shown only while alive in a match. Numbers in shared `RADAR` (D155). The FPS/ping text sits under it |
 | Text chat | bottom-left, above the bars | Enter opens the input, Enter sends, Esc cancels. `Name: text` with the name in the player color; last 8 lines, each fades after 8 s unless the input is open. Shown in lobby, match and results; cleared at match start and on leave (D154) |
 | Match bar | top-center | Time remaining, your kills, and the leader's kills ("You 7 · Leader 11") |
-| Interact prompt | lower-center | "Hold E — swap for SMG" |
+| Interact prompt | lower-center | "Hold E — swap for SMG"; "Sticky grenade on you!" while one is stuck to you |
 | Spawn protection | lower-center | "Protected" badge while it's active |
 
 ## Screens
@@ -27,14 +27,15 @@
 - **Esc menu:** Resume, Settings, Leave.
 
 ## Settings (saved in `localStorage`)
-Mouse sensitivity, ADS sensitivity multiplier, invert Y, FOV (70–110, default 90), ADS hold/toggle, crouch hold/toggle, key bindings, graphics preset (Low/Medium/High), show FPS/ping, master and effects volume (0–100, default 70). Enter is reserved for chat and can't be bound. **Controller** section (D164): "Controller connected: <id>" (or "No controller detected"), look speed (40–600 °/s), ADS look × (0.2–2), move and look deadzones (0–0.4); saved under `input.pad`.
+Mouse sensitivity, ADS sensitivity multiplier, invert Y, FOV (70–110, default 90), ADS hold/toggle, crouch hold/toggle, key bindings, graphics preset (Low/Medium/High), show FPS/ping, master and effects volume (0–100, default 70). Enter is reserved for chat and can't be bound. **Controller** section (D164): "Controller connected: <id>" (or "No controller detected"), look speed (40–600 °/s), ADS look × (0.2–2), move and look deadzones (0–0.4); saved under `input.pad`. Below it, a **Controller buttons** list: one row per button action (every action except movement, in the order of `DEFAULT_PAD_BINDINGS`, so new actions appear automatically), showing its button(s) by Xbox name with the PlayStation name in parentheses, e.g. "A (Cross)". Click a row, then press a pad button to assign it; Esc, Start or 5 s cancels. A button already in use swaps with the other action (doc 07 "Custom buttons"). Start is listed as the fixed menu button. "Reset controller buttons to defaults" restores the doc 07 layout. Saved under `input.padBindings`.
 
 ## Sound effects (D149–D150)
 All sounds are synthesized in code at startup in `apps/client/src/audio/` (no asset files). One AudioContext, created on the first user gesture; master → effects gain → soft limiter; 10 positional HRTF voices + 6 for your own sounds, at most 16 at once, the quietest replaced first.
 
 - **Remote gunshots** (positional, per weapon) come from the snapshot `shots` when the interpolated view reaches the tick. **Remote reloads** from the `reloading` flag turning on (audible to 10 m).
 - **Remote footsteps** from interpolated speed and stance: sprinting audible to 20 m, running 12 m, crouched 5 m and quiet, walking while aimed silent. One step per 2.3 / 1.9 / 1.1 m. Landing thump from a fall at ≥ 4 m/s. The wire has no grounded flag, so remote players count as grounded when |vy| < 0.5.
-- **Your own** gunshots, reloads (clicks timed over `reloadSec`), melee whoosh and footsteps (×0.45) come from prediction and are not positional.
+- **Your own** gunshots, reloads (clicks timed over `reloadSec`), melee whoosh, throw swish and footsteps (×0.45) come from prediction and are not positional.
+- **Throwables** (v11, positional, from the snapshot projectile list when the interpolated view reaches it): another player's throw swish (15 m), a grenade sticking (thunk + short armed beep, 20 m), the explosion (inverse falloff from 10 m), a knife thud when it sticks or hits a player (15 m). Yours too, once they're out in the world. Explosions also flash and shake the camera within 8 m (see [08](08-weapons.md)).
 - Not built yet: remote melee (needs a protocol bit), weapon swap, and the non-positional cues (hit tick, shield break, heartbeat, countdown, match sting).
 
 ## Text chat (D154)

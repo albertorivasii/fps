@@ -48,6 +48,8 @@ function toEntry(s: PlayerState, own: boolean): SnapshotPlayer {
           pistolReserve: w.pistolAmmo.reserve,
           slideTicks: s.slideTicks,
           slideCooldownTicks: s.slideCooldownTicks,
+          grenades: w.grenades,
+          knives: w.knives,
         }
       : undefined,
   };

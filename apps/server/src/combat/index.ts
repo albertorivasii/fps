@@ -1,9 +1,13 @@
 // Track D: server combat. Plugs into the room only through RoomHooks (no edits to the tick loop).
 // - onWeaponStep: lag-compensated hitscan and melee, damage, hitConfirm/damaged/kill events, stats.
-// - afterTick: shield regen, pickups, health packs, drop despawn, then record lag-comp history.
+// - afterTick: thrown projectiles (grenade blasts, knife hits), shield regen, pickups, health packs,
+//   drop despawn, then record lag-comp history.
 // - drops: snapshot entries. pickups: which map weapon pickups and health packs are on their pad.
+// - projectiles: the live thrown grenades and knives (v11).
 // Match rules (scoring, respawn timers, phases) belong to track E, reached through `onKill`.
 import {
+  bodyZoneMultiplier,
+  KNIFE,
   damageAtRange,
   applyDamage,
   eyePos,
@@ -11,7 +15,6 @@ import {
   MELEE,
   regenShield,
   TICK_DT,
-  weaponStats,
 } from '@game/shared';
 import type {
   KillWeapon,
@@ -19,6 +22,7 @@ import type {
   PlayerState,
   ShotFired,
   SnapshotDrop,
+  SnapshotProjectile,
   V3,
   WeaponStepResult,
   InputCmd,
@@ -28,6 +32,8 @@ import type { RoomPlayer } from '../room/registry';
 import { DropManager } from './drops';
 import { WeaponPickups } from './pickups';
 import { HealthPacks } from './healthPacks';
+import { ProjectileManager } from './projectiles';
+import type { ProjectileEvent } from './projectiles';
 import { HitboxHistory, rewindTick } from './history';
 import { resolveHitscan, resolveMelee, yawToward } from './hitscan';
 import type { ShotHit, Target } from './hitscan';
@@ -37,6 +43,15 @@ import type { CombatStats } from './stats';
 export { DropManager } from './drops';
 export { WeaponPickups, pickupRespawnTicks } from './pickups';
 export { HealthPacks, HEALTH_PACK_RESPAWN_TICKS } from './healthPacks';
+export {
+  ProjectileManager,
+  blastDamage,
+  blastHits,
+  GRENADE_FUSE_TICKS,
+  GRENADE_MAX_FLIGHT_TICKS,
+  KNIFE_STUCK_TICKS,
+} from './projectiles';
+export type { Projectile, ProjectileEvent, BlastHit } from './projectiles';
 export { HitboxHistory, rewindTick, MAX_REWIND_TICKS, HISTORY_TICKS } from './history';
 export { resolveHitscan, resolveMelee, yawToward, MAX_SHOT_DISTANCE } from './hitscan';
 export type { CombatStats } from './stats';
@@ -60,6 +75,7 @@ export class Combat {
   readonly dropManager = new DropManager();
   readonly pickups = new WeaponPickups();
   readonly healthPacks = new HealthPacks();
+  readonly projectiles = new ProjectileManager();
   private readonly book = new StatsBook();
   readonly hooks: Required<RoomHooks>;
 
@@ -70,6 +86,7 @@ export class Combat {
       afterTick: (room, tick) => this.afterTick(room, tick),
       drops: () => this.drops(),
       pickups: (room, tick) => this.pickupBits(room, tick),
+      projectiles: () => this.projectileSnapshot(),
     };
   }
 
@@ -83,10 +100,15 @@ export class Combat {
   forget(id: PlayerId): void {
     this.history.forget(id);
     this.dropManager.forget(id);
+    this.projectiles.forget(id);
   }
-  /** Match start and end: no drops, and every map weapon pickup back on its pad. */
+  /**
+   * Match start and end: no drops, no thrown projectiles, and every map weapon pickup back on its
+   * pad.
+   */
   clearDrops(): void {
     this.dropManager.clear();
+    this.projectiles.clear();
     this.pickups.reset();
     this.healthPacks.reset();
   }
@@ -100,6 +122,11 @@ export class Combat {
 
   drops(): SnapshotDrop[] {
     return this.dropManager.snapshot();
+  }
+
+  /** Snapshot entries for thrown projectiles (v11). Call once per broadcast (drops ended ones). */
+  projectileSnapshot(): SnapshotProjectile[] {
+    return this.projectiles.snapshot();
   }
 
   /** Living targets other than `shooter`, with hitboxes rewound to `atTick`. */
@@ -120,6 +147,7 @@ export class Combat {
     input: InputCmd,
     tick: number,
   ): void {
+    if (result.thrown) this.projectiles.spawn(player.state, result.thrown, tick);
     if (result.shots.length === 0 && !result.melee) return;
     const at = rewindTick(input.renderTick, tick);
     const s = player.state;
@@ -165,8 +193,7 @@ export class Combat {
       room,
       shooter,
       hit,
-      damageAtRange(shot.weapon, hit.dist) *
-        (hit.legshot ? (weaponStats(shot.weapon).legMultiplier ?? 1) : 1),
+      damageAtRange(shot.weapon, hit.dist) * bodyZoneMultiplier(shot.weapon, hit),
       shot.weapon,
       tick,
       shot.origin,
@@ -239,18 +266,22 @@ export class Combat {
     const r = applyDamage(victim, { base, weapon, tick }, hit.headshot);
     if (r.dealt <= 0) return 0;
 
-    this.book.row(attacker.id).damageDealt += r.dealt;
-    room.sendEvent(attacker.id, {
-      kind: 'hitConfirm',
-      targetId: victim.id,
-      damage: Math.round(r.dealt),
-      headshot: hit.headshot,
-      killed: r.killed,
-    });
+    // Your own grenade: no hit marker, no damage or kill credit; the death still counts.
+    const self = attacker.id === victim.id;
+    if (!self) {
+      this.book.row(attacker.id).damageDealt += r.dealt;
+      room.sendEvent(attacker.id, {
+        kind: 'hitConfirm',
+        targetId: victim.id,
+        damage: Math.round(r.dealt),
+        headshot: hit.headshot,
+        killed: r.killed,
+      });
+    }
     room.sendEvent(victim.id, { kind: 'damaged', fromDir: yawToward(victim.pos, from) });
 
     if (r.killed) {
-      this.book.row(attacker.id).kills += 1;
+      if (!self) this.book.row(attacker.id).kills += 1;
       this.book.row(victim.id).deaths += 1;
       this.dropManager.dropOnDeath(room.world, victim, tick);
       const kill: KillReport = {
@@ -272,9 +303,39 @@ export class Combat {
     return r.dealt;
   }
 
+  /** Applies a grenade blast or a knife hit through the normal damage path (shields first). */
+  private projectileEvent(room: Room, ev: ProjectileEvent, tick: number): void {
+    const owner = room.players.get(ev.ownerId)?.state;
+    if (!owner) return;
+    if (ev.type === 'explode') {
+      for (const h of ev.hits)
+        this.hit(
+          room,
+          owner,
+          { targetId: h.id, headshot: false, dist: h.dist },
+          h.damage,
+          'grenade',
+          tick,
+          ev.pos,
+        );
+    } else if (ev.type === 'knifeHit') {
+      this.hit(
+        room,
+        owner,
+        { targetId: ev.victimId, headshot: false, dist: ev.dist },
+        KNIFE.damage,
+        'knife',
+        tick,
+        ev.pos,
+      );
+    }
+  }
+
   afterTick(room: Room, tick: number): void {
     const states: PlayerState[] = [];
     for (const p of room.players.values()) states.push(p.state);
+    for (const ev of this.projectiles.update(room.world, states, tick, room.map))
+      this.projectileEvent(room, ev, tick);
     for (const s of states) regenShield(s, tick, TICK_DT);
     this.dropManager.update(states, tick);
     this.pickups.update(room.map, states, tick);

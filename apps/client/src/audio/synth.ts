@@ -325,6 +325,66 @@ export function synthHeal(sr: number): Float32Array {
   return finish(out, 0.6, sr);
 }
 
+/** Throw (v11): a short, bright swish, quicker than the melee whoosh. */
+export function synthThrow(sr: number): Float32Array {
+  const dur = 0.18;
+  const n = Math.round(dur * sr);
+  const src = noise(n, 600);
+  const out = new Float32Array(n);
+  let y1 = 0;
+  let y2 = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / n;
+    const env = Math.sin(Math.PI * Math.min(1, t * 1.4)) ** 2 * (1 - t);
+    const a = coef(700 + 3800 * env, sr);
+    y1 += a * (src[i]! - y1);
+    y2 += a * (y1 - y2);
+    out[i] = (y1 - y2 * 0.6) * env;
+  }
+  return finish(out, 0.6, sr);
+}
+
+/** Sticky grenade sticking: a dull thunk, then a short high beep (it's armed). */
+export function synthStick(sr: number): Float32Array {
+  const dur = 0.32;
+  const n = Math.round(dur * sr);
+  const out = new Float32Array(n);
+  addDecay(out, lowpass(noise(n, 700), 500, sr, 2), sr, 5, 0.03);
+  addThump(out, sr, 0.9, 180, 90, 0.01, 0.05);
+  const at = 0.14;
+  for (let i = Math.round(at * sr); i < n; i++) {
+    const t = i / sr - at;
+    if (t > 0.09) break;
+    const env = Math.min(1, t / 0.004) * Math.min(1, (0.09 - t) / 0.01);
+    out[i]! += Math.sin(2 * Math.PI * 2400 * t) * 0.35 * env;
+  }
+  return finish(out, 0.7, sr);
+}
+
+/** Grenade explosion: a hard crack, a deep pitch-dropping boom and a long rumbling tail. */
+export function synthExplosion(sr: number): Float32Array {
+  const dur = 1.1;
+  const n = Math.round(dur * sr);
+  const out = new Float32Array(n);
+  addDecay(out, highpass(noise(n, 800), 1500, sr), sr, 1.2, 0.012);
+  addDecay(out, lowpass(noise(n, 801), 900, sr, 2), sr, 5, 0.12);
+  addThump(out, sr, 1.6, 120, 32, 0.08, 0.35);
+  addDecay(out, lowpass(noise(n, 802), 220, sr, 2), sr, 9, 0.45, 0.03, 0.05);
+  drive(out, 2.2);
+  return finish(out, 0.95, sr);
+}
+
+/** Knife hit: a short wet thud with a little tick of the blade. */
+export function synthKnifeHit(sr: number): Float32Array {
+  const dur = 0.2;
+  const n = Math.round(dur * sr);
+  const out = new Float32Array(n);
+  addDecay(out, lowpass(noise(n, 900), 350, sr, 2), sr, 8, 0.03);
+  addThump(out, sr, 0.8, 140, 70, 0.012, 0.04);
+  addDecay(out, bandpass(noise(n, 901), 2500, 7000, sr), sr, 0.5, 0.006);
+  return finish(out, 0.7, sr);
+}
+
 /** Renders every sound at sample rate `sr`. */
 export function synthAll(sr: number): Record<SoundId, Float32Array> {
   return {
@@ -345,5 +405,9 @@ export function synthAll(sr: number): Record<SoundId, Float32Array> {
     whoosh: synthWhoosh(sr),
     slide: synthSlide(sr),
     heal: synthHeal(sr),
+    throw: synthThrow(sr),
+    stick: synthStick(sr),
+    explosion: synthExplosion(sr),
+    knifeHit: synthKnifeHit(sr),
   };
 }

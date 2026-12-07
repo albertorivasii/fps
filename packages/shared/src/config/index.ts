@@ -5,3 +5,4 @@ export * from './weapons';
 export * from './match';
 export * from './colors';
 export * from './chat';
+export * from './throwables';

@@ -1,6 +1,6 @@
 # 08 — Weapons
 
-**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), or SMG (short). Everyone also carries a Pistol and can melee. All guns are hitscan. Headshots multiply damage, a body shot from the sniper kills, and a melee hit removes 100 HP (a full shield and half the health).
+**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), or SMG (short). Everyone also carries a Pistol, can melee, and spawns with one sticky grenade and one throwing knife (see Throwables below). All guns are hitscan. Headshots multiply damage, a sniper shot from the bottom of the chest up kills, and a melee hit removes 100 HP (a full shield and half the health).
 
 ## Stat table (`packages/shared/src/config/weapons.ts`)
 
@@ -13,8 +13,8 @@ Targets are 150 HP (50 shield + 100 health).
 | Fire interval | 1.10 s | 100 ms (600 RPM) | 66.7 ms (900 RPM) | 150 ms max (400 RPM) |
 | Body damage | 250 | 34 (D168) | 40 (D161) | 30 |
 | Headshot multiplier | ×1.0 (already lethal) | ×1.5 | ×1.4 | ×1.5 |
-| Leg multiplier (below the waist) | ×0.5 (125: two shots) | ×1.0 | ×1.0 | ×1.0 |
-| Shots to kill (body / head) | 1 / 1 (legs 2) | 5 / 3 (5 body at every range) | 4 / 3 | 5 / 4 |
+| Lower-body multiplier (below the chest) | ×0.5 (125: two shots) | ×1.0 | ×1.0 | ×1.0 |
+| Shots to kill (body / head) | 1 / 1 (below the chest 2) | 5 / 3 (5 body at every range) | 4 / 3 | 5 / 4 |
 | TTK at full damage (body / head) | instant | 400 / 200 ms | 200 / 133 ms | 600 / 450 ms |
 | Damage falloff | none | 100% to 30 m → 90% at 60 m (D168; D167 85%, was 70%) | 100% to 10 m → 50% at 22 m (D168; was 55% at 25 m) | 100% to 15 m → 60% at 35 m |
 | Magazine | 5 | 30 | 32 | 12 |
@@ -90,8 +90,8 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 
 | Weapon | Range | Zone | Ideal | Controlled | No control |
 |---|---|---|---|---|---|
-| Sniper | 5–30 m | body / head | 1 shot | instant (after the 0.4 s ADS) | instant |
-| Sniper | 50 m | body / head | 1 shot | instant / 1.10 (4.40) | same |
+| Sniper | 5–30 m | chest / head | 1 shot | instant (after the 0.4 s ADS) | instant |
+| Sniper | 50 m | chest / head | 1 shot | instant / 1.10 (4.40) | same |
 | AR | 5 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 0.20 |
 | AR | 15 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 0.20 |
 | AR | 30 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 5.32 |
@@ -114,9 +114,18 @@ Re-measured after D168 (AR 34 with a 90% falloff floor, SMG 40 falling to 50% at
 - **AR recoil:** it recovered 25% while firing (`recoilRecoverWhileFiringFrac`; now 0, with a smaller kick instead).
 - **Semi-auto and bolt:** a click up to 100 ms before ready fires on the ready tick (`HANDLING.fireBufferSec`). Pistol tapping reaches the full 400 RPM.
 
-## Leg hits and the sniper (D146)
+## Body zones and the sniper (D146, s12)
 
-A body hit whose impact point is below the waist is a **leg hit**: 0.85 m above the feet standing, 0.45 m crouched (`HITBOX.*.legTop`). Each weapon has a `legMultiplier` (default 1). Only the sniper sets it: ×0.5, so 125 damage, which takes two shots on a full 150 HP player. From the waist up it still kills in one. The sniper's ADS time is 0.4 s (was 0.5 s).
+The body capsule has two zone lines, measured from the feet at the bullet's impact point (`HITBOX.*`):
+
+| Line | Standing | Crouched | Weapon field (default 1) |
+|---|---|---|---|
+| `chestBottom`: bottom of the rib cage | 1.12 m | 0.62 m | `lowerBodyMultiplier`: body hits below it (stomach, hips, legs) |
+| `legTop`: the waist | 0.85 m | 0.45 m | `legMultiplier`: body hits below it (legs) |
+
+The chest line sits 45% of the way from the waist to the shoulders (`bodyTop`) in both stances. A weapon may set either field; the lowest zone a hit is in that the weapon sets wins (`bodyZoneMultiplier` in `sim/damage.ts`, applied by the server on top of falloff). Head hits never take a zone multiplier.
+
+**Sniper (s12, was legs only in D146):** `lowerBodyMultiplier` ×0.5. From the bottom of the chest up (chest, shoulders, head) one shot kills a full 150 HP player; stomach, hips and legs take 125, so two shots. No other gun sets a zone, so AR, SMG, pistol and shotgun do the same damage anywhere on the body. The hit marker and kill feed come from the server's `hitConfirm` / `kill` events, so the client needs no zone logic (no protocol change). The sniper's ADS time is 0.4 s (D146, was 0.5 s).
 
 **Reloading (D146).** Every gun starts reloading by itself as soon as the magazine can't fire, as long as you aren't sprinting. If you run dry and sprint, it starts on the tick the sprint ends. The SMG (`reloadWhileSprinting`) can start and finish a reload while sprinting; the other guns still cancel a reload when you sprint.
 
@@ -162,3 +171,26 @@ A centred blast always kills to 10 m; an edge-of-body blast does at least 126 to
 The kill line is tuned against **150** total HP (shields are being cut to 50). The tests read the limit from `TOTAL_HP` and cap it at 150, so they hold before and after that change. With today's 200 HP the guaranteed kill ends at about 4 m.
 
 **Feedback.** One blast counts as one shot fired and, if any pellet lands, one hit, for accuracy stats. Each victim gets one `damaged` event and the shooter one `hitConfirm` per victim with the summed damage: never one message per pellet.
+
+## Throwables (sticky grenade, throwing knife)
+
+Every life starts with **1 sticky grenade and 1 throwing knife** (`GRENADE.perLife`, `KNIFE.perLife` in `config/throwables.ts`). Nothing resupplies them during a life: no pickup, drop or health pack gives more. They are thrown on the key press (G grenade, F knife; pad LB / D-pad right; buttons 12–13 in protocol v11) and the server simulates the flight; the client only predicts the count going down and the whoosh.
+
+**Throwing.** From the eye, along the aim (view + recoil, the crosshair), at the kind's speed plus **half the thrower's velocity**. Not while dead, on a ladder or mantling, and not within **0.15 s** of another throw (`THROW.cooldownSec`). A throw **cancels a reload** (ammo kept, like a swap) and the gun can't fire for the same 0.15 s; sprinting, aiming and swapping don't block it. Throwing ends spawn protection, like firing. Both keys on one tick: the grenade goes.
+
+**Flight (server, 60 Hz).** Gravity 9.81 m/s² × the kind's multiplier, then the segment moved this tick is swept against the map (a Rapier raycast) and against every other living player's current hitboxes grown by 0.1 m (no lag compensation for projectiles). The thrower's own hitboxes are never hit. The snapshot carries each live projectile (protocol v11, [04](04-protocol.md)); clients interpolate them like drops.
+
+| | Sticky grenade | Throwing knife |
+|---|---|---|
+| Speed | 18 m/s | 30 m/s |
+| Gravity | ×1 | ×0.5 (flatter arc) |
+| Hit radius vs players | 0.1 m | 0.1 m |
+| On a player | sticks to them at the hit point and rides along | **kills** (any body part; goes through the shield), then is gone |
+| On the map | sticks where it hit | sticks for **20 s**; only its thrower takes it back by walking within **1.2 m** (+1 knife, never over 1) |
+| Timer | explodes **1.6 s** after it sticks; **4 s** after the throw if it never touches anything | removed after 5 s in the air (thrown off the map) |
+
+**Explosion.** Radius **5 m**: **200** damage within 1.5 m, falling in a line to **20** at 5 m, nothing beyond. The distance is measured to the nearest point of the target's body core (bottom of the body capsule to the head centre). The map blocks it: a target takes nothing when both the line from the blast to their body centre **and** the line to their head are blocked (so a head over a low wall still gets hit). The player a grenade is stuck to **always dies** (`GRENADE.stuckDamage` 1000). Damage goes through `applyDamage` (shield first) with no headshot multiplier; spawn protection still protects. The thrower can hurt and kill themselves: that's a death with no kill, no damage credit and no hit marker (FFA never scores a suicide). A grenade stuck to a player who dies of something else stays where they fell; one stuck to a player who leaves stays in place; a thrower who leaves takes their projectiles with them. Everything thrown is cleared at match start and end. At most 48 projectiles exist at once (the oldest stuck knife goes first).
+
+**Kill feed:** `Killer [Grenade] Victim`, `Killer [Knife] Victim` (kill event `weapon` is `grenade` / `knife`).
+
+**Feedback (client).** Grenade: a small dark-green sphere that blinks red once stuck; knife: a 2-box blade and handle that tumbles in flight. Explosion: an additive flash sphere growing to 2.6 m and fading over **0.4 s**, a point-light pulse (Medium and High; the light is always in the scene at intensity 0, so no shader recompiles), and camera shake for the local player within **8 m** (stronger closer). Sounds (synthesized): throw swish, stick thunk + armed beep, explosion, knife thud (stuck in a wall or hitting a player). While a grenade is stuck to you the HUD says "Sticky grenade on you!". The offline sandbox doesn't simulate projectiles.

@@ -5,6 +5,8 @@ import type { InputCmd } from '@game/shared';
 import { DEFAULT_BINDINGS, indexBindings } from './bindings';
 import type { Action, Bindings } from './bindings';
 import { GAMEPAD } from './gamepadConfig';
+import { DEFAULT_PAD_BINDINGS } from './padBindings';
+import type { PadBindings } from './padBindings';
 
 /** Controller feel settings (doc 11 "Controller"). Invert Y is the shared `invertY`. */
 export interface PadSettings {
@@ -34,6 +36,8 @@ export interface InputSettings {
   crouchMode: 'hold' | 'toggle';
   bindings: Bindings;
   pad: PadSettings;
+  /** Controller buttons (padBindings.ts); sticks are fixed. */
+  padBindings: PadBindings;
 }
 
 export const DEFAULT_INPUT_SETTINGS: InputSettings = {
@@ -44,6 +48,7 @@ export const DEFAULT_INPUT_SETTINGS: InputSettings = {
   crouchMode: 'hold',
   bindings: DEFAULT_BINDINGS,
   pad: DEFAULT_PAD_SETTINGS,
+  padBindings: DEFAULT_PAD_BINDINGS,
 };
 
 export const DEG_PER_COUNT = 0.022;
@@ -71,6 +76,8 @@ const ACTION_BUTTON: Partial<Record<Action, number>> = {
   selectPrimary: Button.SelectPrimary,
   selectPistol: Button.SelectPistol,
   selectSpecial: Button.SelectSpecial,
+  throwGrenade: Button.ThrowGrenade,
+  throwKnife: Button.ThrowKnife,
 };
 
 /** Wraps an angle to (-PI, PI]. */

@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { Button, hasButton } from '@game/shared';
-import { PadMapper, buttonEdges, radialDeadzone, readButtons } from './gamepad';
+import { PadCapture, PadMapper, buttonEdges, radialDeadzone, readButtons } from './gamepad';
 import type { GamepadLike } from './gamepad';
 import { GAMEPAD, PadAxis, PadButton } from './gamepadConfig';
 import { pickGamepad } from './gamepadDriver';
 import { InputState } from './inputState';
+import {
+  DEFAULT_PAD_BINDINGS,
+  clonePadBindings,
+  isBindablePadButton,
+  rebindPad,
+} from './padBindings';
+import type { PadAction } from './padBindings';
 
 /** A fake standard-mapping pad: `down` lists pressed buttons, `values` analog values (triggers). */
 function pad(
@@ -331,5 +338,159 @@ describe('PadMapper', () => {
     const { cmd } = frame(m, s, null);
     expect(cmd.buttons).toBe(0);
     expect(cmd.moveZ).toBe(0);
+  });
+});
+
+describe('PadMapper with custom bindings', () => {
+  /** InputState with the default layout changed by `edits` (applied in order through rebindPad). */
+  const custom = (...edits: [PadAction, number][]) => {
+    let b = DEFAULT_PAD_BINDINGS;
+    for (const [a, btn] of edits) b = rebindPad(b, a, btn);
+    return new InputState({ padBindings: b });
+  };
+
+  it('a rebound action follows its new button; the swapped one takes the old', () => {
+    const m = new PadMapper();
+    const s = custom(['jump', PadButton.B]);
+    frame(m, s, pad());
+    const b = frame(m, s, pad([PadButton.B])).cmd.buttons;
+    expect(hasButton(b, Button.Jump)).toBe(true);
+    expect(hasButton(b, Button.Crouch)).toBe(false);
+    frame(m, s, pad());
+    expect(hasButton(frame(m, s, pad([PadButton.A])).cmd.buttons, Button.Crouch)).toBe(true);
+  });
+
+  it('settings changes apply on the next frame', () => {
+    const m = new PadMapper();
+    const s = new InputState();
+    frame(m, s, pad());
+    s.updateSettings({ padBindings: rebindPad(DEFAULT_PAD_BINDINGS, 'fire', PadButton.R3) });
+    expect(hasButton(frame(m, s, pad([PadButton.R3])).cmd.buttons, Button.Fire)).toBe(true);
+    frame(m, s, pad());
+    expect(hasButton(frame(m, s, pad([PadButton.RT])).cmd.buttons, Button.Fire)).toBe(false);
+  });
+
+  it('sprint toggles on whatever button it is bound to, and ends on the rebound aim', () => {
+    const m = new PadMapper();
+    const s = custom(['sprint', PadButton.LB], ['ads', PadButton.R3]);
+    const fwd = stick(0, -1);
+    frame(m, s, pad([], fwd));
+    // L3 does nothing now.
+    expect(hasButton(frame(m, s, pad([PadButton.L3], fwd)).cmd.buttons, Button.Sprint)).toBe(false);
+    frame(m, s, pad([], fwd));
+    frame(m, s, pad([PadButton.LB], fwd));
+    expect(hasButton(frame(m, s, pad([], fwd)).cmd.buttons, Button.Sprint)).toBe(true);
+    // LT no longer aims, so it doesn't end the sprint; the new aim button does.
+    expect(hasButton(frame(m, s, pad([PadButton.LT], fwd)).cmd.buttons, Button.Sprint)).toBe(true);
+    const aim = frame(m, s, pad([PadButton.R3], fwd)).cmd.buttons;
+    expect(hasButton(aim, Button.Sprint)).toBe(false);
+    expect(hasButton(aim, Button.Ads)).toBe(true);
+  });
+
+  it('crouch-to-slide works from the rebound crouch button', () => {
+    const m = new PadMapper();
+    const s = custom(['crouch', PadButton.R3]);
+    const fwd = stick(0, -1);
+    frame(m, s, pad([], fwd));
+    frame(m, s, pad([PadButton.L3], fwd));
+    const slide = frame(m, s, pad([PadButton.R3], fwd)).cmd.buttons;
+    expect(hasButton(slide, Button.Crouch)).toBe(true);
+    expect(hasButton(slide, Button.Sprint)).toBe(true);
+    expect(hasButton(frame(m, s, pad([PadButton.R3], fwd)).cmd.buttons, Button.Sprint)).toBe(false);
+  });
+
+  it('reload + interact moved together keep press-reload / hold-interact', () => {
+    const m = new PadMapper();
+    const s = custom(['interact', PadButton.LB], ['reload', PadButton.LB]);
+    frame(m, s, pad());
+    const first = frame(m, s, pad([PadButton.LB])).cmd.buttons;
+    expect(hasButton(first, Button.Reload)).toBe(true);
+    expect(hasButton(first, Button.Interact)).toBe(true);
+    const held = frame(m, s, pad([PadButton.LB])).cmd.buttons;
+    expect(hasButton(held, Button.Reload)).toBe(false);
+    expect(hasButton(held, Button.Interact)).toBe(true);
+    // X is free now.
+    frame(m, s, pad());
+    expect(frame(m, s, pad([PadButton.X])).cmd.buttons).toBe(0);
+  });
+
+  it('a split reload still sends one tick per press', () => {
+    const m = new PadMapper();
+    const s = custom(['reload', PadButton.Down]);
+    frame(m, s, pad());
+    expect(hasButton(frame(m, s, pad([PadButton.Down])).cmd.buttons, Button.Reload)).toBe(true);
+    expect(hasButton(frame(m, s, pad([PadButton.Down])).cmd.buttons, Button.Reload)).toBe(false);
+    // X now only interacts.
+    frame(m, s, pad());
+    const x = frame(m, s, pad([PadButton.X])).cmd.buttons;
+    expect(hasButton(x, Button.Interact)).toBe(true);
+    expect(hasButton(x, Button.Reload)).toBe(false);
+  });
+
+  it('newly bound select slots work from the D-pad', () => {
+    const m = new PadMapper();
+    const s = custom(['selectPistol', PadButton.Left]);
+    frame(m, s, pad());
+    expect(hasButton(frame(m, s, pad([PadButton.Left])).cmd.buttons, Button.SelectPistol)).toBe(
+      true,
+    );
+    expect(hasButton(frame(m, s, pad([PadButton.Left])).cmd.buttons, Button.SelectPistol)).toBe(
+      false,
+    );
+  });
+
+  it('Start stays the menu even if bindings name it', () => {
+    const m = new PadMapper();
+    const b = clonePadBindings(DEFAULT_PAD_BINDINGS);
+    b.fire = [PadButton.Start]; // only possible by bypassing rebindPad / sanitize
+    const s = new InputState({ padBindings: b });
+    frame(m, s, pad());
+    const { r, cmd } = frame(m, s, pad([PadButton.Start]));
+    expect(r.start).toBe(true);
+    expect(cmd.buttons).toBe(0);
+  });
+});
+
+describe('PadCapture', () => {
+  const cap = (timeout = 5000) => new PadCapture(isBindablePadButton, timeout);
+
+  it('returns the first fresh press', () => {
+    const c = cap();
+    expect(c.update(pad(), 0).kind).toBe('pending');
+    expect(c.update(pad([PadButton.LB]), 16)).toEqual({ kind: 'button', button: PadButton.LB });
+    // Done: stays done.
+    expect(c.update(pad([PadButton.A]), 32)).toEqual({ kind: 'button', button: PadButton.LB });
+  });
+
+  it('counts a trigger past the threshold as a button', () => {
+    const c = cap();
+    c.update(pad(), 0);
+    expect(c.update(pad([], undefined, { [PadButton.LT]: 0.1 }), 16).kind).toBe('pending');
+    expect(c.update(pad([], undefined, { [PadButton.LT]: 0.6 }), 32)).toEqual({
+      kind: 'button',
+      button: PadButton.LT,
+    });
+  });
+
+  it('ignores a button already down when it starts until it is pressed again', () => {
+    const c = cap();
+    expect(c.update(pad([PadButton.A]), 0).kind).toBe('pending');
+    expect(c.update(pad([PadButton.A]), 16).kind).toBe('pending');
+    c.update(pad(), 32);
+    expect(c.update(pad([PadButton.A]), 48)).toEqual({ kind: 'button', button: PadButton.A });
+  });
+
+  it('Start cancels; Home is ignored', () => {
+    const c = cap();
+    c.update(pad(), 0);
+    expect(c.update(pad([16]), 16).kind).toBe('pending');
+    expect(c.update(pad([PadButton.Start]), 32).kind).toBe('cancel');
+  });
+
+  it('times out', () => {
+    const c = cap(5000);
+    c.update(null, 1000);
+    expect(c.update(null, 5999).kind).toBe('pending');
+    expect(c.update(pad(), 6000).kind).toBe('cancel');
   });
 });

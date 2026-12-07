@@ -1,5 +1,6 @@
 // Weapon, melee, ammo, and drop tuning (docs 08 and 09). The runtime source of truth.
 // If you change a number here, update the doc in the same commit.
+import type { ThrowableKind } from './throwables';
 
 /** Primary classes a player can pick (D19). Wire index = position in this array. */
 export const CLASS_IDS = ['sniper', 'ar', 'smg'] as const;
@@ -22,8 +23,12 @@ export const SPECIAL_WEAPON: SpecialWeaponId = 'shotgun';
 export const DROP_WEAPON_IDS = [...CLASS_IDS, ...SPECIAL_WEAPON_IDS] as const;
 export type DropWeaponId = (typeof DROP_WEAPON_IDS)[number];
 
-/** What can appear as the cause of a kill. */
-export type KillWeapon = WeaponId | 'melee';
+/** What can appear as the cause of a kill: a gun, melee, or (v11) a throwable. */
+export type KillWeapon = WeaponId | 'melee' | ThrowableKind;
+
+/** True for the guns in `WEAPONS` (not melee or a throwable). */
+export const isWeaponId = (w: string): w is WeaponId =>
+  (WEAPON_IDS as readonly string[]).includes(w);
 
 export const DEFAULT_CLASS: ClassId = 'ar'; // doc 06: "Everyone picks a class in the lobby (default: AR)"
 
@@ -45,8 +50,16 @@ export interface WeaponStats {
   fireIntervalSec: number;
   bodyDamage: number;
   headMultiplier: number;
-  /** Damage multiplier for leg hits (below the waist, D146). Omitted = 1. */
+  /**
+   * Body damage zones (lines in `HITBOX`, measured from the feet; see `bodyZoneMultiplier`).
+   * `legMultiplier`: body hits below the waist (`legTop`). Omitted = 1.
+   */
   legMultiplier?: number;
+  /**
+   * Body hits below the bottom of the chest (`chestBottom`): stomach, hips and legs (s12). Omitted = 1.
+   * When both are set, `legMultiplier` wins below the waist.
+   */
+  lowerBodyMultiplier?: number;
   falloff: Falloff | null;
   magSize: number;
   spareMags: number;
@@ -97,9 +110,9 @@ export const WEAPONS = {
     role: 'long',
     fireMode: 'bolt',
     fireIntervalSec: 1.1,
-    bodyDamage: 250, // one shot from the waist up (150 HP)
+    bodyDamage: 250, // one shot from the bottom of the chest up (150 HP)
     headMultiplier: 1.0,
-    legMultiplier: 0.5, // 125 to the legs: two shots (D146)
+    lowerBodyMultiplier: 0.5, // 125 below the chest (stomach, hips, legs): two shots (s12; D146 legs only)
     falloff: null,
     magSize: 5,
     spareMags: 3,
