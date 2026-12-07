@@ -56,11 +56,12 @@ The rules below are what the numbers above are for. `movement.test.ts` checks ea
 
 The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of top speed lost). It takes the larger of the two, never their sum, and recovers at `slowRecoverPerSec` on every step. It is not sent in snapshots: the client predicts it, and a wrong value heals itself as it decays.
 
-## Slide (D158–D160)
+## Slide (D158–D160, D166)
 - **Start:** a crouch *press* while you were sprinting last tick, on the ground, not on a ladder, at ≥ `slideMinSpeed` 6.375 m/s (85% of sprint, so the sniper qualifies), and off cooldown.
-- **Entry:** +1.5 m/s along your velocity, capped at 9 m/s. Crouch capsule and hitboxes; sprint off.
-- **During:** speed drops by 7 m/s² (9 → 2.75 m/s in about 0.9 s); steering at most 40°/s. Firing works as normal (crouch + moving spread).
-- **Ends** (then a 1 s cooldown): below 2.75 m/s, after 1 s, crouch released (you stand if there's room), leaving the ground, mantling, or jumping. A slide-jump keeps the slide speed and stands you up. In crouch-toggle mode it ends on the next toggle press.
+- **Entry:** +2 m/s along your velocity, capped at 9.5 m/s (D166; was 1.5 / 9). Crouch capsule and hitboxes; sprint off.
+- **During:** crouch doesn't need to be held. Speed drops by 4.5 m/s² (9.5 → 2.75 m/s in 1.5 s, about **9 m** from a full sprint; D166, was 7 m/s², about 0.9 s and 5 m); steering at most 40°/s. Firing works as normal (crouch + moving spread).
+- **Ends** (then a 1 s cooldown): below 2.75 m/s, after 1.6 s, leaving the ground, mantling, or jumping. A slide-jump keeps the slide speed and stands you up. When it ends on its own you stay crouched only if crouch is held.
+- **Slide cancel (D166):** press crouch again during the slide: you stand up (if there's room) at sprint speed. In crouch-toggle mode a crouch press while sprinting forward is sent as a one-tick press instead of flipping the toggle, so the first press slides, the second cancels, and you aren't left crouched.
 - **State:** `PlayerState.slideTicks` / `slideCooldownTicks`, sent in your own snapshot entry (protocol v9) for reconciliation. Numbers in `MOVEMENT.slide*`.
 - **Feedback:** FOV +5° and 3° camera roll, a 0.45 s synthesized scrape (heard from others to 16 m; remote slides are inferred from crouched + grounded + faster than 4.5 m/s), no footsteps while sliding. Remote avatars use the crouch pose.
 

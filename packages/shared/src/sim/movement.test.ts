@@ -677,7 +677,7 @@ describe('slide', () => {
     expect(sim.p.slideTicks).toBeGreaterThan(0);
   });
 
-  it('decays to crouch-walk speed in 0.7-1.0 s and leaves you crouched while crouch is held', () => {
+  it('decays to crouch-walk speed in 1.3-1.6 s and leaves you crouched while crouch is held', () => {
     const sim = sprinting();
     run(sim, 1, SLIDE, 0, FWD);
     const z0 = sim.p.pos.z;
@@ -689,11 +689,11 @@ describe('slide', () => {
       expect(hspeed(sim.p)).toBeLessThan(last); // always slowing
       last = hspeed(sim.p);
     }
-    expect(n / 60).toBeGreaterThan(0.7);
+    expect(n / 60).toBeGreaterThan(1.3);
     expect(n / 60).toBeLessThanOrEqual(MOVEMENT.slideMaxSec);
     expect(hspeed(sim.p)).toBeLessThan(MOVEMENT.slideEndSpeed);
     // Covered a good distance (a sprint covers 7.5 m/s; the slide averages more than walking).
-    expect(z0 - sim.p.pos.z).toBeGreaterThan(4);
+    expect(z0 - sim.p.pos.z).toBeGreaterThan(8.5); // about 9 m (D166)
     expect(sim.p.slideCooldownTicks).toBe(SLIDE_COOLDOWN_TICKS);
     // Still holding crouch and sprint: stays crouched, no stance flicker, crouch-walk speed.
     run(sim, 30, SLIDE, 0, FWD, (p) => expect(p.stance).toBe('crouch'));
@@ -712,14 +712,44 @@ describe('slide', () => {
     expect(slideOut(sim)).toBeLessThan(SLIDE_TICKS);
   });
 
-  it('releasing crouch ends the slide and stands you up', () => {
+  it('keeps sliding after crouch is released (D166)', () => {
     const sim = sprinting();
     run(sim, 10, SLIDE, 0, FWD);
+    run(sim, 20, SPRINT, 0, FWD); // crouch let go
     expect(sim.p.slideTicks).toBeGreaterThan(0);
+    expect(sim.p.stance).toBe('crouch');
+    // Ends on its own, then stands up because crouch isn't held.
+    slideOut(sim, SPRINT);
     run(sim, 1, SPRINT, 0, FWD);
+    expect(sim.p.stance).toBe('stand');
+  });
+
+  it('a second crouch press cancels the slide: stand up, keep the speed (D166)', () => {
+    const sim = sprinting();
+    run(sim, 10, SLIDE, 0, FWD);
+    run(sim, 5, SPRINT, 0, FWD);
+    const speed = hspeed(sim.p);
+    run(sim, 1, SLIDE, 0, FWD); // press again
     expect(sim.p.slideTicks).toBe(0);
     expect(sim.p.stance).toBe('stand');
     expect(sim.p.slideCooldownTicks).toBe(SLIDE_COOLDOWN_TICKS);
+    // Straight back to sprint speed: no crouch-speed drop (the ground cap trims the extra).
+    expect(hspeed(sim.p)).toBeGreaterThanOrEqual(MOVEMENT.sprintSpeed - 1e-6);
+    expect(hspeed(sim.p)).toBeLessThanOrEqual(speed);
+    // Keeps holding crouch + sprint after the cancel: stays standing and sprints.
+    run(sim, 20, SLIDE, 0, FWD);
+    expect(sim.p.stance).toBe('stand');
+    expect(sim.p.sprinting).toBe(true);
+  });
+
+  it('cancelling with crouch alone (toggle-mode pulse) also stands you up', () => {
+    const sim = sprinting();
+    run(sim, 1, SLIDE, 0, FWD);
+    run(sim, 10, 0, 0, FWD);
+    run(sim, 1, Button.Crouch, 0, FWD);
+    run(sim, 1, 0, 0, FWD);
+    expect(sim.p.slideTicks).toBe(0);
+    expect(sim.p.stance).toBe('stand');
   });
 
   it('steers only a little', () => {
@@ -764,8 +794,10 @@ describe('slide', () => {
     const sim = sprinting();
     run(sim, 1, SLIDE, 0, FWD);
     run(sim, 10, SLIDE, 0, FWD);
-    run(sim, 1, SPRINT, 0, FWD); // release: ends the slide, stand
+    run(sim, 1, SPRINT, 0, FWD);
+    run(sim, 1, SLIDE, 0, FWD); // second press: cancels the slide, stand
     expect(sim.p.slideCooldownTicks).toBe(SLIDE_COOLDOWN_TICKS);
+    run(sim, 1, SPRINT, 0, FWD);
     run(sim, 20, SPRINT, 0, FWD); // back to a full sprint, cooldown still running
     expect(sim.p.sprinting).toBe(true);
     expect(hspeed(sim.p)).toBeGreaterThan(MOVEMENT.slideMinSpeed);

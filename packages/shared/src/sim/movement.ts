@@ -367,12 +367,19 @@ export function stepMovement(
   const jumpHeld = hasButton(buttons, Button.Jump);
   const axes = moveAxes(input);
 
-  // Slide: press crouch while sprinting on the ground, fast enough, off cooldown. Releasing crouch or
-  // leaving the ground ends it (a jump ends it below, keeping the momentum).
+  // Slide: press crouch while sprinting on the ground, fast enough, off cooldown. The slide runs on
+  // its own after that (crouch needn't be held); a second crouch press cancels it (D166): you stand
+  // up if there's room and go straight back to sprint speed. Leaving the ground ends it (a jump ends it below,
+  // keeping the momentum).
   const crouchHeld = hasButton(buttons, Button.Crouch);
-  const crouchPressed = pressed(buttons, s.prevButtons, Button.Crouch);
-  if (s.slideTicks > 0 && (!crouchHeld || !s.grounded || s.ladder >= 0)) endSlide(s);
-  else if (
+  let crouchPressed = pressed(buttons, s.prevButtons, Button.Crouch);
+  let slideCancelled = false;
+  if (s.slideTicks > 0 && (!s.grounded || s.ladder >= 0)) endSlide(s);
+  else if (s.slideTicks > 0 && crouchPressed) {
+    endSlide(s);
+    slideCancelled = true;
+    crouchPressed = false; // the press was spent on the cancel, not on crouching
+  } else if (
     crouchPressed &&
     s.slideTicks <= 0 &&
     s.slideCooldownTicks <= 0 &&
@@ -390,6 +397,8 @@ export function stepMovement(
   const sprintHeld = hasButton(buttons, Button.Sprint);
   if (s.slideTicks > 0) {
     s.stance = 'crouch';
+  } else if (slideCancelled) {
+    standIfRoom(s, world);
   } else if (
     s.stance === 'stand' &&
     s.ladder < 0 &&
