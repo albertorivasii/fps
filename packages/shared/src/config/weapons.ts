@@ -120,9 +120,9 @@ export const WEAPONS = {
     role: 'medium',
     fireMode: 'auto',
     fireIntervalSec: 0.1, // 600 RPM
-    bodyDamage: 50, // S9 (was 30, D147): 3 body / 2 head (75) on 150 HP, exact to 30 m
+    bodyDamage: 45, // D167 (D161 50, D147 30): 4 body / 3 head (67.5) on 150 HP at any range
     headMultiplier: 1.5,
-    falloff: { startM: 30, endM: 60, minMult: 0.7 },
+    falloff: { startM: 30, endM: 60, minMult: 0.85 }, // D167 (was 0.7): 38.25 floor keeps 4 shots
     magSize: 30,
     spareMags: 3,
     reloadSec: 2.3,

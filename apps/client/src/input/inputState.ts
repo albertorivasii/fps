@@ -92,6 +92,8 @@ export class InputState {
   private latched = new Set<Action>();
   private adsToggled = false;
   private crouchToggled = false;
+  /** Toggle mode: a crouch press made while sprinting, sent as one tick of Crouch (D166). */
+  private crouchPulse = false;
   /** Extra look scale while aiming; set each frame by the camera (zoom ratio x ADS multiplier). */
   private lookScale = 1;
   /** Gamepad channel (input/gamepad.ts): actions held on the pad and the left stick, -1..1. */
@@ -134,8 +136,7 @@ export class InputState {
     for (const a of actions) {
       this.latched.add(a);
       if (a === 'ads' && this.settings.adsMode === 'toggle') this.adsToggled = !this.adsToggled;
-      if (a === 'crouch' && this.settings.crouchMode === 'toggle')
-        this.crouchToggled = !this.crouchToggled;
+      if (a === 'crouch') this.toggleCrouch();
     }
     return true;
   }
@@ -157,8 +158,21 @@ export class InputState {
     this.padHeld.add(action);
     this.latched.add(action);
     if (action === 'ads' && this.settings.adsMode === 'toggle') this.adsToggled = !this.adsToggled;
-    if (action === 'crouch' && this.settings.crouchMode === 'toggle')
-      this.crouchToggled = !this.crouchToggled;
+    if (action === 'crouch') this.toggleCrouch();
+  }
+
+  /**
+   * Toggle-mode crouch press. While sprinting it is a one-tick pulse (it starts or cancels a slide,
+   * D166) instead of flipping the toggle, so the sim sees a fresh press each time and the player
+   * isn't left latched in a crouch after the slide.
+   */
+  private toggleCrouch(): void {
+    if (this.settings.crouchMode !== 'toggle') return;
+    const sprinting =
+      (this.isHeld('sprint') || this.latched.has('sprint')) &&
+      (this.keyHeld('forward') || this.padZ > 0.3);
+    if (sprinting) this.crouchPulse = true;
+    else this.crouchToggled = !this.crouchToggled;
   }
 
   /** A pad action ended. `linger` keeps it on for the next sample (e.g. sprint into a crouch). */
@@ -218,7 +232,8 @@ export class InputState {
   /** Whether the action is active this tick, after toggles. */
   isActive(action: Action): boolean {
     if (action === 'ads' && this.settings.adsMode === 'toggle') return this.adsToggled;
-    if (action === 'crouch' && this.settings.crouchMode === 'toggle') return this.crouchToggled;
+    if (action === 'crouch' && this.settings.crouchMode === 'toggle')
+      return this.crouchToggled || this.crouchPulse;
     return this.isHeld(action);
   }
 
@@ -233,6 +248,7 @@ export class InputState {
       if (on) buttons |= bit;
     }
     this.latched.clear();
+    this.crouchPulse = false;
     const axis = (pos: Action, neg: Action, pad: number) =>
       Math.max(
         -127,

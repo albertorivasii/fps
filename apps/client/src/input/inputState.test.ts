@@ -87,6 +87,26 @@ describe('InputState', () => {
     expect(hasButton(s.sample(3, 0).buttons, Button.Crouch)).toBe(true);
   });
 
+  it('toggle crouch while sprinting forward is a one-tick pulse (slide start / cancel, D166)', () => {
+    const s = new InputState({ crouchMode: 'toggle' });
+    s.press('KeyW');
+    s.press('ShiftLeft');
+    s.press('KeyC'); // starts the slide
+    expect(hasButton(s.sample(0, 0).buttons, Button.Crouch)).toBe(true);
+    s.release('KeyC');
+    expect(hasButton(s.sample(1, 0).buttons, Button.Crouch)).toBe(false); // not latched on
+    s.press('KeyC'); // second press: a fresh edge, cancels
+    expect(hasButton(s.sample(2, 0).buttons, Button.Crouch)).toBe(true);
+    s.release('KeyC');
+    expect(hasButton(s.sample(3, 0).buttons, Button.Crouch)).toBe(false);
+    // Without sprint the toggle latches as before.
+    s.release('ShiftLeft');
+    s.press('KeyC');
+    s.release('KeyC');
+    expect(hasButton(s.sample(4, 0).buttons, Button.Crouch)).toBe(true);
+    expect(hasButton(s.sample(5, 0).buttons, Button.Crouch)).toBe(true);
+  });
+
   it('ignores key repeat (no double toggle)', () => {
     const s = new InputState({ crouchMode: 'toggle' });
     s.press('KeyC');
