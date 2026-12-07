@@ -47,6 +47,8 @@ const ACTION_LABEL: Record<Action, string> = {
   selectPrimary: 'Primary',
   selectPistol: 'Pistol',
   selectSpecial: 'Super Shotgun (pickup)',
+  throwGrenade: 'Throw sticky grenade',
+  throwKnife: 'Throw knife',
   scoreboard: 'Scoreboard',
 };
 
@@ -85,6 +87,7 @@ export class UiDom {
   private readonly ammoCount: HTMLElement;
   private readonly ammoWeapon: HTMLElement;
   private readonly ammoOther: HTMLElement;
+  private readonly ammoThrowables: HTMLElement;
   private readonly ammoReload: HTMLElement;
   private readonly matchBar: HTMLElement;
   private readonly killFeed: HTMLElement;
@@ -231,6 +234,7 @@ export class UiDom {
     this.ammoCount = h('div', { class: 'count' });
     this.ammoWeapon = h('div');
     this.ammoOther = h('div', { class: 'muted' });
+    this.ammoThrowables = h('div', { class: 'throwables' });
     this.ammoReload = h('div', { class: 'reloading', text: 'Reloading…' });
     this.matchBar = h('div', { class: 'matchbar' });
     this.killFeed = h('div', { class: 'killfeed' });
@@ -261,7 +265,15 @@ export class UiDom {
         h('div', { class: 'bar shield' }, this.shieldFill, this.shieldNum),
         this.healthBar,
       ),
-      h('div', { class: 'ammo' }, this.ammoReload, this.ammoCount, this.ammoWeapon, this.ammoOther),
+      h(
+        'div',
+        { class: 'ammo' },
+        this.ammoReload,
+        this.ammoCount,
+        this.ammoWeapon,
+        this.ammoOther,
+        this.ammoThrowables,
+      ),
       this.crosshair,
       this.hitEl,
       this.arcs,
@@ -556,6 +568,7 @@ export class UiDom {
       setText(this.ammoCount, hud.ammoText);
       setText(this.ammoWeapon, hud.weaponText);
       setText(this.ammoOther, hud.pistolText);
+      setText(this.ammoThrowables, hud.throwablesText);
       show(this.ammoReload, hud.reloading);
     }
     setText(this.matchBar, hud.matchBar);

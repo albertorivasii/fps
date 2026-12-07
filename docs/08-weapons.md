@@ -1,6 +1,6 @@
 # 08 — Weapons
 
-**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), or SMG (short). Everyone also carries a Pistol and can melee. All guns are hitscan. Headshots multiply damage, a sniper shot from the bottom of the chest up kills, and a melee hit removes 100 HP (a full shield and half the health).
+**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), or SMG (short). Everyone also carries a Pistol, can melee, and spawns with one sticky grenade and one throwing knife (see Throwables below). All guns are hitscan. Headshots multiply damage, a sniper shot from the bottom of the chest up kills, and a melee hit removes 100 HP (a full shield and half the health).
 
 ## Stat table (`packages/shared/src/config/weapons.ts`)
 
@@ -171,3 +171,26 @@ A centred blast always kills to 10 m; an edge-of-body blast does at least 126 to
 The kill line is tuned against **150** total HP (shields are being cut to 50). The tests read the limit from `TOTAL_HP` and cap it at 150, so they hold before and after that change. With today's 200 HP the guaranteed kill ends at about 4 m.
 
 **Feedback.** One blast counts as one shot fired and, if any pellet lands, one hit, for accuracy stats. Each victim gets one `damaged` event and the shooter one `hitConfirm` per victim with the summed damage: never one message per pellet.
+
+## Throwables (sticky grenade, throwing knife)
+
+Every life starts with **1 sticky grenade and 1 throwing knife** (`GRENADE.perLife`, `KNIFE.perLife` in `config/throwables.ts`). Nothing resupplies them during a life: no pickup, drop or health pack gives more. They are thrown on the key press (G grenade, F knife; pad LB / D-pad right; buttons 12–13 in protocol v11) and the server simulates the flight; the client only predicts the count going down and the whoosh.
+
+**Throwing.** From the eye, along the aim (view + recoil, the crosshair), at the kind's speed plus **half the thrower's velocity**. Not while dead, on a ladder or mantling, and not within **0.15 s** of another throw (`THROW.cooldownSec`). A throw **cancels a reload** (ammo kept, like a swap) and the gun can't fire for the same 0.15 s; sprinting, aiming and swapping don't block it. Throwing ends spawn protection, like firing. Both keys on one tick: the grenade goes.
+
+**Flight (server, 60 Hz).** Gravity 9.81 m/s² × the kind's multiplier, then the segment moved this tick is swept against the map (a Rapier raycast) and against every other living player's current hitboxes grown by 0.1 m (no lag compensation for projectiles). The thrower's own hitboxes are never hit. The snapshot carries each live projectile (protocol v11, [04](04-protocol.md)); clients interpolate them like drops.
+
+| | Sticky grenade | Throwing knife |
+|---|---|---|
+| Speed | 18 m/s | 30 m/s |
+| Gravity | ×1 | ×0.5 (flatter arc) |
+| Hit radius vs players | 0.1 m | 0.1 m |
+| On a player | sticks to them at the hit point and rides along | **kills** (any body part; goes through the shield), then is gone |
+| On the map | sticks where it hit | sticks for **20 s**; only its thrower takes it back by walking within **1.2 m** (+1 knife, never over 1) |
+| Timer | explodes **1.6 s** after it sticks; **4 s** after the throw if it never touches anything | removed after 5 s in the air (thrown off the map) |
+
+**Explosion.** Radius **5 m**: **200** damage within 1.5 m, falling in a line to **20** at 5 m, nothing beyond. The distance is measured to the nearest point of the target's body core (bottom of the body capsule to the head centre). The map blocks it: a target takes nothing when both the line from the blast to their body centre **and** the line to their head are blocked (so a head over a low wall still gets hit). The player a grenade is stuck to **always dies** (`GRENADE.stuckDamage` 1000). Damage goes through `applyDamage` (shield first) with no headshot multiplier; spawn protection still protects. The thrower can hurt and kill themselves: that's a death with no kill, no damage credit and no hit marker (FFA never scores a suicide). A grenade stuck to a player who dies of something else stays where they fell; one stuck to a player who leaves stays in place; a thrower who leaves takes their projectiles with them. Everything thrown is cleared at match start and end. At most 48 projectiles exist at once (the oldest stuck knife goes first).
+
+**Kill feed:** `Killer [Grenade] Victim`, `Killer [Knife] Victim` (kill event `weapon` is `grenade` / `knife`).
+
+**Feedback (client).** Grenade: a small dark-green sphere that blinks red once stuck; knife: a 2-box blade and handle that tumbles in flight. Explosion: an additive flash sphere growing to 2.6 m and fading over **0.4 s**, a point-light pulse (Medium and High; the light is always in the scene at intensity 0, so no shader recompiles), and camera shake for the local player within **8 m** (stronger closer). Sounds (synthesized): throw swish, stick thunk + armed beep, explosion, knife thud (stuck in a wall or hitting a player). While a grenade is stuck to you the HUD says "Sticky grenade on you!". The offline sandbox doesn't simulate projectiles.

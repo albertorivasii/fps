@@ -1,6 +1,7 @@
 // Factories and helpers for sim state. Implemented in M0 because every track needs them.
 import { BODY, HEALTH } from '../config/player';
 import { SPECIAL_WEAPON, WEAPONS } from '../config/weapons';
+import { GRENADE, KNIFE } from '../config/throwables';
 import type { ClassId, WeaponId } from '../config/weapons';
 import type { PlayerId } from '../protocol/types';
 import { cloneV3, v3 } from '../math/vec3';
@@ -12,7 +13,7 @@ const fullAmmo = (w: WeaponId) => ({
   reserve: WEAPONS[w].magSize * WEAPONS[w].spareMags,
 });
 
-/** Spawn loadout: primary + pistol, each with a full mag and 3 spare mags (doc 09). */
+/** Spawn loadout: primary + pistol, each with a full mag and 3 spare mags (doc 09), plus the throwables. */
 export function createWeaponState(primary: ClassId): WeaponState {
   return {
     primary,
@@ -34,6 +35,9 @@ export function createWeaponState(primary: ClassId): WeaponState {
     recoilComp: 0,
     recoilFold: 0,
     lastPitch: 0,
+    grenades: GRENADE.perLife,
+    knives: KNIFE.perLife,
+    nextThrowTick: 0,
   };
 }
 

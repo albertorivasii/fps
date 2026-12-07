@@ -32,6 +32,8 @@ export const DEFAULT_PAD_BINDINGS: PadBindings = {
   selectPistol: [],
   selectSpecial: [PadButton.Up],
   scoreboard: [PadButton.Back],
+  throwGrenade: [PadButton.LB],
+  throwKnife: [PadButton.Right],
 };
 
 /** Pad actions in settings-list order (the default table's order). */

@@ -24,6 +24,8 @@ export type Action =
   | 'selectPrimary'
   | 'selectPistol'
   | 'selectSpecial'
+  | 'throwGrenade'
+  | 'throwKnife'
   | 'scoreboard';
 
 export type Bindings = Record<Action, string[]>;
@@ -47,6 +49,9 @@ export const DEFAULT_BINDINGS: Bindings = {
   selectPistol: ['Digit2'],
   // The Super Shotgun pickup, while carried.
   selectSpecial: ['Digit3'],
+  // Throwables (v11): thrown on the press.
+  throwGrenade: ['KeyG'],
+  throwKnife: ['KeyF'],
   scoreboard: ['Tab'],
 };
 

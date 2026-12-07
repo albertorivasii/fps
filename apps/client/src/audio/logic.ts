@@ -173,6 +173,10 @@ export const SOUND_IDS = [
   'whoosh',
   'slide',
   'heal',
+  'throw',
+  'stick',
+  'explosion',
+  'knifeHit',
 ] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 
@@ -194,6 +198,13 @@ export const GUN_AUDIO: Record<WeaponId, { gain: number; refM: number }> = {
 /** Remote reload clicks carry this far (m). */
 export const RELOAD_RANGE_M = 10;
 export const MELEE_RANGE_M = 10;
+
+/** Throwables (v11): how far the whoosh, the grenade stick + beep and a knife hit carry (m). */
+export const THROW_RANGE_M = 15;
+export const STICK_RANGE_M = 20;
+export const KNIFE_HIT_RANGE_M = 15;
+/** Explosion: inverse falloff from this reference distance (louder than any gun). */
+export const EXPLOSION_REF_M = 10;
 
 export interface Cue {
   /** Seconds after the reload starts. */

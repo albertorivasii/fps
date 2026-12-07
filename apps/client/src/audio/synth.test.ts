@@ -55,8 +55,16 @@ describe('synth', () => {
     expect(all.step2).not.toEqual(all.step3);
   });
 
+  it('throwables (v11): the explosion rings longest, the throw is short', () => {
+    expect(all.explosion.length).toBeGreaterThan(all.stick.length);
+    expect(all.explosion.length).toBeGreaterThan(all.knifeHit.length * 4);
+    expect(all.throw.length).toBeLessThan(all.whoosh.length);
+    expect(rms(all.explosion)).toBeGreaterThan(rms(all.knifeHit) * 0.5);
+  });
+
   it('stays small (pre-rendered once at startup)', () => {
     const total = SOUND_IDS.reduce((n, id) => n + all[id].length, 0);
-    expect(total / SR).toBeLessThan(6.5); // seconds of mono audio
+    // Seconds of mono audio (6.4 before the v11 throwables added about 1.8 s, the explosion most).
+    expect(total / SR).toBeLessThan(8.5);
   });
 });

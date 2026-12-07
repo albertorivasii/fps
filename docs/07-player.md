@@ -105,6 +105,7 @@ The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of to
 | Melee | V or Mouse4 |
 | Swap primary ↔ pistol | 1 / 2 / Q / scroll |
 | Super Shotgun (while carried) | 3, and it joins the Q / scroll cycle |
+| Throw sticky grenade / knife | G / F (on press; see [08](08-weapons.md) Throwables) |
 | Interact (pick up weapon) | E (hold 0.3 s) |
 | Scoreboard | Tab (hold) |
 | Menu / release mouse | Esc |
@@ -125,6 +126,7 @@ Gamepad API, standard mapping (PlayStation: A = Cross, B = Circle, X = Square, Y
 | Swap weapon | Y |
 | Melee | RB |
 | Super Shotgun | D-pad up |
+| Throw sticky grenade / knife | LB / D-pad right |
 | Esc menu | Start (toggles) |
 | Scoreboard | Back / View (hold) |
 | Primary / pistol | unbound (Y cycles) |
