@@ -68,6 +68,8 @@ export interface ClientSettings {
   preset: PresetId;
   showFps: boolean;
   showPing: boolean;
+  /** Damage numbers next to the hit marker (doc 11), default on. */
+  showDamageNumbers: boolean;
   /** Master volume, 0..100 (sound effects, post-v1 audio). */
   masterVolume: number;
   /** Sound-effects volume, 0..100. */

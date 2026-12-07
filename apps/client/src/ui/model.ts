@@ -28,6 +28,8 @@ import {
   formatKd,
   formatPercent,
 } from './format';
+import { addDamageHit, damageNumberViews, pruneDamageNumbers } from './damageNumbers';
+import type { DamageNumber, DamageNumberView } from './damageNumbers';
 import type { RadarFrame } from './radar';
 import type { LocalFrame } from './types';
 
@@ -74,6 +76,8 @@ export interface UiState {
   scores: Map<PlayerId, ScoreEntry>;
   killFeed: KillFeedEntry[];
   hitMarker: { kind: 'body' | 'head' | 'kill'; at: number } | null;
+  /** Damage numbers next to the hit marker (merged per target, see damageNumbers.ts). */
+  damageNumbers: DamageNumber[];
   damageArcs: { fromDir: number; at: number }[];
   death: Death | null;
   results: { winnerIds: PlayerId[]; stats: PlayerMatchStats[] } | null;
@@ -100,6 +104,7 @@ export function initialState(): UiState {
     scores: new Map(),
     killFeed: [],
     hitMarker: null,
+    damageNumbers: [],
     damageArcs: [],
     death: null,
     results: null,
@@ -122,6 +127,7 @@ export function applyMessage(s: UiState, msg: ServerJsonMessage, now: number): U
       s.death = null;
       s.scores.clear();
       s.killFeed = [];
+      s.damageNumbers = [];
       applyLobby(s, msg.lobby);
       break;
     case 'joinRejected':
@@ -140,6 +146,7 @@ export function applyMessage(s: UiState, msg: ServerJsonMessage, now: number): U
       s.settings = { ...msg.settings };
       s.scores.clear();
       s.killFeed = [];
+      s.damageNumbers = [];
       s.death = null;
       s.results = null;
       break;
@@ -175,6 +182,7 @@ export function applyMessage(s: UiState, msg: ServerJsonMessage, now: number): U
           break;
         case 'hitConfirm':
           s.hitMarker = { kind: msg.killed ? 'kill' : msg.headshot ? 'head' : 'body', at: now };
+          addDamageHit(s.damageNumbers, msg, now);
           break;
         case 'damaged':
           s.damageArcs.push({ fromDir: msg.fromDir, at: now });
@@ -302,6 +310,8 @@ export interface UiView {
   crosshair: { visible: boolean; gapPx: number };
   scope: boolean;
   hitMarker: { kind: 'body' | 'head' | 'kill'; opacity: number } | null;
+  /** Damage numbers by the crosshair; empty while dead or with the setting off. */
+  damageNumbers: DamageNumberView[];
   damageArcs: { cssDeg: number; opacity: number }[];
   /** HUD radar (doc 11): shown while alive in a match, when the game sends radar data. */
   radar: RadarFrame | null;
@@ -427,12 +437,15 @@ export function prune(s: UiState, now: number): void {
   s.killFeed = s.killFeed.filter((k) => now - k.at < KILL_FEED_MS);
   s.damageArcs = s.damageArcs.filter((d) => now - d.at < DAMAGE_ARC_MS);
   if (s.hitMarker && now - s.hitMarker.at >= HIT_MARKER_MS) s.hitMarker = null;
+  pruneDamageNumbers(s.damageNumbers, now);
 }
 
 export interface ViewOptions {
   viewportWidth: number;
   showFps: boolean;
   showPing: boolean;
+  /** "Damage numbers" setting; default on. */
+  showDamageNumbers?: boolean;
 }
 
 export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
@@ -552,6 +565,11 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
     hitMarker: s.hitMarker
       ? { kind: s.hitMarker.kind, opacity: fade(s.hitMarker.at, now, HIT_MARKER_MS) }
       : null,
+    damageNumbers: damageNumberViews(
+      s.damageNumbers,
+      now,
+      alive && opts.showDamageNumbers !== false,
+    ),
     damageArcs: alive
       ? s.damageArcs.map((d) => ({
           cssDeg: damageArcCssDeg(d.fromDir, f!.yaw),

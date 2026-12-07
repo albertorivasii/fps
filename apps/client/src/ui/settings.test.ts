@@ -40,6 +40,15 @@ describe('settings', () => {
     expect(loadSettings(store)).toEqual(s);
   });
 
+  it('damage numbers default on, persist when turned off, and repair bad values', () => {
+    expect(DEFAULT_SETTINGS.showDamageNumbers).toBe(true);
+    expect(sanitizeSettings({}).showDamageNumbers).toBe(true);
+    expect(sanitizeSettings({ showDamageNumbers: 'no' }).showDamageNumbers).toBe(true);
+    const store = memStore();
+    saveSettings(store, { ...DEFAULT_SETTINGS, showDamageNumbers: false });
+    expect(loadSettings(store).showDamageNumbers).toBe(false);
+  });
+
   it('clamps and repairs bad values field by field', () => {
     const s = sanitizeSettings({
       fovDeg: 200,

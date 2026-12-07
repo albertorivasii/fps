@@ -181,6 +181,16 @@ const scene = {
       interactPrompt: 'Hold E — swap for SMG',
     };
   },
+  hitmarker() {
+    // Damage numbers: an AR burst on Bo (34 -> 68 -> 102), a shotgun blast on Cyd as 3 pellet
+    // events (one total), then a headshot kill on the 16-char player (red).
+    const hit = (targetId: number, damage: number, headshot = false, killed = false) =>
+      send({ t: 'event', kind: 'hitConfirm', targetId, damage, headshot, killed });
+    [0, 110, 220].forEach((ms) => setTimeout(() => hit(2, 34), ms));
+    setTimeout(() => [3, 3, 3].forEach((id) => hit(id, 18)), 1200);
+    setTimeout(() => hit(4, 45, true), 2200);
+    setTimeout(() => hit(4, 55, true, true), 2500);
+  },
   scope() {
     frame = {
       ...frame,
@@ -302,7 +312,17 @@ for (const name of Object.keys(scene) as (keyof typeof scene)[]) {
   bar.append(b);
 }
 const start = new URLSearchParams(location.search).get('scene') as keyof typeof scene | null;
-const IN_GAME = ['combat', 'scope', 'pistol', 'death', 'scoreboard', 'menu', 'killfeed', 'radar'];
+const IN_GAME = [
+  'combat',
+  'hitmarker',
+  'scope',
+  'pistol',
+  'death',
+  'scoreboard',
+  'menu',
+  'killfeed',
+  'radar',
+];
 if (start && start in scene) {
   if (start !== 'lobby' && start !== 'join') scene.lobby();
   if (IN_GAME.includes(start)) scene.playing();

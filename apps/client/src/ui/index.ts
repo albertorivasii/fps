@@ -61,6 +61,7 @@ export function createGameUi(
       viewportWidth: window.innerWidth,
       showFps: settings.showFps,
       showPing: settings.showPing,
+      showDamageNumbers: settings.showDamageNumbers,
     });
     dom.render(view);
   };

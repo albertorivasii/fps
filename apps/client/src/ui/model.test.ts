@@ -369,6 +369,27 @@ describe('HUD', () => {
     expect(buildView(s, 1400, opts).hitMarker).toBeNull();
   });
 
+  it('damage numbers from hitConfirm: merged per target, hidden by the setting and while dead', () => {
+    const s = playing();
+    const hc = (damage: number, at: number, killed = false) =>
+      applyMessage(
+        s,
+        { t: 'event', kind: 'hitConfirm', targetId: 2, damage, headshot: false, killed },
+        at,
+      );
+    expect(buildView(s, 0, opts).damageNumbers).toEqual([]);
+    hc(34, 1000);
+    hc(34, 1100);
+    expect(buildView(s, 1100, opts).damageNumbers).toMatchObject([{ text: '68', kind: 'body' }]);
+    expect(buildView(s, 1100, { ...opts, showDamageNumbers: false }).damageNumbers).toEqual([]);
+    hc(32, 1200, true);
+    expect(buildView(s, 1200, opts).damageNumbers).toMatchObject([{ text: '100', kind: 'kill' }]);
+    s.frame = frame({ alive: false });
+    expect(buildView(s, 1200, opts).damageNumbers).toEqual([]);
+    prune(s, 1900);
+    expect(s.damageNumbers).toEqual([]);
+  });
+
   it('damage arcs point toward the attacker relative to my view', () => {
     expect(damageArcCssDeg(0, 0)).toBe(0); // ahead -> top
     expect(damageArcCssDeg(Math.PI / 2, 0)).toBe(-90); // +yaw = left -> left of screen

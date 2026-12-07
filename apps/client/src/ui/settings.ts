@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   preset: DEFAULT_PRESET,
   showFps: false,
   showPing: true,
+  showDamageNumbers: true,
   masterVolume: DEFAULT_MASTER_VOLUME,
   sfxVolume: DEFAULT_SFX_VOLUME,
 };
@@ -133,6 +134,7 @@ export function sanitizeSettings(raw: unknown): ClientSettings {
     preset: isPresetId(r.preset) ? r.preset : d.preset,
     showFps: bool(r.showFps, d.showFps),
     showPing: bool(r.showPing, d.showPing),
+    showDamageNumbers: bool(r.showDamageNumbers, d.showDamageNumbers),
     masterVolume: Math.round(
       num(r.masterVolume, d.masterVolume, VOLUME_RANGE.min, VOLUME_RANGE.max),
     ),
