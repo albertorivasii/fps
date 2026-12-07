@@ -119,11 +119,24 @@ function scripted(seq: number): InputCmd {
   return { seq, renderTick: 0, buttons, yaw, pitch: 0, moveX, moveZ };
 }
 
+/** Sprint, then slide (crouch press), sometimes slide-jump or let go of crouch early; then turn. */
+function scriptedSlides(seq: number): InputCmd {
+  const phase = seq % 120;
+  const lap = Math.floor(seq / 120);
+  let buttons = Button.Sprint;
+  if (phase >= 40 && phase < 40 + (lap % 2 === 0 ? 60 : 20)) buttons |= Button.Crouch;
+  if (lap % 3 === 2 && phase === 55) buttons |= Button.Jump;
+  if (phase % 20 < 3) buttons |= Button.Fire;
+  const yaw = lap * 2.1 + (phase >= 40 ? (phase - 40) * 0.004 : 0);
+  return { seq, renderTick: 0, buttons, yaw, pitch: 0, moveX: phase > 70 ? 60 : 0, moveZ: 127 };
+}
+
 function runSession(opts: {
   up: number;
   down: number;
   ticks: number;
   onStep?: (s: PlayerState, tick: number) => void;
+  script?: (seq: number) => InputCmd;
 }) {
   const server = new FakeServer(opts.up, opts.down);
   server.onStep = opts.onStep;
@@ -132,7 +145,7 @@ function runSession(opts: {
   const errors: number[] = [];
   let maxPending = 0;
   for (let i = 1; i <= opts.ticks; i++) {
-    const cmd = scripted(i);
+    const cmd = (opts.script ?? scripted)(i);
     // The client predicts at the tick its input will reach the server.
     predictor.predict(cmd, i + opts.up);
     server.send(cmd, i);
@@ -197,6 +210,33 @@ describe('Predictor', () => {
     expect(Math.hypot(smoother.offset.x, smoother.offset.z)).toBeLessThan(0.01);
     drain(301, 340);
     expect(predictor.state.pos.x).toBeCloseTo(server.state.pos.x, 2);
+  });
+
+  it('predicts slides exactly: no corrections, same slide timers as the server', () => {
+    let slid = 0;
+    const { errors, predictor, server, drain } = runSession({
+      up: 4,
+      down: 7,
+      ticks: 720,
+      script: scriptedSlides,
+      onStep: (s) => {
+        if (s.slideTicks > 0) slid++;
+      },
+    });
+    expect(slid).toBeGreaterThan(100); // the script really slides
+    expect(Math.max(...errors)).toBe(0);
+    drain(721, 760);
+    expect(predictor.state.slideTicks).toBe(server.state.slideTicks);
+    expect(predictor.state.slideCooldownTicks).toBe(server.state.slideCooldownTicks);
+  });
+
+  it('takes the slide timers from the server', () => {
+    const p = new Predictor(world, spawnPlayer(createPlayerState(1, 'ar'), SPAWN, 0, 0));
+    const server = spawnPlayer(createPlayerState(1, 'ar'), SPAWN, 0, 0);
+    server.slideTicks = 0;
+    server.slideCooldownTicks = 33;
+    p.reconcile(toEntry(server, true), 0);
+    expect(p.state.slideCooldownTicks).toBe(33);
   });
 
   it('snaps large corrections instead of smoothing them', () => {
