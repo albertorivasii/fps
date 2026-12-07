@@ -373,9 +373,16 @@ describe('blast through the room (lag-compensated pellets, aggregated events)', 
     expect(snapshots(A.conn).flatMap((s) => s.shots ?? [])).toHaveLength(0);
   });
 
+  it('10 m: a centred blast still kills a full-HP player (S9: full damage to 10 m)', () => {
+    const { h, A, B, pitch } = duel(10);
+    tick(h, A.p, { buttons: Button.Fire, pitch });
+    expect(B.p.state.alive).toBe(false);
+    expect(A.conn.events('hitConfirm')[0]).toMatchObject({ targetId: B.p.id, killed: true });
+  });
+
   it.each([
-    // D147: 3.5° cone, full damage to 8 m, ×0.3 at 20 m.
-    [12, 0.4, 0.99],
+    // S9: 3° cone, full damage to 10 m, x0.25 at 20 m; never a kill from 15 m.
+    [15, 0.3, 0.99],
     [20, 0, 0.3],
     [25, 0, 0.2],
   ])('%i m: a centred blast does %f–%f of 150 HP and does not kill', (d, lo, hi) => {
@@ -401,8 +408,8 @@ describe('blast through the room (lag-compensated pellets, aggregated events)', 
   });
 
   it('two victims in the cone get one hitConfirm each, and the blast still counts as one hit', () => {
-    // 6 m: the 4° cone (D146) is wide enough there to reach a second target 0.6 m to the side.
-    const { h, A, B, pitch } = duel(6);
+    // 9 m: the 3° cone (S9) is wide enough there to reach a second target 0.6 m to the side.
+    const { h, A, B, pitch } = duel(9);
     // A second target shoulder to shoulder with the first (perpendicular to the diagonal).
     const u = Math.SQRT1_2;
     const C = addAt(h, B.p.state.pos.x + 0.6 * u, B.p.state.pos.z - 0.6 * u);
