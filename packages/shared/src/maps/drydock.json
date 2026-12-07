@@ -782,6 +782,24 @@
     },
     {
       "min": [11, 0, 3],
+      "max": [11.5, 6, 11.2],
+      "material": "rusted_metal",
+      "tags": ["wall", "lane:short"]
+    },
+    {
+      "min": [11, 0, 11.2],
+      "max": [11.5, 1, 12.2],
+      "material": "rusted_metal",
+      "tags": ["wall", "sill", "lane:short"]
+    },
+    {
+      "min": [11, 2.1, 11.2],
+      "max": [11.5, 6, 12.2],
+      "material": "rusted_metal",
+      "tags": ["wall", "lintel", "lane:short"]
+    },
+    {
+      "min": [11, 0, 12.2],
       "max": [11.5, 6, 21.5],
       "material": "rusted_metal",
       "tags": ["wall", "lane:short"]
@@ -926,6 +944,24 @@
     },
     {
       "min": [13.5, 0, 10],
+      "max": [16.6, 3.2, 10.3],
+      "material": "concrete",
+      "tags": ["wall", "office", "lane:short"]
+    },
+    {
+      "min": [16.6, 0, 10],
+      "max": [17.5, 1, 10.3],
+      "material": "concrete",
+      "tags": ["wall", "office", "sill", "lane:short"]
+    },
+    {
+      "min": [16.6, 2.1, 10],
+      "max": [17.5, 3.2, 10.3],
+      "material": "concrete",
+      "tags": ["wall", "office", "lintel", "lane:short"]
+    },
+    {
+      "min": [17.5, 0, 10],
       "max": [18, 3.2, 10.3],
       "material": "concrete",
       "tags": ["wall", "office", "lane:short"]

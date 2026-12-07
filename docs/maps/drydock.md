@@ -36,7 +36,7 @@
 Quay, Crane, Beam, Ship, Bollards, Yard, Blue Stack, Red Stack, Truck Gate, Fuel Depot, Warehouse, Catwalk, Office, Loading Door.
 
 ## As built (track G)
-`packages/shared/src/maps/drydock.json` has 196 brushes, 0 ramps, 10 ladders and 16 spawns (4 long, 6 medium, 6 short; every lane has spawns at both ends). The validator passes with 0 errors and 0 warnings. Preview it with `pnpm map:render`. North is -z; the ship is the west edge.
+`packages/shared/src/maps/drydock.json` has 196 brushes (202 since the s12 windows), 0 ramps, 10 ladders and 16 spawns (4 long, 6 medium, 6 short; every lane has spawns at both ends). The validator passes with 0 errors and 0 warnings. Preview it with `pnpm map:render`. North is -z; the ship is the west edge.
 - **Bounds:** 55 x 70 m, floor at y = 0. Lanes: long `x<-12`, medium `-12<=x<=11`, short `x>11`.
 - **Platform share:** 752 m² of 3289 m² walkable is platform, or **22.9%** (target about 25%, allowed 15-35%). Every platform is at 3.5 m and keeps a way up if any single ladder is removed.
 - **Pacing:** the farthest pair of spawns is 65.2 m apart in a straight line, about 11.9 s at run speed.
@@ -59,11 +59,12 @@ Quay, Crane, Beam, Ship, Bollards, Yard, Blue Stack, Red Stack, Truck Gate, Fuel
   - the two quay containers are 2-high and join Blue Stack and Red Stack, so each stack has a perch over the quay;
   - the office roof and a storage loft are platforms, joined to the catwalk by bridges;
   - a container truck at the truck gate, guard booths, and a 1-high container dropped in front of the loading door.
+- **Windows (s12):** two vaultable office windows (sill 1.0 m, opening 1.1 m, 0.9–1.0 m wide; doc 07, window vault), checked both ways by `maps/windows.test.ts`. The **office back window** in the warehouse's yard wall (x 11–11.5, z 11.2–12.2) is a yard ↔ office flank between the loading door and the south door; the **office north window** (x 16.6–17.5, z 10–10.3) joins the north aisle to the office. It sits at the east end of the wall on purpose: further west, a line through it and the counter window ran 22.8 m, past the short lane's 18 m cap. The service counter (1 m, under a 2.2 m opening) stays a normal mantle. Collision checksum `58f75e53` → `d43b69f2`.
 - **Dressing tags:** the truck trailer is tagged `truck`, the forklift `forklift`, the fuel tanks `machine`, the pipe `pipe` and the desk `desk`; containers and crates are dressed by material. Track I2 added `truck` to the trailer's container and to the cab, and `scaffold` to the four crane legs (see "Polish pass" below). Props are decoration only (`collide: "none"`), so collision comes only from brushes.
 - **Materials:** `concrete_wet`, `concrete`, `ship_hull`, `container_red`, `container_blue`, `container_green`, `container_yellow`, `steel_grating`, `rusted_metal`, `wood`, `wood_crate`. Environment `harbor_sunset`, sun 26 degrees above the horizon and shining mostly along the lanes, so the hull's shadow covers only the hull-side strip of the quay.
 
 ## Polish pass (track I2)
-Render-only. Brush boxes, ladders, spawns, lanes and bounds are unchanged; `mapPolish.test.ts` pins their checksum (`58f75e53`). `drydock.test.ts` (sightlines) passes unchanged.
+Render-only. Brush boxes, ladders, spawns, lanes and bounds are unchanged; `mapPolish.test.ts` pins their checksum (`58f75e53`, `d43b69f2` since the s12 windows). `drydock.test.ts` (sightlines) passes unchanged.
 
 - **Brush dressing** (the full tag list is in the header of `apps/client/src/render/mapDetail.ts`):
   - **Ship:** the hull brush is too thick to be a wall, so it has its own style. The face toward the quay gets a red boot-top (1.3 m), a white waterline, three rows of plates with slightly different tones, a rub rail and a gunwale, all at most 7 cm proud.

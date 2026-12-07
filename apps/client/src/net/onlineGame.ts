@@ -14,6 +14,7 @@ import {
   getMap,
   heldWeapon,
   hitboxesAt,
+  isVaulting,
   pelletDirections,
   raycastHitboxes,
   viewDir,
@@ -504,6 +505,7 @@ export class OnlineGame {
         adsT,
         zoom,
         sliding: alive && s.slideTicks > 0,
+        vaulting: alive && isVaulting(s),
       },
       dt,
     );

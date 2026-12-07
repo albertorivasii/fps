@@ -20,8 +20,13 @@ export interface MantleState {
   endTick: number;
   /** Feet position when the mantle started. */
   from: V3;
-  /** Feet position standing on the ledge. */
+  /** Feet position standing on the ledge (a window vault: on the floor beyond the window). */
   to: V3;
+  /**
+   * Window vaults only: feet height while passing over the sill. Absent for a ledge mantle.
+   * In-memory only (mantles are not on the wire; both sides simulate them).
+   */
+  over?: number;
 }
 
 export interface WeaponState {

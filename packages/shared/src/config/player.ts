@@ -125,6 +125,19 @@ export const MANTLE = {
   maxHeight: 1.6,
   durationSec: 0.35,
   canFire: false,
+  /**
+   * Window vault (s12): when a ledge in reach has no standing room on top, but it is a thin sill
+   * (wall no deeper than `windowMaxDepth`) under a gap at least `windowMinOpening` tall and a
+   * capsule wide, with floor on the far side no more than `windowMaxDrop` below the sill top, the
+   * jump vaults you through it, crouched, in `vaultDurationSec`. You land crouched and stand up
+   * if there is room.
+   */
+  windowMaxDepth: 0.6,
+  windowMinOpening: 0.8,
+  windowMaxDrop: 2.5,
+  vaultDurationSec: 0.45,
+  /** Client camera only: eye height above the feet while vaulting, so the view stays in the gap. */
+  vaultEyeHeight: 0.45,
 } as const;
 
 export const LADDER = {

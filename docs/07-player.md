@@ -76,6 +76,16 @@ The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of to
 - Takes 0.35 s, during which you can't fire. The animation lerps you up and over.
 - Mantle checks use shapes from the map data (see [10](10-maps.md)).
 
+### Window vault (s12)
+- If the ledge has **no standing room** on top (a lintel or wall above it), the same jump press **vaults you through** instead, when all of these hold (numbers in shared `MANTLE`):
+  - the sill is **thin**: the wall is at most `windowMaxDepth` **0.6 m** deep;
+  - the gap above the sill is at least `windowMinOpening` **0.8 m** tall and a capsule (0.7 m) wide. You don't have to be centred: the vault lines you up with the gap if it is wide enough;
+  - there is **floor on the far side** where a crouched player fits, no more than `windowMaxDrop` **2.5 m** below the sill top.
+- Takes `vaultDurationSec` **0.45 s**, crouched (crouch hitboxes), and you can't fire: rise to the sill, move through the gap at sill height, drop onto the far floor. You land crouched and stand up if there is room.
+- The camera ducks to `vaultEyeHeight` **0.45 m** above the feet during the vault, so the view goes through the gap rather than through the lintel.
+- Same shared sim on client and server. The vault reuses the mantle state (`MantleState.over` = feet height over the sill, in memory only), so no protocol change: the snapshot's crouch flag already matches.
+- A ledge with standing room (a sill under an opening 1.8 m+ tall, or a plain wall) is still a normal mantle onto its top.
+
 ## Ladders
 - Map-defined ladder volumes. Moving forward into a ladder attaches you to it.
 - Climb speed 3.5 m/s with W/S. Jump detaches you, pushing you backward.
