@@ -3,4 +3,4 @@ export * from './player';
 export * from './weapons';
 export * from './match';
 export * from './colors';
-export * from './voice';
+export * from './chat';

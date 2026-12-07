@@ -6,6 +6,7 @@ export * from './types';
 export * from './buttons';
 export * from './binary';
 export * from './json';
+export * from './chat';
 
 type Frame = string | ArrayBuffer | ArrayBufferView;
 
