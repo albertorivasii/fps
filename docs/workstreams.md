@@ -159,7 +159,7 @@ Note: the Docker files moved from track S to track H, so the two could run in pa
 - [x] Material set per map (CC0 PBR textures)
 - [x] Character model + animations. Weapon view and world models
 - [x] `CREDITS.md` with every asset's source and license
-- Audio was added in session 7 (D149–D152): `apps/client/src/audio/` (SFX) and `apps/client/src/voice/` (voice chat).
+- Audio was added in session 7 (D149–D152): `apps/client/src/audio/` (SFX). Voice chat was replaced by text chat in session 8 (D154): `apps/client/src/ui/chat.ts`. Track s8-hud added 5 lines to `net/onlineGame.ts` (track N) to record radar pings.
 
 ## (I2) Polish (session 3, after the MVP)
 **Owns:** `apps/client/public/assets/`, `CREDITS.md`, `apps/client/src/render/`

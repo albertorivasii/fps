@@ -24,7 +24,7 @@ A fast-paced, free-for-all FPS for 3–6 friends. It runs in the browser at `gam
 ### Not in v1
 - Bots
 - Accounts or persistent stats
-- Killcam, voice chat, text chat
+- Killcam, voice chat (text chat was added later, D154)
 - Mobile or controller support
 - Audio of any kind (sound effects, music). Planned for after v1
 - Team modes

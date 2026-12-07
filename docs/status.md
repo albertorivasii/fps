@@ -100,6 +100,17 @@ User goal: footsteps, gun and reload sounds; push-to-talk voice chat; choose you
 
 Protocol v7 covers colors and voice together (D153). **State:** 858 tests pass; typecheck, lint and build green (macOS). **Open:** nothing heard or seen in a browser yet: sound quality and loudness, real two-browser voice (STUN-only may fail behind strict NAT; add TURN via `ICE_SERVERS`), the swatch picker and how the two new colors read on the maps. Remote melee has no sound (needs a protocol bit).
 
+## Session 8 (2026-12-07): text chat, radar, bigger kill feed, merged and pushed
+
+User goal: replace voice chat with a basic text chat (no history), bigger kill feed, radar showing firing enemies. Two subagents in worktrees.
+
+| Branch | What | Notes |
+|---|---|---|
+| `track/s8-chat` | Voice chat removed (client, relay, `ICE_SERVERS`, 16 KB frames); text chat, Enter to type, protocol v8 | D154 |
+| `track/s8-hud` | Radar (top-left, enemies ping for 2 s when they fire, 40 m); kill feed 18 px, 6 kills × 6 s | D155–D156 |
+
+**Open:** neither the chat box (pointer-lock handoff) nor the radar/killfeed has been seen in a browser yet; preview scenes `?scene=killfeed` and `?scene=radar` exist.
+
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
 2. **Integration playtest:** 2–6 browser tabs on Desert Outpost, a full match from lobby to results.

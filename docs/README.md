@@ -26,7 +26,7 @@ Design docs for a browser FPS: a fast-paced, free-for-all multiplayer shooter fo
 | 10a | [maps/desert-outpost.md](maps/desert-outpost.md) | Map 1: Desert |
 | 10b | [maps/downtown-crossroads.md](maps/downtown-crossroads.md) | Map 2: Downtown / city |
 | 10c | [maps/drydock.md](maps/drydock.md) | Map 3: Container port at dusk |
-| 11 | [11-hud-ui-audio.md](11-hud-ui-audio.md) | HUD, menus, settings, sound effects, push-to-talk voice chat |
+| 11 | [11-hud-ui-audio.md](11-hud-ui-audio.md) | HUD, menus, settings, sound effects, text chat, radar |
 | 12 | [12-graphics-and-performance.md](12-graphics-and-performance.md) | Realistic-but-light rendering, budgets, assets and licenses |
 | 13 | [13-roadmap.md](13-roadmap.md) | Milestones, MVP definition |
 | 14 | [14-v2-pve.md](14-v2-pve.md) | PvE wave mode: planned for v2, not built in v1 |

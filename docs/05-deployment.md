@@ -24,7 +24,6 @@
 | `TICK_RATE` | `60` | |
 | `SNAPSHOT_RATE` | `30` | |
 | `LOG_LEVEL` | `info` | |
-| `ICE_SERVERS` | `[{"urls":"stun:stun.l.google.com:19302"}]` | Voice chat ICE servers sent to clients in Welcome (D151). JSON array of `{urls, username?, credential?}`, `stun:`/`stuns:`/`turn:`/`turns:` only, TURN needs username + credential, max 8. `[]` = host candidates only (LAN). A bad value stops the server. TURN credentials are visible to every joined player |
 
 ## docker-compose.yml (shape)
 
@@ -77,7 +76,7 @@ Caddy handles WebSocket upgrades and TLS automatically. With nginx, add `proxy_s
 
 - The invite code is compared in constant time. After 10 wrong invite codes per IP per minute, that IP gets `rate_limited` for 1 minute (D145).
 - Nicknames are validated against `[A-Za-z0-9 _-]{1,16}`, and duplicate names get a `#2` suffix. They're rendered with `textContent` only, never `innerHTML`.
-- Max WS message size is 16 KB (voice SDP); every client JSON message except `voiceSignal` is capped at 1 KB by the codec. Voice audio is peer to peer and never goes through Fargate or the Cloudflare Tunnel. More than 200 messages/s from one socket disconnects it.
+- Max WS message size is 4 KB; every client JSON message is capped at 1 KB by the codec (D154). More than 200 messages/s from one socket disconnects it.
 - The client never sees `INVITE_CODE`. It's checked only on the server.
 
 ## Server budget
