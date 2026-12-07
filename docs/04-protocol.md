@@ -4,7 +4,7 @@
 
 > Changing anything in this file is a cross-track change. Bump `PROTOCOL_VERSION`, update this doc and the codec tests in the same commit, and add a row to `decisions.md`.
 
-`PROTOCOL_VERSION = 8` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81. v4 adds Scoreboard, D87. v5 adds the snapshot shot block, D99. v6 adds the Super Shotgun: weapon index 4, special-slot ammo in the own entry, the pickup bitmask, button bit 11. v7 adds player colors (`LobbyPlayer.color`, `SelectColor`, D148) and voice chat signaling (`VoiceSignal` both ways, `Welcome.iceServers`, D151, D153). v8 removes voice signaling and `Welcome.iceServers` and adds text chat (`Chat` both ways, D154))
+`PROTOCOL_VERSION = 9` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81. v4 adds Scoreboard, D87. v5 adds the snapshot shot block, D99. v6 adds the Super Shotgun: weapon index 4, special-slot ammo in the own entry, the pickup bitmask, button bit 11. v7 adds player colors (`LobbyPlayer.color`, `SelectColor`, D148) and voice chat signaling (`VoiceSignal` both ways, `Welcome.iceServers`, D151, D153). v8 removes voice signaling and `Welcome.iceServers` and adds text chat (`Chat` both ways, D154). v9 adds the own-entry slide timers, D159)
 
 ## Client → Server
 
@@ -38,7 +38,7 @@
 | `Chat` | JSON | `from` (set by the server, never trusted from the client), `text` (cleaned) | v8. Sent to everyone in the room, sender included. The server keeps no history |
 | `Pong` | binary | `clientTime f64`, `serverTick u32` | |
 
-**Snapshot player entry:** `id u8`, `flags u8` (alive, crouching, sprinting, ads, reloading, onLadder, spawnProtected), `pos f32×3`, `vel f32×3`, `yaw f32`, `pitch f32`, `weapon u8`, `cls u8`. About 38 bytes. **Only your own entry** sends `pos` and `vel` as **f64** instead of f32 (v3), and adds `health u8`, `shield u8`, `mag u8`, `reserve u16`, `pistolMag u8`, `pistolReserve u16`, and (v6) `specialMag u8`, `specialReserve u8`: the Super Shotgun's shells, with `specialMag = 255` meaning the special slot is empty. `weapon u8` indexes `WEAPON_IDS` (`sniper, ar, smg, pistol, shotgun`).
+**Snapshot player entry:** `id u8`, `flags u8` (alive, crouching, sprinting, ads, reloading, onLadder, spawnProtected), `pos f32×3`, `vel f32×3`, `yaw f32`, `pitch f32`, `weapon u8`, `cls u8`. About 38 bytes. **Only your own entry** sends `pos` and `vel` as **f64** instead of f32 (v3), and adds `health u8`, `shield u8`, `mag u8`, `reserve u16`, `pistolMag u8`, `pistolReserve u16`, and (v6) `specialMag u8`, `specialReserve u8`: the Super Shotgun's shells, with `specialMag = 255` meaning the special slot is empty, and (v9) `slideTicks u8`, `slideCooldownTicks u8` for reconciling slides. `weapon u8` indexes `WEAPON_IDS` (`sniper, ar, smg, pistol, shotgun`).
 
 **Snapshot shot block (v5):** after the drops, a `u8 count`, then per shot `u8 shooter, u8 weapon, i16 yaw, i16 pitch, u16 hitDistDm` (0 = no player hit). Each receiver doesn't get its own shots. A Super Shotgun blast is **one** entry: yaw/pitch are the centre of the cone and `hitDistDm` is the nearest player any pellet hit. Receivers redraw the pellet pattern themselves (cosmetic; the shooter's `shotIndex` isn't sent, so it is not the exact pattern the server resolved).
 

@@ -1,6 +1,6 @@
 # 07 — Player
 
-**Status: decided (D16, D18). Numbers are proposed tuning values.** Each player has 50 shield on top of 100 health. The shield comes back after you avoid damage for a few seconds. Health only resets when you respawn. Movement is grounded and weighty like older Call of Duty games: sprint, crouch, jump, mantle, and ladders, with no sliding, no drift, and no free bunny hops.
+**Status: decided (D16, D18). Numbers are proposed tuning values.** Each player has 50 shield on top of 100 health. The shield comes back after you avoid damage for a few seconds. Health only resets when you respawn. Movement is grounded and weighty like older Call of Duty games: sprint, crouch, slide, jump, mantle, and ladders, with no drift and no free bunny hops. Sliding was added by user request (D158).
 
 ## Health and shields
 
@@ -41,7 +41,7 @@ The HUD bars fill relative to `HEALTH.maxShield` / `maxHealth`, so a full 50 shi
 | Eye height standing / crouched | 1.65 m / 1.0 m |
 | Capsule radius | 0.35 m |
 | Step-up height | 0.4 m (stairs need no jump) |
-| **Sliding** | **none** |
+| Sliding | crouch press while sprinting; see Slide below (D158) |
 
 ### How movement feels (session 5: "no ice skates")
 
@@ -56,7 +56,16 @@ The rules below are what the numbers above are for. `movement.test.ts` checks ea
 
 The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of top speed lost). It takes the larger of the two, never their sum, and recovers at `slowRecoverPerSec` on every step. It is not sent in snapshots: the client predicts it, and a wrong value heals itself as it decays.
 
+## Slide (D158–D160)
+- **Start:** a crouch *press* while you were sprinting last tick, on the ground, not on a ladder, at ≥ `slideMinSpeed` 6.375 m/s (85% of sprint, so the sniper qualifies), and off cooldown.
+- **Entry:** +1.5 m/s along your velocity, capped at 9 m/s. Crouch capsule and hitboxes; sprint off.
+- **During:** speed drops by 7 m/s² (9 → 2.75 m/s in about 0.9 s); steering at most 40°/s. Firing works as normal (crouch + moving spread).
+- **Ends** (then a 1 s cooldown): below 2.75 m/s, after 1 s, crouch released (you stand if there's room), leaving the ground, mantling, or jumping. A slide-jump keeps the slide speed and stands you up. In crouch-toggle mode it ends on the next toggle press.
+- **State:** `PlayerState.slideTicks` / `slideCooldownTicks`, sent in your own snapshot entry (protocol v9) for reconciliation. Numbers in `MOVEMENT.slide*`.
+- **Feedback:** FOV +5° and 3° camera roll, a 0.45 s synthesized scrape (heard from others to 16 m; remote slides are inferred from crouched + grounded + faster than 4.5 m/s), no footsteps while sliding. Remote avatars use the crouch pose.
+
 ## Crouch
+- **With sprint (D158):** holding crouch stays crouched while Sprint is held; a Sprint *press* stands you up; a crouch press, or crouch held without Sprint, crouches you.
 - Hold Ctrl or C (a toggle option is in settings). Ctrl+W would close the tab, so while you're connected the page asks before closing (D144).
 - Reduces hipfire spread by 25%.
 - Can't stand up if blocked overhead.
@@ -89,4 +98,22 @@ The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of to
 | Scoreboard | Tab (hold) |
 | Menu / release mouse | Esc |
 
-All keys can be rebound in settings (proposed).
+All keys can be rebound in settings (proposed). Enter is reserved for chat.
+
+### Controller (D164–D165)
+Gamepad API, standard mapping (PlayStation: A = Cross, B = Circle, X = Square, Y = Triangle). Merged into the same input as keyboard and mouse; no protocol change. Pad play doesn't need pointer lock. Not in the `?offline` sandbox.
+
+| Action | Pad |
+|---|---|
+| Move / look | Left stick / right stick (radial deadzones 0.15 / 0.12, look curve exponent 2, 200°/s default; invert Y shared with the mouse) |
+| Sprint | L3, toggled on; ends when forward stick < 0.3, or on aim, fire or crouch |
+| Aim / fire | LT / RT (threshold 0.3) |
+| Jump / mantle | A |
+| Crouch / slide | B (hold/toggle per setting; from a sprint it slides) |
+| Reload / interact | X (press reloads; held, it interacts like E) |
+| Swap weapon | Y |
+| Melee | RB |
+| Super Shotgun | D-pad up |
+| Esc menu | Start (toggles) |
+| Scoreboard | Back / View (hold) |
+

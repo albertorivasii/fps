@@ -56,7 +56,7 @@ services:
 
 ## AWS (live hosting, D134)
 - Gitea `alberto/fps` is the main repo (`origin`); GitHub is a push mirror, never pushed to directly.
-- Push to `main` → `.gitea/workflows/ci.yml`: typecheck, lint, test, then a linux/amd64 image pushed to `public.ecr.aws/g7r2q8a1/fps` as `:<sha>` and `:live`. If the server is up, the ECS task restarts on the new image (this ends a match in progress).
+- Push to `main` → `.gitea/workflows/ci.yml`: typecheck, lint, test, then a linux/amd64 image pushed to `public.ecr.aws/g7r2q8a1/fps` as `:<sha>` and `:live`. If the server is up, the ECS task restarts on the new image (this ends a match in progress). The `server` workflow's **up** forces a new deployment, because ECS pins `:live` to a digest per deployment and a plain 0 → 1 scale would rerun the old image (D157).
 - Start/stop: Actions → `server` → Run workflow → `up`/`down` (~1 min cold start). It also stops daily at 17:00 Pacific and when the $10/month budget is hit.
 - ECS Fargate (us-west-2, x86_64, 0.5 vCPU / 1 GB) with a `cloudflared` sidecar: TLS and `fps.albertorivasii.com` come from the Cloudflare Tunnel, no load balancer. `INVITE_CODE` comes from SSM. CI authenticates with IAM Roles Anywhere (`deploy/ci/aws-auth.sh`, repo secrets `AWS_RA_*`). Infra is in the homelab-iac repo.
 

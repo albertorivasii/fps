@@ -26,7 +26,10 @@ jobs:
           set -euo pipefail
           bash deploy/ci/aws-auth.sh
           if [ "${{ inputs.action }}" = "up" ]; then
-            aws ecs update-service --cluster fps --service fps --desired-count 1 >/dev/null
+            # --force-new-deployment: ECS pins an image tag to a digest per deployment, so
+            # scaling 0 -> 1 alone would re-run the image from the last deployment, not the
+            # current :live (that's how the radar build was missed, D157).
+            aws ecs update-service --cluster fps --service fps --desired-count 1 --force-new-deployment >/dev/null
             aws ecs wait services-stable --cluster fps --services fps
             echo "up: https://fps.albertorivasii.com"
           else

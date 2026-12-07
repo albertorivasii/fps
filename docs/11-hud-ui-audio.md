@@ -27,7 +27,7 @@
 - **Esc menu:** Resume, Settings, Leave.
 
 ## Settings (saved in `localStorage`)
-Mouse sensitivity, ADS sensitivity multiplier, invert Y, FOV (70–110, default 90), ADS hold/toggle, crouch hold/toggle, key bindings, graphics preset (Low/Medium/High), show FPS/ping, master and effects volume (0–100, default 70). Enter is reserved for chat and can't be bound.
+Mouse sensitivity, ADS sensitivity multiplier, invert Y, FOV (70–110, default 90), ADS hold/toggle, crouch hold/toggle, key bindings, graphics preset (Low/Medium/High), show FPS/ping, master and effects volume (0–100, default 70). Enter is reserved for chat and can't be bound. **Controller** section (D164): "Controller connected: <id>" (or "No controller detected"), look speed (40–600 °/s), ADS look × (0.2–2), move and look deadzones (0–0.4); saved under `input.pad`.
 
 ## Sound effects (D149–D150)
 All sounds are synthesized in code at startup in `apps/client/src/audio/` (no asset files). One AudioContext, created on the first user gesture; master → effects gain → soft limiter; 10 positional HRTF voices + 6 for your own sounds, at most 16 at once, the quietest replaced first.

@@ -111,6 +111,19 @@ User goal: replace voice chat with a basic text chat (no history), bigger kill f
 
 **Open:** neither the chat box (pointer-lock handoff) nor the radar/killfeed has been seen in a browser yet; preview scenes `?scene=killfeed` and `?scene=radar` exist.
 
+## Session 9 (2026-12-07): controller, slide, gun tuning, merged and pushed
+
+User goal: gamepad support, sliding, AR/SMG 2 fewer bullets to kill, Super Shotgun buff with visible spread, and the missing radar.
+
+| Branch | What | Notes |
+|---|---|---|
+| `track/s9-gamepad` | Gamepad API, CoD-like layout, controller settings | D164–D165 |
+| `track/s9-slide` | Slide in the shared sim, protocol v9, camera kick, scrape sound | D158–D160 |
+| `track/s9-weapons` | AR 50 / SMG 40 damage; shotgun 20×18, 10 m full damage; per-pellet streaks | D161–D163 |
+| manager | `server.yml` up forces a new ECS deployment (radar was missing because of the old pinned image) | D157 |
+
+**Open:** nothing seen in a browser or on a real controller yet; feel numbers (stick speed, slide) untuned by play.
+
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
 2. **Integration playtest:** 2–6 browser tabs on Desert Outpost, a full match from lobby to results.
