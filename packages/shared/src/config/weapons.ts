@@ -45,8 +45,16 @@ export interface WeaponStats {
   fireIntervalSec: number;
   bodyDamage: number;
   headMultiplier: number;
-  /** Damage multiplier for leg hits (below the waist, D146). Omitted = 1. */
+  /**
+   * Body damage zones (lines in `HITBOX`, measured from the feet; see `bodyZoneMultiplier`).
+   * `legMultiplier`: body hits below the waist (`legTop`). Omitted = 1.
+   */
   legMultiplier?: number;
+  /**
+   * Body hits below the bottom of the chest (`chestBottom`): stomach, hips and legs (s12). Omitted = 1.
+   * When both are set, `legMultiplier` wins below the waist.
+   */
+  lowerBodyMultiplier?: number;
   falloff: Falloff | null;
   magSize: number;
   spareMags: number;
@@ -97,9 +105,9 @@ export const WEAPONS = {
     role: 'long',
     fireMode: 'bolt',
     fireIntervalSec: 1.1,
-    bodyDamage: 250, // one shot from the waist up (150 HP)
+    bodyDamage: 250, // one shot from the bottom of the chest up (150 HP)
     headMultiplier: 1.0,
-    legMultiplier: 0.5, // 125 to the legs: two shots (D146)
+    lowerBodyMultiplier: 0.5, // 125 below the chest (stomach, hips, legs): two shots (s12; D146 legs only)
     falloff: null,
     magSize: 5,
     spareMags: 3,

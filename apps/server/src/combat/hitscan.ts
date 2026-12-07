@@ -15,6 +15,8 @@ export interface ShotHit {
   headshot: boolean;
   /** Hit below the waist (weapon `legMultiplier`). */
   legshot?: boolean;
+  /** Hit below the bottom of the chest (weapon `lowerBodyMultiplier`, s12). */
+  lowerBody?: boolean;
   dist: number;
 }
 
@@ -32,7 +34,13 @@ export function resolveHitscan(
   for (const t of targets) {
     const h = raycastHitboxes(origin, dir, t.hb, limit);
     if (h && (!best || h.dist < best.dist))
-      best = { targetId: t.id, headshot: h.headshot, legshot: h.legshot, dist: h.dist };
+      best = {
+        targetId: t.id,
+        headshot: h.headshot,
+        legshot: h.legshot,
+        lowerBody: h.lowerBody,
+        dist: h.dist,
+      };
   }
   return best;
 }

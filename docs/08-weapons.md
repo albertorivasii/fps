@@ -1,6 +1,6 @@
 # 08 — Weapons
 
-**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), or SMG (short). Everyone also carries a Pistol and can melee. All guns are hitscan. Headshots multiply damage, a body shot from the sniper kills, and a melee hit removes 100 HP (a full shield and half the health).
+**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), or SMG (short). Everyone also carries a Pistol and can melee. All guns are hitscan. Headshots multiply damage, a sniper shot from the bottom of the chest up kills, and a melee hit removes 100 HP (a full shield and half the health).
 
 ## Stat table (`packages/shared/src/config/weapons.ts`)
 
@@ -13,8 +13,8 @@ Targets are 150 HP (50 shield + 100 health).
 | Fire interval | 1.10 s | 100 ms (600 RPM) | 66.7 ms (900 RPM) | 150 ms max (400 RPM) |
 | Body damage | 250 | 34 (D168) | 40 (D161) | 30 |
 | Headshot multiplier | ×1.0 (already lethal) | ×1.5 | ×1.4 | ×1.5 |
-| Leg multiplier (below the waist) | ×0.5 (125: two shots) | ×1.0 | ×1.0 | ×1.0 |
-| Shots to kill (body / head) | 1 / 1 (legs 2) | 5 / 3 (5 body at every range) | 4 / 3 | 5 / 4 |
+| Lower-body multiplier (below the chest) | ×0.5 (125: two shots) | ×1.0 | ×1.0 | ×1.0 |
+| Shots to kill (body / head) | 1 / 1 (below the chest 2) | 5 / 3 (5 body at every range) | 4 / 3 | 5 / 4 |
 | TTK at full damage (body / head) | instant | 400 / 200 ms | 200 / 133 ms | 600 / 450 ms |
 | Damage falloff | none | 100% to 30 m → 90% at 60 m (D168; D167 85%, was 70%) | 100% to 10 m → 50% at 22 m (D168; was 55% at 25 m) | 100% to 15 m → 60% at 35 m |
 | Magazine | 5 | 30 | 32 | 12 |
@@ -90,8 +90,8 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 
 | Weapon | Range | Zone | Ideal | Controlled | No control |
 |---|---|---|---|---|---|
-| Sniper | 5–30 m | body / head | 1 shot | instant (after the 0.4 s ADS) | instant |
-| Sniper | 50 m | body / head | 1 shot | instant / 1.10 (4.40) | same |
+| Sniper | 5–30 m | chest / head | 1 shot | instant (after the 0.4 s ADS) | instant |
+| Sniper | 50 m | chest / head | 1 shot | instant / 1.10 (4.40) | same |
 | AR | 5 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 0.20 |
 | AR | 15 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 0.20 |
 | AR | 30 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 5.32 |
@@ -114,9 +114,18 @@ Re-measured after D168 (AR 34 with a 90% falloff floor, SMG 40 falling to 50% at
 - **AR recoil:** it recovered 25% while firing (`recoilRecoverWhileFiringFrac`; now 0, with a smaller kick instead).
 - **Semi-auto and bolt:** a click up to 100 ms before ready fires on the ready tick (`HANDLING.fireBufferSec`). Pistol tapping reaches the full 400 RPM.
 
-## Leg hits and the sniper (D146)
+## Body zones and the sniper (D146, s12)
 
-A body hit whose impact point is below the waist is a **leg hit**: 0.85 m above the feet standing, 0.45 m crouched (`HITBOX.*.legTop`). Each weapon has a `legMultiplier` (default 1). Only the sniper sets it: ×0.5, so 125 damage, which takes two shots on a full 150 HP player. From the waist up it still kills in one. The sniper's ADS time is 0.4 s (was 0.5 s).
+The body capsule has two zone lines, measured from the feet at the bullet's impact point (`HITBOX.*`):
+
+| Line | Standing | Crouched | Weapon field (default 1) |
+|---|---|---|---|
+| `chestBottom`: bottom of the rib cage | 1.12 m | 0.62 m | `lowerBodyMultiplier`: body hits below it (stomach, hips, legs) |
+| `legTop`: the waist | 0.85 m | 0.45 m | `legMultiplier`: body hits below it (legs) |
+
+The chest line sits 45% of the way from the waist to the shoulders (`bodyTop`) in both stances. A weapon may set either field; the lowest zone a hit is in that the weapon sets wins (`bodyZoneMultiplier` in `sim/damage.ts`, applied by the server on top of falloff). Head hits never take a zone multiplier.
+
+**Sniper (s12, was legs only in D146):** `lowerBodyMultiplier` ×0.5. From the bottom of the chest up (chest, shoulders, head) one shot kills a full 150 HP player; stomach, hips and legs take 125, so two shots. No other gun sets a zone, so AR, SMG, pistol and shotgun do the same damage anywhere on the body. The hit marker and kill feed come from the server's `hitConfirm` / `kill` events, so the client needs no zone logic (no protocol change). The sniper's ADS time is 0.4 s (D146, was 0.5 s).
 
 **Reloading (D146).** Every gun starts reloading by itself as soon as the magazine can't fire, as long as you aren't sprinting. If you run dry and sprint, it starts on the tick the sprint ends. The SMG (`reloadWhileSprinting`) can start and finish a reload while sprinting; the other guns still cancel a reload when you sprint.
 

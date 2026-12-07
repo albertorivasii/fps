@@ -4,6 +4,7 @@
 // - drops: snapshot entries. pickups: which map weapon pickups and health packs are on their pad.
 // Match rules (scoring, respawn timers, phases) belong to track E, reached through `onKill`.
 import {
+  bodyZoneMultiplier,
   damageAtRange,
   applyDamage,
   eyePos,
@@ -11,7 +12,6 @@ import {
   MELEE,
   regenShield,
   TICK_DT,
-  weaponStats,
 } from '@game/shared';
 import type {
   KillWeapon,
@@ -165,8 +165,7 @@ export class Combat {
       room,
       shooter,
       hit,
-      damageAtRange(shot.weapon, hit.dist) *
-        (hit.legshot ? (weaponStats(shot.weapon).legMultiplier ?? 1) : 1),
+      damageAtRange(shot.weapon, hit.dist) * bodyZoneMultiplier(shot.weapon, hit),
       shot.weapon,
       tick,
       shot.origin,

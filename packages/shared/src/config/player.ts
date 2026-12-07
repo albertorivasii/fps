@@ -144,12 +144,30 @@ export const LADDER = {
 /**
  * Hitboxes (doc 03: "sizes in config/player.ts"). Doc 03 gives no numbers, so these are proposed by track S.
  * Heights are measured from the feet. The body capsule runs from feet + radius to `bodyTop - radius`.
- * `legTop` is the waist: a body hit whose impact point is below it is a leg hit (weapon
- * `legMultiplier`, D146).
+ * Body zone lines (impact height above the feet), used by weapon damage zones:
+ * - `legTop` is the waist: a body hit below it is a leg hit (weapon `legMultiplier`, D146).
+ * - `chestBottom` is the bottom of the rib cage: a body hit below it (stomach, hips, legs) is a
+ *   lower-body hit (weapon `lowerBodyMultiplier`, s12). Placed 45% of the way from the waist to the
+ *   shoulders (`bodyTop`) in both stances: 0.85 + 0.45 * 0.60 = 1.12 standing, 0.45 + 0.45 * 0.37
+ *   = 0.62 crouched.
  */
 export const HITBOX = {
-  stand: { headCenterY: 1.62, headRadius: 0.16, bodyRadius: 0.32, bodyTop: 1.45, legTop: 0.85 },
-  crouch: { headCenterY: 0.97, headRadius: 0.16, bodyRadius: 0.32, bodyTop: 0.82, legTop: 0.45 },
+  stand: {
+    headCenterY: 1.62,
+    headRadius: 0.16,
+    bodyRadius: 0.32,
+    bodyTop: 1.45,
+    legTop: 0.85,
+    chestBottom: 1.12,
+  },
+  crouch: {
+    headCenterY: 0.97,
+    headRadius: 0.16,
+    bodyRadius: 0.32,
+    bodyTop: 0.82,
+    legTop: 0.45,
+    chestBottom: 0.62,
+  },
 } as const;
 
 /** Crouch is hold by default, with a toggle option in client settings (doc 07). */
