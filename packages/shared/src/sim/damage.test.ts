@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FIRE_INTERVAL_TICKS } from './weapons';
 import { HEALTH, TOTAL_HP, WEAPONS, secToTicks } from '../config';
 import { applyDamage, damageAtRange, falloffMult, regenShield } from './damage';
 import { createPlayerState, spawnPlayer } from './state';
@@ -9,15 +10,15 @@ const fresh = (): PlayerState =>
 
 describe('damageAtRange (doc 08 falloff)', () => {
   it('AR: 100% to 30 m, 70% at 60 m, linear between, flat beyond', () => {
-    expect(damageAtRange('ar', 0)).toBe(30);
-    expect(damageAtRange('ar', 30)).toBe(30);
-    expect(damageAtRange('ar', 45)).toBeCloseTo(30 * 0.85);
-    expect(damageAtRange('ar', 60)).toBeCloseTo(21);
-    expect(damageAtRange('ar', 200)).toBeCloseTo(21);
+    expect(damageAtRange('ar', 0)).toBe(50);
+    expect(damageAtRange('ar', 30)).toBe(50);
+    expect(damageAtRange('ar', 45)).toBeCloseTo(50 * 0.85);
+    expect(damageAtRange('ar', 60)).toBeCloseTo(35);
+    expect(damageAtRange('ar', 200)).toBeCloseTo(35);
   });
   it('SMG: 100% to 10 m, 55% at 25 m', () => {
-    expect(damageAtRange('smg', 10)).toBe(27);
-    expect(damageAtRange('smg', 25)).toBeCloseTo(27 * 0.55);
+    expect(damageAtRange('smg', 10)).toBe(40);
+    expect(damageAtRange('smg', 25)).toBeCloseTo(40 * 0.55);
   });
   it('pistol: 100% to 15 m, 60% at 35 m', () => {
     expect(falloffMult('pistol', 15)).toBe(1);
@@ -27,11 +28,29 @@ describe('damageAtRange (doc 08 falloff)', () => {
   it('sniper has no falloff', () => {
     expect(damageAtRange('sniper', 500)).toBe(250);
   });
-  it('design check: the SMG wins up close, the AR from 20 m out (150 HP, body shots)', () => {
-    const ttk = (w: 'ar' | 'smg', d: number) =>
-      (Math.ceil(TOTAL_HP / damageAtRange(w, d) - 1e-9) - 1) * WEAPONS[w].fireIntervalSec;
-    for (const d of [0, 5, 10]) expect(ttk('smg', d)).toBeLessThan(ttk('ar', d));
-    for (const d of [20, 25, 35, 50]) expect(ttk('ar', d)).toBeLessThan(ttk('smg', d));
+  // Shots to kill a full 150 HP player with body shots at range `d` (falloff included).
+  const bodyShots = (w: 'ar' | 'smg', d: number) =>
+    Math.ceil(TOTAL_HP / damageAtRange(w, d) - 1e-9);
+  /** Ideal body-shot TTK in ticks (what the server actually runs). */
+  const ttkTicks = (w: 'ar' | 'smg', d: number) => (bodyShots(w, d) - 1) * FIRE_INTERVAL_TICKS[w];
+
+  it('S9: AR 3 body shots to 30 m, SMG 4 to 12 m; both fall off past that', () => {
+    for (const d of [0, 10, 20, 30]) expect(bodyShots('ar', d)).toBe(3);
+    expect(bodyShots('ar', 40)).toBe(4);
+    expect(bodyShots('ar', 50)).toBe(4);
+    expect(bodyShots('ar', 60)).toBe(5);
+    for (const d of [0, 5, 10, 12]) expect(bodyShots('smg', d)).toBe(4);
+    expect(bodyShots('smg', 13)).toBe(5);
+    expect(bodyShots('smg', 20)).toBe(6);
+    expect(bodyShots('smg', 25)).toBe(7);
+  });
+
+  it('design check (150 HP, body shots): AR and SMG tie up close, the AR wins from 13 m out', () => {
+    // 3 AR shots = 2 x 6 ticks; 4 SMG shots = 3 x 4 ticks: both 200 ms inside 12 m.
+    for (const d of [0, 5, 10, 12]) expect(ttkTicks('smg', d)).toBe(ttkTicks('ar', d));
+    expect(ttkTicks('ar', 0)).toBe(12);
+    for (const d of [13, 15, 20, 25, 35, 50])
+      expect(ttkTicks('ar', d)).toBeLessThan(ttkTicks('smg', d));
   });
 });
 
@@ -82,10 +101,11 @@ describe('applyDamage', () => {
     expect(p.health).toBe(0);
   });
 
-  // 150 HP (50 shield + 100 health). At 200 HP these were 8/6, 10/7 and 7/5.
+  // 150 HP (50 shield + 100 health), through the real shield-then-health path. S9: AR 50 (head 75)
+  // and SMG 40 (head 56); before that 5/4 and 6/4 (D147), and at 200 HP 8/6 and 10/7.
   it.each([
-    ['ar', 5, 4],
-    ['smg', 6, 4],
+    ['ar', 3, 2],
+    ['smg', 4, 3],
     ['pistol', 5, 4],
   ] as const)('%s kills in %i body / %i head shots at full damage', (w, body, head) => {
     for (const [n, hs] of [

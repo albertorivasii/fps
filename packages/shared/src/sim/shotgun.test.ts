@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AMMO,
+  HITBOX,
   PICKUPS,
   SPECIAL_WEAPON,
   TOTAL_HP,
@@ -58,32 +59,48 @@ function armed(id = 1): PlayerState {
   return p;
 }
 
-/** Damage one blast aimed at the chest does to a standing target `d` metres away (pure geometry). */
-function blastDamage(playerId: number, shotIndex: number, d: number): number {
-  const hb = hitboxesAt({ x: 0, y: 0, z: -d }, 'stand');
+/** Half a body width: a blast aimed this far to the side of the chest is centred on the body's edge. */
+const HALF_BODY = HITBOX.stand.bodyRadius;
+
+/**
+ * Damage one blast does to a standing target `d` metres away (pure geometry, real hitboxes), aimed at
+ * chest height `offsetX` metres to the side of its centre line, with a `coneDeg` pellet cone.
+ */
+function blastDamage(
+  playerId: number,
+  shotIndex: number,
+  d: number,
+  offsetX = 0,
+  coneDeg: number = SG.hipSpreadDeg,
+): number {
+  // Move the target sideways instead of turning the gun: same geometry, simpler aim.
+  const hb = hitboxesAt({ x: -offsetX, y: 0, z: -d }, 'stand');
   const origin = { x: 0, y: EYE_Y, z: 0 };
   const pitch = Math.atan2(CHEST_Y - EYE_Y, d);
   let total = 0;
-  for (const dir of pelletDirections(playerId, shotIndex, 0, pitch, SG.hipSpreadDeg, PELLETS)) {
+  for (const dir of pelletDirections(playerId, shotIndex, 0, pitch, coneDeg, PELLETS)) {
     const h = raycastHitboxes(origin, dir, hb, 500);
     if (h) total += damageAtRange('shotgun', h.dist);
   }
   return total;
 }
-function blastStats(d: number) {
+/** 1,200 blasts (6 shooters x 200 shots): lowest, highest, mean and share that kill a full player. */
+function blastStats(d: number, offsetX = 0, coneDeg: number = SG.hipSpreadDeg) {
   let min = Infinity;
   let max = 0;
   let sum = 0;
+  let kills = 0;
   let n = 0;
   for (let id = 1; id <= 6; id++)
     for (let i = 0; i < 200; i++) {
-      const dmg = blastDamage(id, i, d);
+      const dmg = blastDamage(id, i, d, offsetX, coneDeg);
       min = Math.min(min, dmg);
       max = Math.max(max, dmg);
       sum += dmg;
+      if (dmg >= TOTAL_HP) kills++;
       n++;
     }
-  return { min, max, mean: sum / n };
+  return { min, max, mean: sum / n, killShare: kills / n };
 }
 
 describe('Super Shotgun config', () => {
@@ -220,12 +237,18 @@ describe('pellet pattern', () => {
   });
 });
 
-describe('blast damage by range (centred on the chest, standing target)', () => {
-  // The gun is tuned against the 150 HP player (50 shield + 100 health) the shield change brings.
-  // TOTAL_HP comes from config; until that change lands it is higher, so the 5 m check uses the
-  // smaller of the two.
-  const TUNED_HP = Math.min(TOTAL_HP, 150);
+describe('blast damage by range (standing target, real hitboxes, 1,200 blasts per cell)', () => {
+  const HIP = SG.hipSpreadDeg;
+  const ADS = SG.adsSpreadDeg;
   const full = PELLETS * SG.bodyDamage;
+
+  it('tuned against 150 HP: 20 x 18 = 360 point blank, full damage to 10 m, x0.25 from 20 m', () => {
+    expect(TOTAL_HP).toBe(150);
+    expect(full).toBe(360);
+    expect(SG.falloff).toEqual({ startM: 10, endM: 20, minMult: 0.25 });
+    expect(HIP).toBe(3);
+    expect(ADS).toBe(2.75);
+  });
 
   it('3 m: nearly every pellet lands and it kills a full-HP player outright', () => {
     const s = blastStats(3);
@@ -233,38 +256,51 @@ describe('blast damage by range (centred on the chest, standing target)', () => 
     expect(s.mean).toBeGreaterThan(full * 0.9);
   });
 
-  it('8 m: still always a kill on the tuned HP (D147: 3.5° cone, full damage to 8 m)', () => {
-    for (const d of [4, 5, 6, 7, 8]) expect(blastStats(d).min).toBeGreaterThanOrEqual(TUNED_HP);
-    expect(blastStats(9).mean).toBeGreaterThan(TUNED_HP * 1.15);
+  it('centred on the chest it always kills out to 10 m, from the hip or aimed', () => {
+    for (const cone of [HIP, ADS])
+      for (const d of [2, 4, 6, 8, 9, 10])
+        expect(blastStats(d, 0, cone).min, `${d} m, ${cone} deg`).toBeGreaterThanOrEqual(TOTAL_HP);
+    // With room to spare: the weakest hip blast at 10 m still does about 200.
+    expect(blastStats(10).min).toBeGreaterThanOrEqual(190);
   });
 
-  it('10 m: about a coin flip', () => {
-    const s = blastStats(10);
-    expect(s.min).toBeLessThan(TUNED_HP);
-    expect(s.max).toBeGreaterThanOrEqual(TUNED_HP);
-    expect(s.mean).toBeGreaterThan(TUNED_HP * 0.9);
-    expect(s.mean).toBeLessThan(TUNED_HP * 1.2);
+  it('aimed at the edge of the body (half a body width off) it still does >= 120 out to 10 m', () => {
+    for (const cone of [HIP, ADS])
+      for (const d of [2, 4, 6, 8, 9, 10]) {
+        const s = blastStats(d, HALF_BODY, cone);
+        expect(s.min, `${d} m, ${cone} deg`).toBeGreaterThanOrEqual(120);
+        // Half the pattern misses, so it usually still kills up close but not always.
+        expect(s.mean, `${d} m, ${cone} deg`).toBeGreaterThan(TOTAL_HP);
+      }
   });
 
-  it('12 m: hurts but never kills', () => {
-    const s = blastStats(12);
-    expect(s.max).toBeLessThan(TUNED_HP);
-    expect(s.mean).toBeGreaterThan(TUNED_HP * 0.6);
-    expect(s.mean).toBeLessThan(TUNED_HP * 0.9);
+  it('12-14 m: the kill fades out (likely at 12 m, rare by 14 m)', () => {
+    expect(blastStats(12).killShare).toBeGreaterThan(0.75);
+    const s13 = blastStats(13);
+    expect(s13.killShare).toBeGreaterThan(0.1);
+    expect(s13.killShare).toBeLessThan(0.5);
+    expect(blastStats(14).killShare).toBeLessThan(0.05);
   });
 
-  it('20 m and 25 m: weak', () => {
-    const s15 = blastStats(20);
+  it('15 m and beyond: never kills, from the hip or aimed', () => {
+    for (const cone of [HIP, ADS])
+      for (const d of [15, 16, 18, 20, 25])
+        for (const off of [0, HALF_BODY / 2])
+          expect(blastStats(d, off, cone).max, `${d} m, ${cone} deg`).toBeLessThan(TOTAL_HP);
+  });
+
+  it('20 m and 25 m: chip damage', () => {
+    const s20 = blastStats(20);
     const s25 = blastStats(25);
-    expect(s15.mean).toBeLessThan(TUNED_HP * 0.2);
-    expect(s15.max).toBeLessThan(TUNED_HP * 0.3);
-    expect(s25.mean).toBeLessThan(TUNED_HP * 0.12);
-    expect(s25.max).toBeLessThan(TUNED_HP * 0.2);
-    expect(s25.mean).toBeLessThan(s15.mean);
+    expect(s20.mean).toBeLessThan(TOTAL_HP * 0.2);
+    expect(s20.max).toBeLessThan(TOTAL_HP * 0.3);
+    expect(s25.mean).toBeLessThan(TOTAL_HP * 0.12);
+    expect(s25.max).toBeLessThan(TOTAL_HP * 0.2);
+    expect(s25.mean).toBeLessThan(s20.mean);
   });
 
   it('falls off monotonically on average', () => {
-    const means = [2, 3, 5, 8, 12, 15, 25].map((d) => blastStats(d).mean);
+    const means = [2, 3, 5, 8, 10, 12, 15, 20, 25].map((d) => blastStats(d).mean);
     for (let i = 1; i < means.length; i++) expect(means[i]!).toBeLessThanOrEqual(means[i - 1]!);
   });
 

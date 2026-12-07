@@ -13,7 +13,9 @@ import {
   eyeHeight,
   getMap,
   heldWeapon,
+  hitboxesAt,
   pelletDirections,
+  raycastHitboxes,
   viewDir,
   spawnPlayer,
   v3,
@@ -30,6 +32,7 @@ import type {
   Snapshot,
   SnapshotPlayer,
   SnapshotShot,
+  V3,
 } from '@game/shared';
 import { GameAudio, getAudioEngine } from '../audio';
 import { InputState, RecoilView, attachInput, createPointerLock } from '../input';
@@ -344,7 +347,7 @@ export class OnlineGame {
     });
     this.pickups.setMap(map);
     scene.add(this.avatars.group, this.drops.group, this.pickups.group);
-    const effects = new ShotEffects(world);
+    const effects = new ShotEffects(world, this.rayHitsRemotePlayer);
     scene.add(effects.group);
     this.effects = effects;
 
@@ -394,7 +397,7 @@ export class OnlineGame {
     const res = pred.predict(cmd, tick);
     this.recoil.step(pred.state, this.input);
     for (const shot of res.shots) {
-      this.effects?.shot(shot, now, { adsT: pred.state.weapon.adsT });
+      this.effects?.shot(shot, now, { adsT: pred.state.weapon.adsT, shooterId: this.myId });
       this.audio.localShot(shot.weapon);
     }
     if (res.reloadStarted) this.audio.localReloadStart(heldWeapon(pred.state));
@@ -566,6 +569,30 @@ export class OnlineGame {
     }
   };
 
+  /**
+   * Cosmetic pellet stop: distance to the first remote player (as drawn, at the interpolated tick)
+   * that a ray hits, skipping `ignore` and ourselves. Hits and damage still come from the server.
+   */
+  private readonly rayHitsRemotePlayer = (
+    origin: V3,
+    dir: V3,
+    maxDist: number,
+    ignore: PlayerId | null,
+  ): number | null => {
+    let best: number | null = null;
+    for (const p of this.interp?.players ?? []) {
+      if (!p.alive || p.id === ignore || p.id === this.myId) continue;
+      const h = raycastHitboxes(
+        origin,
+        dir,
+        hitboxesAt(p.pos, p.crouching ? 'crouch' : 'stand'),
+        best ?? maxDist,
+      );
+      if (h) best = h.dist;
+    }
+    return best;
+  };
+
   /** Tracers for queued remote shots whose snapshot tick the interpolated view has reached. */
   private drawRemoteShots(now: number): void {
     const frame = this.interp;
@@ -582,23 +609,25 @@ export class OnlineGame {
         y: shooter.pos.y + eyeHeight(shooter.crouching ? 'crouch' : 'stand'),
         z: shooter.pos.z,
       };
-      // A pellet gun: the wire carries the blast's centre only. The pattern is rebuilt with a
-      // cosmetic seed (the shooter's shotIndex isn't sent), so it looks right without being the
-      // exact rays the server resolved.
-      const pelletCount = weaponStats(shot.weapon).pellets;
-      const pellets = pelletCount
+      // A pellet gun: the wire carries the blast's centre only. The pattern is the sim's own
+      // (`pelletDirections`, hip or aimed cone from the shooter's ADS flag) with a cosmetic seed
+      // (the shooter's shotIndex isn't sent), so it looks right without being the exact rays the
+      // server resolved.
+      const stats = weaponStats(shot.weapon);
+      const pellets = stats.pellets
         ? pelletDirections(
             shot.shooterId,
             this.remoteBlastSeed++,
             shot.yaw,
             shot.pitch,
-            weaponStats(shot.weapon).hipSpreadDeg,
-            pelletCount,
+            shooter.ads ? stats.adsSpreadDeg : stats.hipSpreadDeg,
+            stats.pellets,
           )
         : undefined;
       this.effects.shot({ origin, dir: viewDir(shot.yaw, shot.pitch), pellets }, now, {
         playerHitDist: shot.hitDist,
         flash: false,
+        shooterId: shot.shooterId,
       });
       this.audio.remoteShot(shot.weapon, origin);
     }
