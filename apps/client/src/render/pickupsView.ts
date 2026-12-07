@@ -1,8 +1,10 @@
-// Map weapon pickups (doc 09): a low pad on the ground at each `map.weaponPickups` point, which stays
-// while the item is gone, and the gun itself floating and turning above it while it is there.
+// Map weapon pickups and health packs (doc 09): a low pad on the ground at each `map.weaponPickups` /
+// `map.healthPacks` point, which stays while the item is gone, and the item itself (the gun, or a
+// white med kit with a red cross) floating and turning above it while it is there.
 // Cheap on every preset: one shared pad geometry, one single-mesh gun, no shadows, no lights.
 // Which pickups are present comes from the server (`Snapshot.pickups`) or, offline, from the sandbox.
 import * as THREE from 'three';
+import { HEALTH_PACK_BIT0 } from '@game/shared';
 import type { MapData } from '@game/shared';
 import { buildShotgunWorldModel } from './shotgunModel';
 
@@ -16,12 +18,39 @@ const BOB_M = 0.07;
 const ITEM_SCALE = 1.7;
 const SPIN_RAD_PER_SEC = 1.6;
 const GLOW = '#ff8a2a';
+/** Health packs: red ring, white med kit (D169). */
+const HEALTH_GLOW = '#ff3b3b';
+const KIT_W = 0.5;
+const KIT_H = 0.32;
+const KIT_D = 0.38;
+const KIT_FLOAT_Y_M = 0.75;
+
+/** White with a red cross: one small canvas texture for every face of the kit. */
+function crossTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = '#f4f4f2';
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#d62424';
+  g.fillRect(25, 10, 14, 44);
+  g.fillRect(10, 25, 44, 14);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 interface Spot {
   pad: THREE.Mesh;
   ring: THREE.Mesh;
   item: THREE.Object3D;
   present: boolean;
+  /** Bit in `Snapshot.pickups`: i for weapon pickup i, 8 + i for health pack i. */
+  bit: number;
+  /** Rest height of the item above the pad. */
+  floatY: number;
 }
 
 export class PickupsView {
@@ -45,6 +74,17 @@ export class PickupsView {
   /** Dim while it is gone: the pad still marks the spot. */
   private readonly ringOff = new THREE.MeshBasicMaterial({ color: '#5a3a1e' });
   private readonly gun = buildShotgunWorldModel();
+  private readonly healthOn = new THREE.MeshBasicMaterial({ color: HEALTH_GLOW });
+  private readonly healthOff = new THREE.MeshBasicMaterial({ color: '#5a1e1e' });
+  private readonly kitGeo = new THREE.BoxGeometry(KIT_W, KIT_H, KIT_D);
+  private readonly kitTex = crossTexture();
+  private readonly kitMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: this.kitTex,
+    roughness: 0.55,
+    emissive: new THREE.Color('#ffffff'),
+    emissiveIntensity: 0.08,
+  });
 
   constructor() {
     this.group.name = 'weapon-pickups';
@@ -79,32 +119,69 @@ export class PickupsView {
       item.position.set(p.pos[0], p.pos[1] + FLOAT_Y_M, p.pos[2]);
       item.visible = false;
       this.group.add(pad, ring, item);
-      this.spots.push({ pad, ring, item, present: false });
+      this.spots.push({
+        pad,
+        ring,
+        item,
+        present: false,
+        bit: this.spots.length,
+        floatY: FLOAT_Y_M,
+      });
     }
+    (map.healthPacks ?? []).forEach((p, i) => {
+      const pad = new THREE.Mesh(this.padGeo, this.padMat);
+      pad.position.set(p.pos[0], p.pos[1] + PAD_HEIGHT_M / 2, p.pos[2]);
+      pad.receiveShadow = true;
+      const ring = new THREE.Mesh(this.ringGeo, this.healthOff);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(p.pos[0], p.pos[1] + PAD_HEIGHT_M + 0.012, p.pos[2]);
+      const item = new THREE.Mesh(this.kitGeo, this.kitMat);
+      item.position.set(p.pos[0], p.pos[1] + KIT_FLOAT_Y_M, p.pos[2]);
+      item.visible = false;
+      this.group.add(pad, ring, item);
+      this.spots.push({
+        pad,
+        ring,
+        item,
+        present: false,
+        bit: HEALTH_PACK_BIT0 + i,
+        floatY: KIT_FLOAT_Y_M,
+      });
+    });
   }
 
   get count(): number {
     return this.spots.length;
   }
 
-  /** `bits`: bit i set = pickup i is on its pad. `timeSec` drives the spin and bob. */
+  /**
+   * `bits`: `Snapshot.pickups` (bit i = weapon pickup i, bit 8 + i = health pack i, v10). `timeSec`
+   * drives the spin and bob.
+   */
   sync(bits: number, timeSec: number): void {
     this.spots.forEach((s, i) => {
-      const present = (bits & (1 << i)) !== 0;
+      const present = (bits & (1 << s.bit)) !== 0;
       if (present !== s.present) {
         s.present = present;
         s.item.visible = present;
-        s.ring.material = present ? this.ringOn : this.ringOff;
+        const health = s.bit >= HEALTH_PACK_BIT0;
+        s.ring.material = present
+          ? health
+            ? this.healthOn
+            : this.ringOn
+          : health
+            ? this.healthOff
+            : this.ringOff;
       }
       if (!present) return;
       s.item.rotation.y = timeSec * SPIN_RAD_PER_SEC + i;
-      s.item.position.y = s.pad.position.y + FLOAT_Y_M + Math.sin(timeSec * 2.2 + i) * BOB_M;
+      s.item.position.y = s.pad.position.y + s.floatY + Math.sin(timeSec * 2.2 + i) * BOB_M;
     });
   }
 
-  /** For tests and debug overlays. */
-  isShown(index: number): boolean {
-    return this.spots[index]?.present ?? false;
+  /** For tests and debug overlays: whether the item with this `Snapshot.pickups` bit is shown. */
+  isShown(bit: number): boolean {
+    return this.spots.find((s) => s.bit === bit)?.present ?? false;
   }
 
   dispose(): void {
@@ -115,6 +192,11 @@ export class PickupsView {
     this.padMat.dispose();
     this.ringOn.dispose();
     this.ringOff.dispose();
+    this.healthOn.dispose();
+    this.healthOff.dispose();
+    this.kitGeo.dispose();
+    this.kitMat.dispose();
+    this.kitTex?.dispose();
     this.gun.geometry.dispose();
     (this.gun.material as THREE.Material).dispose();
   }

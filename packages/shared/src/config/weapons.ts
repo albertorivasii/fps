@@ -120,9 +120,9 @@ export const WEAPONS = {
     role: 'medium',
     fireMode: 'auto',
     fireIntervalSec: 0.1, // 600 RPM
-    bodyDamage: 45, // D167 (D161 50, D147 30): 4 body / 3 head (67.5) on 150 HP at any range
+    bodyDamage: 34, // D168 (D167 45, D161 50, D147 30): 5 body / 3 head (51) on 150 HP at any range
     headMultiplier: 1.5,
-    falloff: { startM: 30, endM: 60, minMult: 0.85 }, // D167 (was 0.7): 38.25 floor keeps 4 shots
+    falloff: { startM: 30, endM: 60, minMult: 0.9 }, // D168 (D167 0.85, was 0.7): 30.6 floor keeps 5 shots
     magSize: 30,
     spareMags: 3,
     reloadSec: 2.3,
@@ -146,7 +146,7 @@ export const WEAPONS = {
     fireIntervalSec: 0.0667, // 900 RPM (66.7 ms)
     bodyDamage: 40, // S9 (was 27, D147): 4 body / 3 head (56) on 150 HP; 4 body to ~12 m
     headMultiplier: 1.4,
-    falloff: { startM: 10, endM: 25, minMult: 0.55 },
+    falloff: { startM: 10, endM: 22, minMult: 0.5 }, // D168 (was 10 -> 25 m, 0.55): AR wins from 22 m
     magSize: 32,
     spareMags: 3,
     reloadSec: 1.9,

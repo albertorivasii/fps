@@ -6,6 +6,7 @@ import {
   CLASS_IDS,
   DEG2RAD,
   PICKUPS,
+  HEALTH_PACK_BIT0,
   TICK_DT,
   WEAPON_IDS,
   WEAPONS,
@@ -117,6 +118,10 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   // Map weapon pickups (doc 09), with the server's rules run locally: walk over to take, back on the
   // pad `respawnSec` later.
   const pickups = new PickupsView();
+  const sandboxHealthBits = (map.healthPacks ?? []).reduce(
+    (bits, _p, i) => bits | (1 << (HEALTH_PACK_BIT0 + i)),
+    0,
+  );
   pickups.setMap(map);
   scene.add(pickups.group);
   const pickupBackAt = (map.weaponPickups ?? []).map(() => 0);
@@ -342,7 +347,8 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
 
     avatars.update(dt);
     pickups.sync(
-      pickupBackAt.reduce((bits, at, i) => (tick >= at ? bits | (1 << i) : bits), 0),
+      pickupBackAt.reduce((bits, at, i) => (tick >= at ? bits | (1 << i) : bits), 0) |
+        sandboxHealthBits, // nothing hurts you offline: health packs just sit there
       time,
     );
     const world = gr.renderFrame(

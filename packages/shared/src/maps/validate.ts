@@ -8,6 +8,7 @@
  */
 import { BODY, MANTLE, MOVEMENT } from '../config/player';
 import { PICKUPS, SPECIAL_WEAPON_IDS } from '../config/weapons';
+import { HEALTH_PACKS } from '../config/player';
 import type { Facing, Lane, MapBrush, MapData, MapLadder, MapRamp, Vec3 } from './schema';
 
 /**
@@ -36,6 +37,9 @@ export const MAP_RULES = {
   /** A weapon pickup is at least this far (horizontal) from every player spawn. */
   pickupMinSpawnDistance: 8,
   maxWeaponPickups: PICKUPS.maxPerMap,
+  /** A health pack is at least this far (horizontal) from every player spawn. */
+  healthPackMinSpawnDistance: HEALTH_PACKS.minSpawnDistanceM,
+  maxHealthPacks: HEALTH_PACKS.maxPerMap,
 } as const;
 
 const LANES: readonly Lane[] = ['long', 'medium', 'short'];
@@ -57,6 +61,7 @@ export interface MapStats {
   spawns: number;
   spawnsPerLane: Record<Lane, number>;
   weaponPickups: number;
+  healthPacks: number;
   /** m² of reachable standing area (grid cells where the capsule fits). */
   walkableArea: number;
   groundArea: number;
@@ -424,6 +429,7 @@ function emptyStats(map: MapData): MapStats {
     spawns: map.spawns?.length ?? 0,
     spawnsPerLane: { long: 0, medium: 0, short: 0 },
     weaponPickups: Array.isArray(map.weaponPickups) ? map.weaponPickups.length : 0,
+    healthPacks: Array.isArray(map.healthPacks) ? map.healthPacks.length : 0,
     walkableArea: 0,
     groundArea: 0,
     platformArea: 0,
@@ -516,7 +522,28 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
       errors.push(`weapon pickup #${i}: unknown weapon "${String(p.weapon)}"`);
     return undefined;
   });
+  if (map.healthPacks !== undefined && !Array.isArray(map.healthPacks))
+    errors.push('healthPacks must be an array');
+  const packs = Array.isArray(map.healthPacks) ? map.healthPacks : [];
+  if (packs.length > R.maxHealthPacks)
+    errors.push(`${packs.length} health packs (at most ${R.maxHealthPacks})`);
+  packs.forEach((p, i) => {
+    if (!p || !finite3(p.pos)) errors.push(`health pack #${i}: bad pos`);
+  });
   if (errors.length) return done();
+  // Weapon pickups and health packs share the placement rules (only the spawn distance differs).
+  const items = [
+    ...pickups.map((p, i) => ({
+      pos: p.pos,
+      label: `weapon pickup #${i}`,
+      minSpawn: R.pickupMinSpawnDistance as number,
+    })),
+    ...packs.map((p, i) => ({
+      pos: p.pos,
+      label: `health pack #${i}`,
+      minSpawn: R.healthPackMinSpawnDistance as number,
+    })),
+  ];
 
   const index = new BrushIndex(map.brushes);
   const r = R.capsuleRadius;
@@ -555,9 +582,9 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
     });
   });
 
-  pickups.forEach((p, i) => {
+  items.forEach((p) => {
     const [x, y, z] = p.pos;
-    const at = `weapon pickup #${i} ${fmtV(p.pos)}`;
+    const at = `${p.label} ${fmtV(p.pos)}`;
     if (
       x <= bmin[0] ||
       x >= bmax[0] ||
@@ -592,9 +619,9 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
     });
     map.spawns.forEach((s, si) => {
       const d = Math.hypot(s.pos[0] - x, s.pos[2] - z);
-      if (d < R.pickupMinSpawnDistance)
+      if (d < p.minSpawn)
         errors.push(
-          `${at}: ${fmt(d)} m from spawn #${si} (need ≥ ${R.pickupMinSpawnDistance} m from every spawn)`,
+          `${at}: ${fmt(d)} m from spawn #${si} (need ≥ ${p.minSpawn} m from every spawn)`,
         );
     });
   });
@@ -660,12 +687,12 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
       errors.push(`spawn #${i}: not connected to spawn #${root} by walking/mantling/ladders`);
   });
 
-  pickups.forEach((p, i) => {
+  items.forEach((p) => {
     const near = nodesNear(g, p.pos[0], p.pos[2], cell * 1.5, p.pos[1], 0.1);
-    if (!near.length) errors.push(`weapon pickup #${i} ${fmtV(p.pos)}: no room to stand there`);
+    if (!near.length) errors.push(`${p.label} ${fmtV(p.pos)}: no room to stand there`);
     else if (!near.some((n) => fwd[n] && rev[n]))
       errors.push(
-        `weapon pickup #${i} ${fmtV(p.pos)}: not reachable from spawn #${root} by walking/mantling/ladders`,
+        `${p.label} ${fmtV(p.pos)}: not reachable from spawn #${root} by walking/mantling/ladders`,
       );
   });
 

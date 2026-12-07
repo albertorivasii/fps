@@ -4,7 +4,7 @@
 
 > Changing anything in this file is a cross-track change. Bump `PROTOCOL_VERSION`, update this doc and the codec tests in the same commit, and add a row to `decisions.md`.
 
-`PROTOCOL_VERSION = 9` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81. v4 adds Scoreboard, D87. v5 adds the snapshot shot block, D99. v6 adds the Super Shotgun: weapon index 4, special-slot ammo in the own entry, the pickup bitmask, button bit 11. v7 adds player colors (`LobbyPlayer.color`, `SelectColor`, D148) and voice chat signaling (`VoiceSignal` both ways, `Welcome.iceServers`, D151, D153). v8 removes voice signaling and `Welcome.iceServers` and adds text chat (`Chat` both ways, D154). v9 adds the own-entry slide timers, D159)
+`PROTOCOL_VERSION = 10` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81. v4 adds Scoreboard, D87. v5 adds the snapshot shot block, D99. v6 adds the Super Shotgun: weapon index 4, special-slot ammo in the own entry, the pickup bitmask, button bit 11. v7 adds player colors (`LobbyPlayer.color`, `SelectColor`, D148) and voice chat signaling (`VoiceSignal` both ways, `Welcome.iceServers`, D151, D153). v8 removes voice signaling and `Welcome.iceServers` and adds text chat (`Chat` both ways, D154). v9 adds the own-entry slide timers, D159. v10 makes the pickup bits a u16 with health packs in bits 8..15, D170)
 
 ## Client → Server
 
@@ -30,7 +30,7 @@
 | `JoinRejected` | JSON | `reason: "bad_code" \| "full" \| "bad_nickname" \| "version" \| "rate_limited"` | Server closes the socket after sending this |
 | `LobbyState` | JSON | `phase: "lobby" \| "countdown" \| "playing" \| "results"`, `hostId`, `players[{id, nickname, cls, color}]`, `settings` | Sent on any change |
 | `MatchStart` | JSON | `map`, `settings`, `startTick`, `endsAtTick` | Followed by a 3 s countdown |
-| `Snapshot` | binary | `tick u32`, `lastProcessedSeq u32`, `players[]`, `drops[]`, `shots[]`, `pickupBits u8` | 30 Hz. Layouts below |
+| `Snapshot` | binary | `tick u32`, `lastProcessedSeq u32`, `players[]`, `drops[]`, `shots[]`, `pickupBits u16` (v10; u8 before) | 30 Hz. Layouts below |
 | `Event` | JSON | `kind` + payload (below) | Reliable, in order |
 | `MatchEnd` | JSON | `winnerIds[]`, `stats[]` | Then the results screen is shown for 20 s, then everyone returns to the lobby |
 | `Scoreboard` | JSON | `scores[{id, kills, deaths, damage, pingMs\|null}]` | v4. At play start, every 1 s during `playing`, on every kill, and to mid-match joiners. Connected players only. Ping is measured by server WS control pings |
@@ -44,7 +44,7 @@
 
 **Snapshot drop entry:** `id u16`, `cls u8`, `pos f32×3`. `cls` indexes `DROP_WEAPON_IDS` (`sniper, ar, smg, shotgun`; v6 added the last).
 
-**Snapshot pickup bitmask (v6):** the last byte of every snapshot. Bit `i` set = the map's `weaponPickups[i]` is on its pad (at most 8 per map). It is sent in full every snapshot, so a player who joins mid-match sees the right state from their first snapshot. The decoded `Snapshot.pickups` is omitted when the byte is 0.
+**Snapshot pickup bitmask (v6, u16 since v10):** the last two bytes of every snapshot. Bit `i` set = the map's `weaponPickups[i]` is on its pad (at most 8 per map); bit `8 + i` = `healthPacks[i]` is on its pad (v10, D170). It is sent in full every snapshot, so a player who joins mid-match sees the right state from their first snapshot. The decoded `Snapshot.pickups` is omitted when the byte is 0.
 
 **Event kinds:**
 - `kill {killerId, victimId, weapon, headshot}`

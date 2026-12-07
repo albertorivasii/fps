@@ -4,7 +4,9 @@ import type { ClassId, DropWeaponId, KillWeapon, WeaponId } from '../config/weap
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 9; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding)
+export const PROTOCOL_VERSION = 10; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs
+/** v10: `Snapshot.pickups` bit of the map's first health pack (health pack i = bit 8 + i). */
+export const HEALTH_PACK_BIT0 = 8;
 
 /** First byte of every binary frame. JSON frames are text and carry a string `t` instead. */
 export const BinaryMsgType = {
@@ -161,6 +163,7 @@ export interface Snapshot {
   shots?: SnapshotShot[];
   /**
    * v6: which of the map's `weaponPickups` are lying on their pad right now (bit i = pickup i).
+   * v10: u16, and bit 8 + i = the map's `healthPacks[i]` is on its pad (`HEALTH_PACK_BIT0`).
    * Omitted (decodes as absent) when none is, so absent = every pickup taken.
    */
   pickups?: number;

@@ -20,6 +20,8 @@
 //       weapon index 4 = shotgun; drop cls indexes DROP_WEAPON_IDS (3 = shotgun); and the frame ends
 //       with u8 pickupBits (bit i = map weaponPickups[i] is on its pad)
 //   v9: own extras then end with u8 slideTicks | u8 slideCooldownTicks (sliding)
+//   v10: the frame ends with u16 pickupBits instead of u8: bits 0..7 = map weaponPickups[i],
+//        bits 8..15 = map healthPacks[i] on their pad (D169)
 import { CLASS_IDS, DROP_WEAPON_IDS, WEAPON_IDS } from '../config/weapons';
 import type { ClassId, DropWeaponId, WeaponId } from '../config/weapons';
 import { INPUTS_PER_PACKET } from '../config/net';
@@ -258,13 +260,13 @@ export function encodePong(clientTime: number, serverTick: number): Bytes {
 
 export function snapshotSize(s: Snapshot): number {
   const shots = Math.min(s.shots?.length ?? 0, MAX_SNAPSHOT_SHOTS);
-  // +1: the v5 shot count byte after the drops. +1: the v6 pickup bits at the end.
+  // +1: the v5 shot count byte after the drops. +2: the pickup bits at the end (u8 v6, u16 v10).
   let n =
     SNAPSHOT_HEADER_BYTES +
     s.drops.length * SNAPSHOT_DROP_BYTES +
     1 +
     shots * SNAPSHOT_SHOT_BYTES +
-    1;
+    2;
   for (const p of s.players) n += SNAPSHOT_PLAYER_BYTES + (p.own ? SNAPSHOT_OWN_EXTRA_BYTES : 0);
   return n;
 }
@@ -347,7 +349,7 @@ export function encodeSnapshot(s: Snapshot): Bytes {
     w.i16(quantizeAngle(sh.pitch, Math.PI / 2));
     w.u16(sh.hitDist === null ? 0 : clampInt(Math.round(sh.hitDist * 10), 1, 0xffff));
   }
-  w.u8((s.pickups ?? 0) & 0xff);
+  w.u16((s.pickups ?? 0) & 0xffff);
   return w.bytes;
 }
 
@@ -422,7 +424,7 @@ function readSnapshotBody(r: Reader): Snapshot {
       snap.shots.push({ shooterId, weapon, yaw, pitch, hitDist: dm === 0 ? null : dm / 10 });
     }
   }
-  const pickups = r.u8();
+  const pickups = r.u16();
   if (pickups !== 0) snap.pickups = pickups;
   return snap;
 }

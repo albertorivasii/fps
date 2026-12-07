@@ -104,6 +104,8 @@ export class OnlineGame {
   private artRequested = false;
   private readonly drops = new DropsView();
   private readonly pickups = new PickupsView();
+  /** Own health last frame (-1 while dead), to hear health pack pickups. */
+  private healthSeen = -1;
   private readonly smoother = new CorrectionSmoother();
   /** Recoil shown on the camera, so the crosshair is where the shots go. */
   private readonly recoil = new RecoilView();
@@ -522,6 +524,9 @@ export class OnlineGame {
         : null,
     );
     if (!alive || s.weapon.reloadEndTick === null) this.audio.localReloadCancel();
+    // Health never regenerates, so a rise while alive is a health pack (D169); respawns reset it.
+    if (alive && this.healthSeen >= 0 && s.health > this.healthSeen + 0.5) this.audio.localHeal();
+    this.healthSeen = alive ? s.health : -1;
     const effZoom = this.fp.effectiveZoom(adsT, zoom);
     this.input.setLookScale(
       zoomLookScale(this.fp.fovSetting, effZoom) *

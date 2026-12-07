@@ -82,3 +82,14 @@ export function regenShield(target: PlayerState, tick: number, dt: number = TICK
   if (tick - target.lastDamageTick < REGEN_DELAY_TICKS) return;
   target.shield = Math.min(HEALTH.maxShield, target.shield + HEALTH.shieldRegenPerSec * dt);
 }
+
+/**
+ * Health pack (D169): adds up to `amount` health, capped at HEALTH.maxHealth. Returns the health
+ * actually restored (0 = dead or already full, so the pack stays on its pad).
+ */
+export function healPlayer(target: PlayerState, amount: number): number {
+  if (!target.alive || target.health >= HEALTH.maxHealth) return 0;
+  const before = target.health;
+  target.health = Math.min(HEALTH.maxHealth, target.health + amount);
+  return target.health - before;
+}

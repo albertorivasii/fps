@@ -172,6 +172,7 @@ export const SOUND_IDS = [
   'shell',
   'whoosh',
   'slide',
+  'heal',
 ] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 

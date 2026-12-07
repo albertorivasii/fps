@@ -11,12 +11,12 @@ Targets are 150 HP (50 shield + 100 health).
 | Role | Long | Medium | Short | Sidearm (all classes) |
 | Fire mode | Bolt (1 shot) | Full auto | Full auto | Semi auto |
 | Fire interval | 1.10 s | 100 ms (600 RPM) | 66.7 ms (900 RPM) | 150 ms max (400 RPM) |
-| Body damage | 250 | 45 (D167) | 40 (D161) | 30 |
+| Body damage | 250 | 34 (D168) | 40 (D161) | 30 |
 | Headshot multiplier | ×1.0 (already lethal) | ×1.5 | ×1.4 | ×1.5 |
 | Leg multiplier (below the waist) | ×0.5 (125: two shots) | ×1.0 | ×1.0 | ×1.0 |
-| Shots to kill (body / head) | 1 / 1 (legs 2) | 4 / 3 (at every range) | 4 / 3 | 5 / 4 |
-| TTK at full damage (body / head) | instant | 300 / 200 ms | 200 / 133 ms | 600 / 450 ms |
-| Damage falloff | none | 100% to 30 m → 85% at 60 m (D167; was 70%) | 100% to 10 m → 55% at 25 m | 100% to 15 m → 60% at 35 m |
+| Shots to kill (body / head) | 1 / 1 (legs 2) | 5 / 3 (5 body at every range) | 4 / 3 | 5 / 4 |
+| TTK at full damage (body / head) | instant | 400 / 200 ms | 200 / 133 ms | 600 / 450 ms |
+| Damage falloff | none | 100% to 30 m → 90% at 60 m (D168; D167 85%, was 70%) | 100% to 10 m → 50% at 22 m (D168; was 55% at 25 m) | 100% to 15 m → 60% at 35 m |
 | Magazine | 5 | 30 | 32 | 12 |
 | Spare mags at spawn | 3 (15) | 3 (90) | 3 (96) | 3 (36) |
 | Reload time | 2.8 s | 2.3 s | 1.9 s (works while sprinting) | 1.5 s |
@@ -28,7 +28,7 @@ Targets are 150 HP (50 shield + 100 health).
 | Recoil side wobble per shot (max) | 0.5° | 0.04° | 0.07° | 0.3° |
 | Move speed × | 0.92 | 1.00 | 1.05 | 1.05 |
 
-**Design check (D167):** the AR takes 4 body / 3 head shots at every range (300 / 200 ms). The SMG wins inside 18 m (200 ms to 12 m, 267 ms at 13–18 m); from 19 m its falloff adds shots (6 at 19–24 m, 7 from 25 m) and the AR wins. The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.4 s ADS lose to anyone who closes the distance.
+**Design check (D168):** the AR takes 5 body shots at every range (400 ms) and 3 head shots to 30 m (200 ms). The SMG kills in 4 body shots to 11 m (200 ms), 5 to 18 m (267 ms), 6 at 19 m; it ties the AR at 20 m and loses from 22 m, where it needs 8 (467 ms). The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.4 s ADS lose to anyone who closes the distance.
 
 ## Melee
 - **100 damage**: it breaks a full 50 shield and takes 50 health with it. No headshot multiplier. Two hits kill a full-HP player, and one hit kills anyone who has lost 50 HP.
@@ -92,19 +92,19 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 |---|---|---|---|---|---|
 | Sniper | 5–30 m | body / head | 1 shot | instant (after the 0.4 s ADS) | instant |
 | Sniper | 50 m | body / head | 1 shot | instant / 1.10 (4.40) | same |
-| AR | 5 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 / 0.20 |
-| AR | 15 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 / 0.20 |
-| AR | 30 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 (0.40) / 5.22 |
-| AR | 50 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 (5.22) / 5.32 (no kill) |
+| AR | 5 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 0.20 |
+| AR | 15 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 0.20 |
+| AR | 30 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 5.32 |
+| AR | 50 m | body / head | 0.40 / 0.30 | 0.40 / 0.30 | 0.40 (5.32) / no kill |
 | SMG | 5 m | body / head | 0.20 / 0.13 | 0.20 / 0.13 | 0.20 / 0.13 |
 | SMG | 15 m | body / head | 0.27 / 0.20 | 0.27 / 0.20 | 0.27 / 0.20 (3.98) |
-| SMG | 30 m | body / head | 0.40 / 0.27 | 0.40 / 0.27 | 0.47 / 4.05 |
-| SMG | 50 m | body / head | 0.40 / 0.73 | 0.40 / 0.73 | 4.12 / no kill |
+| SMG | 30 m | body / head | 0.47 / 0.33 | 0.47 / 0.33 | 0.47 (4.05) / 7.97 (no kill) |
+| SMG | 50 m | body / head | 0.47 / 0.33 | 0.47 / 0.73 (1.27) | 4.12 (7.97) / no kill |
 | Pistol | 5–15 m | body / head | 0.60 / 0.45 | 0.60 / 0.45 | same |
 | Pistol | 30 m | body / head | 1.05 / 0.60 | 1.05 / 3.17 (4.82) | same |
 | Pistol | 50 m | body / head | 1.20 / 0.75 | 3.17 (3.77) / 4.52 (no kill) | same |
 
-Re-measured after D167 (AR 45 with an 85% falloff floor, SMG 40; 2026-12-07).
+Re-measured after D168 (AR 34 with a 90% falloff floor, SMG 40 falling to 50% at 22 m; 2026-12-07).
 
 **What changed with the accuracy pass (2026-12-04):** with perfect control the AR and SMG now kill at the ideal time at every range except SMG headshots at 50 m; range is limited by damage falloff, not by spread. With no control, a first body kill on a standing 150 HP target still works to about 30 m with the AR (6 shots is only 1.2° of climb) and about 15 m with the SMG; past that, and on any longer spray, the climb leaves the target.
 
