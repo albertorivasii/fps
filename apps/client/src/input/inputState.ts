@@ -17,6 +17,10 @@ export interface PadSettings {
   /** Radial deadzones, fraction of full deflection. */
   moveDeadzone: number;
   lookDeadzone: number;
+  /** Controller aim assist (doc 07 "Aim assist"); never applies to the mouse. */
+  aimAssist: boolean;
+  /** Aim assist strength, percent (100 = the `AIM_ASSIST` numbers, 0 = off). */
+  aimAssistStrength: number;
 }
 
 export const DEFAULT_PAD_SETTINGS: PadSettings = {
@@ -24,6 +28,8 @@ export const DEFAULT_PAD_SETTINGS: PadSettings = {
   adsMult: GAMEPAD.adsMult,
   moveDeadzone: GAMEPAD.moveDeadzone,
   lookDeadzone: GAMEPAD.lookDeadzone,
+  aimAssist: true,
+  aimAssistStrength: 100,
 };
 
 export interface InputSettings {
@@ -107,6 +113,12 @@ export class InputState {
   private padHeld = new Set<Action>();
   private padX = 0;
   private padZ = 0;
+  /** Which device moved or aimed last: aim assist only runs for the pad. */
+  private device: 'mouse' | 'pad' = 'mouse';
+  /** Right-stick deflection (after deadzone and curve) since the last `takePadLook`. */
+  private padLookMag = 0;
+  /** Aim assist slowdown on right-stick look speed, set each frame by the game. */
+  private padAssistScale = 1;
 
   constructor(settings: Partial<InputSettings> = {}) {
     this.settings = { ...DEFAULT_INPUT_SETTINGS, ...settings };
@@ -140,6 +152,7 @@ export class InputState {
     if (!actions) return false;
     if (this.heldCodes.has(code)) return true; // key repeat
     this.heldCodes.add(code);
+    this.device = 'mouse';
     for (const a of actions) {
       this.latched.add(a);
       if (a === 'ads' && this.settings.adsMode === 'toggle') this.adsToggled = !this.adsToggled;
@@ -164,6 +177,7 @@ export class InputState {
     if (this.padHeld.has(action)) return;
     this.padHeld.add(action);
     this.latched.add(action);
+    this.device = 'pad';
     if (action === 'ads' && this.settings.adsMode === 'toggle') this.adsToggled = !this.adsToggled;
     if (action === 'crouch') this.toggleCrouch();
   }
@@ -197,12 +211,36 @@ export class InputState {
   setPadMove(x: number, z: number): void {
     this.padX = Math.max(-1, Math.min(1, x));
     this.padZ = Math.max(-1, Math.min(1, z));
+    if (x !== 0 || z !== 0) this.device = 'pad';
+  }
+
+  /** True while the controller is the device in use (its stick or a button was used last). */
+  get usingPad(): boolean {
+    return this.device === 'pad';
+  }
+
+  /** Left-stick deflection after the deadzone, 0..1. */
+  get padMoveMag(): number {
+    return Math.min(1, Math.hypot(this.padX, this.padZ));
+  }
+
+  /** Right-stick deflection used since the last call (0 = the stick was at rest), then clears it. */
+  takePadLook(): number {
+    const m = this.padLookMag;
+    this.padLookMag = 0;
+    return m;
+  }
+
+  /** Aim assist slowdown: multiplier on right-stick look speed (1 = none). Mouse look ignores it. */
+  setPadAssistScale(scale: number): void {
+    this.padAssistScale = Math.max(0, Math.min(1, scale));
   }
 
   /** Pad left play (menu, chat, disconnect): drop everything it held. Toggles stay. */
   padReleaseAll(): void {
     this.padHeld.clear();
     this.padX = this.padZ = 0;
+    this.padLookMag = 0;
   }
 
   /**
@@ -212,7 +250,9 @@ export class InputState {
   padLook(x: number, y: number, dt: number): void {
     const p = this.settings.pad;
     const ads = this.isActive('ads') ? p.adsMult / (this.settings.adsSensitivityMult || 1) : 1;
-    const k = p.lookSensitivity * DEG * dt * this.lookScale * ads;
+    const k = p.lookSensitivity * DEG * dt * this.lookScale * ads * this.padAssistScale;
+    this.device = 'pad';
+    this.padLookMag = Math.max(this.padLookMag, Math.min(1, Math.hypot(x, y)));
     const ySign = this.settings.invertY ? -1 : 1;
     // Stick right turns right (yaw decreases); stick down (y > 0) looks down.
     this.setLook(this.yaw - x * k, this.pitch - y * k * ySign);
@@ -225,6 +265,7 @@ export class InputState {
 
   /** Mouse movement in counts (pixels with raw input). */
   look(dx: number, dy: number): void {
+    if (dx !== 0 || dy !== 0) this.device = 'mouse';
     const k = DEG_PER_COUNT * this.settings.sensitivity * this.lookScale * DEG;
     const ySign = this.settings.invertY ? -1 : 1;
     // Mouse right turns right (yaw decreases: positive yaw is a left turn). Mouse up (dy < 0) looks up.

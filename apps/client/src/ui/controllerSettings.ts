@@ -3,6 +3,7 @@
 import type { Action } from '../input/bindings';
 import { PAD_CAPTURE_TIMEOUT_MS } from '../input/gamepad';
 import {
+  AIM_ASSIST_STRENGTH_RANGE,
   PAD_ADS_MULT_RANGE,
   PAD_DEADZONE_RANGE,
   PAD_LOOK_SENS_RANGE,
@@ -184,6 +185,18 @@ export function controllerSection(
       ),
       ...range('Look deadzone', p.lookDeadzone, PAD_DEADZONE_RANGE, (v) =>
         withPad({ lookDeadzone: v }),
+      ),
+      h('div', { text: 'Aim assist' }),
+      h('input', {
+        type: 'checkbox',
+        checked: p.aimAssist,
+        title:
+          'Slows the right stick over an enemy and helps follow a moving one (controller only)',
+        onchange: (e) => change(withPad({ aimAssist: (e.target as HTMLInputElement).checked })),
+      }),
+      h('span'),
+      ...range('Aim assist strength (%)', p.aimAssistStrength, AIM_ASSIST_STRENGTH_RANGE, (v) =>
+        withPad({ aimAssistStrength: v }),
       ),
     ),
     ...padButtonList(s, change, labels),
