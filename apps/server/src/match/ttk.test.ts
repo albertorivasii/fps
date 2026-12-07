@@ -68,7 +68,7 @@ function measure(weapon: WeaponId, distM: number, zone: Zone, model: AimModel): 
   const b = room.addPlayer(new FakeConn(), 'Target')!;
   room.onJson(a.id, {
     t: 'selectClass',
-    cls: weapon === 'pistol' || weapon === 'shotgun' ? 'ar' : weapon,
+    cls: weapon === 'pistol' || weapon === 'rocket' ? 'ar' : weapon,
   });
   let t = 0;
   let seq = 0;
