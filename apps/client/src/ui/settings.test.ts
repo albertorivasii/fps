@@ -9,6 +9,10 @@ import {
   sanitizeSettings,
   saveSettings,
 } from './settings';
+import { PadButton } from '../input/gamepadConfig';
+import { DEFAULT_PAD_BINDINGS, rebindPad } from '../input/padBindings';
+
+const sanitizePadBindingsOf = (raw: unknown) => sanitizeSettings(raw).input.padBindings;
 
 const memStore = () => {
   const m = new Map<string, string>();
@@ -94,7 +98,28 @@ describe('settings', () => {
     expect(loadSettings(store).input.pad.lookSensitivity).toBe(320);
   });
 
+  it('controller buttons: defaults, round trip, old saves and bad data', () => {
+    expect(DEFAULT_SETTINGS.input.padBindings).toEqual(DEFAULT_PAD_BINDINGS);
+    // Saves from before custom pad buttons have no `padBindings`.
+    expect(sanitizePadBindingsOf({ input: { pad: {} } })).toEqual(DEFAULT_PAD_BINDINGS);
+    expect(sanitizePadBindingsOf({ input: { padBindings: 'A' } })).toEqual(DEFAULT_PAD_BINDINGS);
+    const store = memStore();
+    const s = loadSettings(null);
+    s.input.padBindings = rebindPad(s.input.padBindings, 'jump', PadButton.B);
+    saveSettings(store, s);
+    const back = loadSettings(store);
+    expect(back.input.padBindings.jump).toEqual([PadButton.B]);
+    expect(back.input.padBindings.crouch).toEqual([PadButton.A]);
+    // Start can't be smuggled in through storage.
+    expect(
+      sanitizePadBindingsOf({ input: { padBindings: { fire: [PadButton.Start] } } }).fire,
+    ).toEqual(DEFAULT_PAD_BINDINGS.fire);
+  });
+
   it('never mutates the defaults', () => {
+    loadSettings(null).input.padBindings.jump.push(PadButton.Y);
+    expect(DEFAULT_SETTINGS.input.padBindings.jump).toEqual([PadButton.A]);
+    expect(DEFAULT_PAD_BINDINGS.jump).toEqual([PadButton.A]);
     loadSettings(null).input.pad.adsMult = 0.3;
     expect(DEFAULT_SETTINGS.input.pad.adsMult).toBe(1);
     const s = loadSettings(null);

@@ -5,4 +5,5 @@ export * from './recoilView';
 export * from './attachInput';
 export * from './gamepadConfig';
 export * from './gamepad';
+export * from './padBindings';
 export * from './gamepadDriver';

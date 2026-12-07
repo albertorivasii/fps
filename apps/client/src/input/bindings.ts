@@ -3,7 +3,10 @@
 // (`MouseEvent.button`), and the wheel as `WheelUp` / `WheelDown`.
 // Track F's settings screen rebinds keys by passing a modified copy of DEFAULT_BINDINGS to InputState.
 
-/** Every action the player can bind. Most map to an `InputCmd` button; the rest are client-only UI actions. */
+/**
+ * Every action the player can bind. Most map to an `InputCmd` button; the rest are client-only UI
+ * actions. A new action also needs one line in DEFAULT_PAD_BINDINGS (padBindings.ts) for the pad.
+ */
 export type Action =
   | 'forward'
   | 'back'

@@ -714,7 +714,7 @@ export class UiDom {
       grid,
       h('h2', { text: 'Controls', style: 'margin-top:18px' }),
       keys,
-      ...controllerSection(s, change),
+      ...controllerSection(s, change, ACTION_LABEL),
     );
   }
 

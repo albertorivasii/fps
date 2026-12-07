@@ -1,8 +1,9 @@
 // Browser side of the gamepad: polls `navigator.getGamepads()` once per animation frame and feeds
 // PadMapper. Create it before the game starts its own frame loop: requestAnimationFrame callbacks run
 // in registration order, so the pad is read before the game samples input and draws the camera.
-import { PadMapper } from './gamepad';
+import { PadCapture, PadMapper } from './gamepad';
 import type { GamepadLike, PadTarget } from './gamepad';
+import { isBindablePadButton } from './padBindings';
 
 export interface GamepadDriverOptions {
   /** True while the game should take pad input (in play, no menu, chat closed). */
@@ -42,6 +43,31 @@ export function onGamepadConnection(cb: () => void): () => void {
   return () => {
     window.removeEventListener('gamepadconnected', cb);
     window.removeEventListener('gamepaddisconnected', cb);
+  };
+}
+
+/**
+ * Settings "rebind": polls the pad until one bindable button is pressed (`done(button)`), or Start /
+ * the 5 s timeout cancels (`done(null)`). Returns a cancel function (e.g. Esc) that calls nothing.
+ */
+export function capturePadButton(done: (button: number | null) => void): () => void {
+  const capture = new PadCapture(isBindablePadButton);
+  let raf = 0;
+  let live = true;
+  const frame = (now: number): void => {
+    if (!live) return;
+    const r = capture.update(pickGamepad(readPads()), now);
+    if (r.kind === 'pending') {
+      raf = requestAnimationFrame(frame);
+      return;
+    }
+    live = false;
+    done(r.kind === 'button' ? r.button : null);
+  };
+  raf = requestAnimationFrame(frame);
+  return () => {
+    live = false;
+    cancelAnimationFrame(raf);
   };
 }
 

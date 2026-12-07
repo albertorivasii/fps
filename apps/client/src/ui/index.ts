@@ -17,6 +17,7 @@ import { injectStyles } from './styles';
 import type { ClientSettings, GameUi, LocalFrame, UiActions } from './types';
 import { UiDom } from './view';
 import { ChatBox } from './chat';
+import { cancelPadCapture } from './controllerSettings';
 
 export type { ClientSettings, GameUi, LocalFrame, UiActions } from './types';
 export { DEFAULT_SETTINGS, loadSettings } from './settings';
@@ -114,6 +115,7 @@ export function createGameUi(
       render();
     },
     closeSettings() {
+      cancelPadCapture();
       state.settingsOpen = false;
       render();
     },
