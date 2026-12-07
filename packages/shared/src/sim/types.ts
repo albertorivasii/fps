@@ -89,6 +89,13 @@ export interface PlayerState {
    * step. Not on the wire: the client predicts it, and a wrong value heals itself as it decays.
    */
   moveSlow: number;
+  /**
+   * Ticks of slide left (MOVEMENT.slide*), 0 = not sliding. Counts down once per step, so it doesn't
+   * depend on which server tick an input lands on. Sent in the own snapshot entry (v9).
+   */
+  slideTicks: number;
+  /** Steps until another slide may start (counts down while not sliding). Own entry (v9). */
+  slideCooldownTicks: number;
   /** Index into `map.ladders`, or -1 when not on a ladder. */
   ladder: number;
   mantle: MantleState | null;

@@ -89,6 +89,8 @@ export function applyServerFields(s: PlayerState, p: SnapshotPlayer, world: Phys
     w.pistolAmmo = { mag: p.own.pistolMag, reserve: p.own.pistolReserve };
     // The special slot (Super Shotgun) is given and taken by the server: pickups, drops, running dry.
     w.specialAmmo = p.own.special ? { ...p.own.special } : null;
+    s.slideTicks = p.own.slideTicks;
+    s.slideCooldownTicks = p.own.slideCooldownTicks;
   }
   // Never hold a gun we don't have (the own extras win over the held-weapon byte).
   if (w.active === 'special' && !w.specialAmmo) w.active = 'primary';

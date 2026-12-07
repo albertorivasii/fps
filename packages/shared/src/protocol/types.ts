@@ -4,7 +4,7 @@ import type { ClassId, DropWeaponId, KillWeapon, WeaponId } from '../config/weap
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 8; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways)
+export const PROTOCOL_VERSION = 9; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding)
 
 /** First byte of every binary frame. JSON frames are text and carry a string `t` instead. */
 export const BinaryMsgType = {
@@ -106,6 +106,10 @@ export interface OwnPlayerExtras {
    * (u8 mag + u8 reserve on the wire; mag 255 = not carried, decoded as absent).
    */
   special?: { mag: number; reserve: number };
+  /** v9: ticks of slide left (`PlayerState.slideTicks`, u8; 0 = not sliding). */
+  slideTicks: number;
+  /** v9: steps until another slide may start (`PlayerState.slideCooldownTicks`, u8). */
+  slideCooldownTicks: number;
 }
 
 export interface SnapshotPlayer {

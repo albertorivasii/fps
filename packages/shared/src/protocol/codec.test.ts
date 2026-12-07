@@ -38,7 +38,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 8 (v8: text chat replaces voice signaling)', () => expect(PROTOCOL_VERSION).toBe(8));
+  it('is 9 (v9: slide timers in the own entry)', () => expect(PROTOCOL_VERSION).toBe(9));
 });
 
 describe('Input', () => {
@@ -121,7 +121,16 @@ describe('Snapshot', () => {
         pitch: f(-0.2),
         weapon: 'pistol',
         cls: 'smg',
-        own: { health: 73, shield: 0, mag: 11, reserve: 36, pistolMag: 12, pistolReserve: 300 },
+        own: {
+          health: 73,
+          shield: 0,
+          mag: 11,
+          reserve: 36,
+          pistolMag: 12,
+          pistolReserve: 300,
+          slideTicks: 42,
+          slideCooldownTicks: 7,
+        },
       },
       {
         id: 4,
@@ -241,6 +250,30 @@ describe('Snapshot', () => {
     expect(none.pickups).toBeUndefined();
     expect(decodeSnapshot(encodeSnapshot({ ...snap, pickups: 0 })).pickups).toBeUndefined();
     expect(decodeSnapshot(encodeSnapshot({ ...snap, pickups: 0xff })).pickups).toBe(0xff);
+  });
+
+  it('round-trips the slide timers in the own entry (v9) and clamps them to a byte', () => {
+    const own = snap.players[0]!.own!;
+    const sliding: Snapshot = {
+      ...snap,
+      players: [{ ...snap.players[0]!, own: { ...own, slideTicks: 60, slideCooldownTicks: 0 } }],
+    };
+    expect(decodeSnapshot(encodeSnapshot(sliding)).players[0]!.own).toMatchObject({
+      slideTicks: 60,
+      slideCooldownTicks: 0,
+    });
+    const big: Snapshot = {
+      ...snap,
+      players: [{ ...snap.players[0]!, own: { ...own, slideTicks: 999, slideCooldownTicks: -3 } }],
+    };
+    expect(decodeSnapshot(encodeSnapshot(big)).players[0]!.own).toMatchObject({
+      slideTicks: 255,
+      slideCooldownTicks: 0,
+    });
+    // The two slide bytes end the own extras: the last byte before the remote entry.
+    const bytes = encodeSnapshot(sliding);
+    const ownEnd = SNAPSHOT_HEADER_BYTES + SNAPSHOT_PLAYER_BYTES + SNAPSHOT_OWN_EXTRA_BYTES;
+    expect([bytes[ownEnd - 2], bytes[ownEnd - 1]]).toEqual([60, 0]);
   });
 
   it('rejects a drop weapon index past the table', () => {

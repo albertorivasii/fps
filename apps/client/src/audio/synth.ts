@@ -286,6 +286,27 @@ export function synthWhoosh(sr: number): Float32Array {
   return finish(out, 0.7, sr);
 }
 
+/**
+ * Slide: a 0.45 s scrape of band-passed noise with a gritty flutter, fast attack and a long fade
+ * (cloth and boots on the ground), brightest at the start.
+ */
+export function synthSlide(sr: number): Float32Array {
+  const dur = 0.45;
+  const n = Math.round(dur * sr);
+  const grit = rng(500);
+  const src = bandpass(noise(n, 501), 350, 2600, sr);
+  const hiss = bandpass(noise(n, 502), 2500, 6000, sr);
+  const out = new Float32Array(n);
+  let flutter = 1;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    if (i % Math.round(sr * 0.012) === 0) flutter = 0.55 + 0.45 * grit();
+    const env = Math.min(1, t / 0.02) * Math.exp(-t / 0.2);
+    out[i] = (src[i]! * flutter + hiss[i]! * 0.35 * Math.exp(-t / 0.12)) * env;
+  }
+  return finish(out, 0.6, sr);
+}
+
 /** Renders every sound at sample rate `sr`. */
 export function synthAll(sr: number): Record<SoundId, Float32Array> {
   return {
@@ -304,5 +325,6 @@ export function synthAll(sr: number): Record<SoundId, Float32Array> {
     rack: synthMechanical('rack', sr),
     shell: synthMechanical('shell', sr),
     whoosh: synthWhoosh(sr),
+    slide: synthSlide(sr),
   };
 }

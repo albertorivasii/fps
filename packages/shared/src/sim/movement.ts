@@ -1,4 +1,4 @@
-// Player movement (doc 07, D18): walk, sprint, crouch, jump, air control, step-up, mantle, ladders.
+// Player movement (doc 07, D18): walk, sprint, crouch, slide, jump, air control, step-up, mantle, ladders.
 // Deterministic for a given engine: fixed dt, no clocks, no Math.random. Rapier's kinematic character
 // controller resolves collisions; small cross-browser float drift is corrected by reconciliation (doc 03).
 import { BODY, LADDER, LOOK, MANTLE, MOVEMENT, WEAPONS, secToTicks } from '../config';
@@ -39,6 +39,9 @@ const BLOCKED_RATIO = 0.98;
 const CLIMB_EPS = 1e-4;
 /** Small lift used when testing a capsule placed on a surface, so touching the floor isn't "blocked". */
 const SKIN = 0.02;
+export const SLIDE_TICKS = secToTicks(MOVEMENT.slideMaxSec);
+export const SLIDE_COOLDOWN_TICKS = secToTicks(MOVEMENT.slideCooldownSec);
+const SLIDE_STEER = MOVEMENT.slideSteerDegPerSec * DEG2RAD;
 
 /** Horizontal forward and right unit vectors for a yaw (yaw 0 looks toward -z, +yaw turns left). */
 export function yawBasis(yaw: number): { fx: number; fz: number; rx: number; rz: number } {
@@ -205,7 +208,53 @@ function findMantleTarget(s: PlayerState, w: PhysicsWorld): V3 | null {
   return null;
 }
 
+/** Stands up if a standing capsule fits here. */
+function standIfRoom(s: PlayerState, w: PhysicsWorld): void {
+  if (!capsuleBlocked(w, { x: s.pos.x, y: s.pos.y + SKIN, z: s.pos.z }, 'stand'))
+    s.stance = 'stand';
+}
+
+/** Starts a slide: crouched, not sprinting, `slideBoost` added along the current ground velocity. */
+function startSlide(s: PlayerState): void {
+  const speed = Math.hypot(s.vel.x, s.vel.z);
+  const boosted = Math.max(speed, Math.min(speed + MOVEMENT.slideBoost, MOVEMENT.slideMaxSpeed));
+  const k = boosted / speed;
+  s.vel.x *= k;
+  s.vel.z *= k;
+  s.slideTicks = SLIDE_TICKS;
+  s.stance = 'crouch';
+  s.sprinting = false;
+}
+
+/** Ends a slide (any reason) and starts the cooldown. Velocity and stance are left as they are. */
+function endSlide(s: PlayerState): void {
+  if (s.slideTicks <= 0) return;
+  s.slideTicks = 0;
+  s.slideCooldownTicks = SLIDE_COOLDOWN_TICKS;
+}
+
+/**
+ * One grounded slide step: the velocity turns toward the wish direction by at most
+ * `slideSteerDegPerSec`, loses `slideFriction` m/s per second, and the slide ends below
+ * `slideEndSpeed` or when its time runs out.
+ */
+function slideMove(s: PlayerState, wishX: number, wishZ: number, dt: number): void {
+  const speed = Math.hypot(s.vel.x, s.vel.z);
+  let ang = Math.atan2(s.vel.x, s.vel.z);
+  if (Math.hypot(wishX, wishZ) > 1e-6) {
+    let d = Math.atan2(wishX, wishZ) - ang;
+    d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+    ang += clamp(d, -SLIDE_STEER * dt, SLIDE_STEER * dt);
+  }
+  const next = Math.max(0, speed - MOVEMENT.slideFriction * dt);
+  s.vel.x = Math.sin(ang) * next;
+  s.vel.z = Math.cos(ang) * next;
+  s.slideTicks--;
+  if (s.slideTicks <= 0 || next < MOVEMENT.slideEndSpeed) endSlide(s);
+}
+
 function startMantle(s: PlayerState, to: V3, tick: number): void {
+  endSlide(s);
   s.mantle = { startTick: tick, endTick: tick + MANTLE_TICKS, from: cloneV3(s.pos), to };
   s.vel.x = s.vel.y = s.vel.z = 0;
   s.grounded = false;
@@ -285,8 +334,9 @@ function stepLadder(
  *
  * Applies: look (yaw/pitch from input, pitch clamped to LOOK.maxPitchDeg), walk/sprint/crouch speeds
  * (with ADS and weapon multipliers, slower sideways and backward), ground accel/friction, the move slow
- * after a landing or a reversal, jump, gravity, air control, step-up, mantle, ladders, and stand-up
- * blocking. Uses only numbers from config/player.ts.
+ * after a landing or a reversal, slides (crouch pressed at a sprint; `slideTicks`/`slideCooldownTicks`
+ * count down per step), jump, gravity, air control, step-up, mantle, ladders, and stand-up blocking.
+ * Uses only numbers from config/player.ts.
  *
  * `tick` is the server tick this input is simulated at (mantles are timed in absolute ticks, like weapons).
  * Reads `prevButtons` for edge detection but never updates it: only `stepPlayer` does.
@@ -300,8 +350,9 @@ export function stepMovement(
 ): void {
   const s = state;
   if (!s.alive) return;
-  // Move slow recovers every step, whatever the player is doing.
+  // Move slow and the slide cooldown recover every step, whatever the player is doing.
   s.moveSlow = Math.max(0, s.moveSlow - MOVEMENT.slowRecoverPerSec * dt);
+  if (s.slideTicks <= 0 && s.slideCooldownTicks > 0) s.slideCooldownTicks--;
   if (Number.isFinite(input.yaw)) s.yaw = input.yaw;
   if (Number.isFinite(input.pitch)) s.pitch = clamp(input.pitch, -MAX_PITCH, MAX_PITCH);
 
@@ -316,13 +367,40 @@ export function stepMovement(
   const jumpHeld = hasButton(buttons, Button.Jump);
   const axes = moveAxes(input);
 
-  // Stance: crouch is held; standing up needs headroom. Sprinting stands you up.
-  const wantCrouch = hasButton(buttons, Button.Crouch);
-  if (wantCrouch && s.stance === 'stand' && s.ladder < 0) {
+  // Slide: press crouch while sprinting on the ground, fast enough, off cooldown. Releasing crouch or
+  // leaving the ground ends it (a jump ends it below, keeping the momentum).
+  const crouchHeld = hasButton(buttons, Button.Crouch);
+  const crouchPressed = pressed(buttons, s.prevButtons, Button.Crouch);
+  if (s.slideTicks > 0 && (!crouchHeld || !s.grounded || s.ladder >= 0)) endSlide(s);
+  else if (
+    crouchPressed &&
+    s.slideTicks <= 0 &&
+    s.slideCooldownTicks <= 0 &&
+    s.sprinting &&
+    s.grounded &&
+    s.ladder < 0 &&
+    Math.hypot(s.vel.x, s.vel.z) >= MOVEMENT.slideMinSpeed
+  ) {
+    startSlide(s);
+  }
+
+  // Stance: crouch is held; standing up needs headroom. Pressing sprint stands you up, and holding
+  // sprint keeps a held crouch from pulling you back down (no flicker with both held); only a crouch
+  // press crouches you while sprint is held. A slide holds the crouch.
+  const sprintHeld = hasButton(buttons, Button.Sprint);
+  if (s.slideTicks > 0) {
     s.stance = 'crouch';
-  } else if (s.stance === 'crouch' && (!wantCrouch || hasButton(buttons, Button.Sprint))) {
-    if (!capsuleBlocked(world, { x: s.pos.x, y: s.pos.y + SKIN, z: s.pos.z }, 'stand'))
-      s.stance = 'stand';
+  } else if (
+    s.stance === 'stand' &&
+    s.ladder < 0 &&
+    (crouchPressed || (crouchHeld && !sprintHeld))
+  ) {
+    s.stance = 'crouch';
+  } else if (
+    s.stance === 'crouch' &&
+    (!crouchHeld || pressed(buttons, s.prevButtons, Button.Sprint))
+  ) {
+    standIfRoom(s, world);
   }
 
   if (s.ladder >= 0) {
@@ -357,7 +435,7 @@ export function stepMovement(
   // Sprint: held, standing, moving forward within ±45°, not aiming.
   const moveLen = Math.hypot(axes.x, axes.z);
   s.sprinting =
-    hasButton(buttons, Button.Sprint) &&
+    sprintHeld &&
     s.stance === 'stand' &&
     axes.z > 0 &&
     axes.z >= SPRINT_COS * moveLen - 1e-9 &&
@@ -368,7 +446,17 @@ export function stepMovement(
   const wishX = rx * dir.x + fx * dir.z;
   const wishZ = rz * dir.x + fz * dir.z;
 
-  if (s.grounded) {
+  if (s.grounded && s.slideTicks > 0) {
+    if (jumpPressed) {
+      // Slide-jump: the slide's speed is kept; stand up for the jump when there is room.
+      endSlide(s);
+      standIfRoom(s, world);
+      s.vel.y = MOVEMENT.jumpVelocity * (1 - s.moveSlow * MOVEMENT.slowJumpFactor);
+      s.grounded = false;
+    } else {
+      slideMove(s, wishX, wishZ, dt);
+    }
+  } else if (s.grounded) {
     // A reversal costs top speed for a moment. Checked before the wish speed is computed so the cost
     // applies from the first step, and re-armed until the old velocity is nearly gone.
     if (wishing) {
@@ -407,6 +495,7 @@ export function stepMovement(
   if (s.grounded && s.vel.y <= 0) {
     s.vel.y = 0;
     moveCharacter(s, world, s.vel.x * dt, 0, s.vel.z * dt, dt);
+    if (!s.grounded) endSlide(s); // slid off a ledge
     return;
   }
   const vy0 = s.vel.y;

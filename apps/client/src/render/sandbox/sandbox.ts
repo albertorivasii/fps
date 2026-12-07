@@ -285,6 +285,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         crouching: player.stance === 'crouch',
         adsT,
         zoom,
+        sliding: player.slideTicks > 0,
       },
       dt,
     );
@@ -297,6 +298,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
             grounded: player.grounded,
             crouching: player.stance === 'crouch',
             sprinting: player.sprinting,
+            sliding: player.slideTicks > 0,
             ads: player.weapon.adsT > 0.5,
             onLadder: player.ladder >= 0,
             vy: player.vel.y,
@@ -358,7 +360,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         `tick ${tick}  |  ammo ${activeAmmo(player).mag}/${activeAmmo(player).reserve}${noclip ? '  |  NOCLIP' : ''}` +
         `${opts.status ? `  |  ${opts.status()}` : ''}\n` +
         `pos ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}  speed ${Math.hypot(player.vel.x, player.vel.z).toFixed(2)}  ` +
-        `${player.grounded ? 'ground' : 'air'} ${player.stance}${player.sprinting ? ' sprint' : ''}${player.ladder >= 0 ? ' ladder' : ''}  ` +
+        `${player.grounded ? 'ground' : 'air'} ${player.stance}${player.sprinting ? ' sprint' : ''}${player.slideTicks > 0 ? ' slide' : ''}${player.ladder >= 0 ? ' ladder' : ''}  ` +
         `${WEAPONS[weapon].name} ads ${adsT.toFixed(2)}\n` +
         (lock.locked
           ? `${lock.raw ? 'raw mouse' : 'mouse (no raw input)'}  |  P next spawn · L class · N noclip · O preset · Esc release`

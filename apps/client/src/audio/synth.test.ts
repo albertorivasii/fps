@@ -57,6 +57,6 @@ describe('synth', () => {
 
   it('stays small (pre-rendered once at startup)', () => {
     const total = SOUND_IDS.reduce((n, id) => n + all[id].length, 0);
-    expect(total / SR).toBeLessThan(6); // seconds of mono audio
+    expect(total / SR).toBeLessThan(6.5); // seconds of mono audio
   });
 });

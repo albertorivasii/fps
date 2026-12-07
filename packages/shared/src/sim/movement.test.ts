@@ -14,7 +14,7 @@ import {
 } from './physics';
 import type { PhysicsWorld } from './physics';
 import { stepPlayer } from './player';
-import { MANTLE_TICKS } from './movement';
+import { MANTLE_TICKS, SLIDE_COOLDOWN_TICKS, SLIDE_TICKS } from './movement';
 import { clonePlayerState, createPlayerState, spawnPlayer } from './state';
 import type { ClassId } from '../config/weapons';
 import type { InputCmd, PlayerState } from './types';
@@ -73,6 +73,7 @@ function run(
 const hspeed = (p: PlayerState) => Math.hypot(p.vel.x, p.vel.z);
 const STRAFE_TOP = MOVEMENT.walkSpeed * MOVEMENT.strafeSpeedMult;
 const BACK_TOP = MOVEMENT.walkSpeed * MOVEMENT.backSpeedMult;
+const DEG = Math.PI / 180;
 
 let box1: PhysicsWorld;
 beforeAll(async () => {
@@ -603,6 +604,215 @@ describe('ladders and ramps (test-box)', () => {
   });
 });
 
+describe('slide', () => {
+  let open: PhysicsWorld;
+  beforeAll(async () => {
+    open = await createWorld(mapWith());
+  });
+
+  const SPRINT = Button.Sprint;
+  const SLIDE = Button.Sprint | Button.Crouch;
+  /** Sprinting forward (-z) at full speed on open floor. */
+  function sprinting(cls: ClassId = 'ar'): Sim {
+    const sim = { p: spawn(0, 0, 25, 0, cls), w: open, tick: 0 };
+    settle(sim);
+    run(sim, 30, SPRINT, 0, FWD);
+    expect(sim.p.sprinting).toBe(true);
+    return sim;
+  }
+  /** Runs while the slide lasts (crouch + sprint + forward held); returns the ticks it took. */
+  function slideOut(sim: Sim, buttons: number = SLIDE, max = 120): number {
+    let n = 0;
+    while (sim.p.slideTicks > 0 && n < max) {
+      run(sim, 1, buttons, 0, FWD);
+      n++;
+    }
+    return n;
+  }
+
+  it('starts on a crouch press while sprinting on the ground, with a speed boost', () => {
+    const sim = sprinting();
+    const before = hspeed(sim.p);
+    run(sim, 1, SLIDE, 0, FWD);
+    expect(sim.p.slideTicks).toBeGreaterThan(0);
+    expect(sim.p.stance).toBe('crouch');
+    expect(sim.p.sprinting).toBe(false);
+    // Boost on entry (minus one tick of slide friction).
+    const boosted = Math.min(before + MOVEMENT.slideBoost, MOVEMENT.slideMaxSpeed);
+    expect(hspeed(sim.p)).toBeCloseTo(boosted - MOVEMENT.slideFriction / 60, 5);
+    expect(hspeed(sim.p)).toBeGreaterThan(MOVEMENT.sprintSpeed + 1);
+  });
+
+  it('does not start when walking, crouching from a stand, in the air, or too slow', () => {
+    // Walking (not sprinting).
+    const walk = { p: spawn(0, 0, 25), w: open, tick: 0 };
+    run(walk, 30, 0, 0, FWD);
+    run(walk, 1, Button.Crouch, 0, FWD);
+    expect(walk.p.slideTicks).toBe(0);
+    expect(walk.p.stance).toBe('crouch');
+    // Standing still with sprint held.
+    const still = { p: spawn(0, 0, 25), w: open, tick: 0 };
+    run(still, 10, SPRINT);
+    run(still, 1, SLIDE);
+    expect(still.p.slideTicks).toBe(0);
+    // Sprint just started: not fast enough yet.
+    const early = { p: spawn(0, 0, 25), w: open, tick: 0 };
+    settle(early);
+    run(early, 3, SPRINT, 0, FWD);
+    expect(hspeed(early.p)).toBeLessThan(MOVEMENT.slideMinSpeed);
+    run(early, 1, SLIDE, 0, FWD);
+    expect(early.p.slideTicks).toBe(0);
+    // Mid-air after a sprint jump.
+    const air = sprinting();
+    run(air, 1, SPRINT | Button.Jump, 0, FWD);
+    run(air, 5, SPRINT, 0, FWD);
+    expect(air.p.grounded).toBe(false);
+    run(air, 1, SLIDE, 0, FWD);
+    expect(air.p.slideTicks).toBe(0);
+  });
+
+  it('a sniper (slower sprint) can still slide', () => {
+    const sim = sprinting('sniper');
+    run(sim, 1, SLIDE, 0, FWD);
+    expect(sim.p.slideTicks).toBeGreaterThan(0);
+  });
+
+  it('decays to crouch-walk speed in 0.7-1.0 s and leaves you crouched while crouch is held', () => {
+    const sim = sprinting();
+    run(sim, 1, SLIDE, 0, FWD);
+    const z0 = sim.p.pos.z;
+    let last = hspeed(sim.p);
+    let n = 1;
+    while (sim.p.slideTicks > 0 && n < 120) {
+      run(sim, 1, SLIDE, 0, FWD);
+      n++;
+      expect(hspeed(sim.p)).toBeLessThan(last); // always slowing
+      last = hspeed(sim.p);
+    }
+    expect(n / 60).toBeGreaterThan(0.7);
+    expect(n / 60).toBeLessThanOrEqual(MOVEMENT.slideMaxSec);
+    expect(hspeed(sim.p)).toBeLessThan(MOVEMENT.slideEndSpeed);
+    // Covered a good distance (a sprint covers 7.5 m/s; the slide averages more than walking).
+    expect(z0 - sim.p.pos.z).toBeGreaterThan(4);
+    expect(sim.p.slideCooldownTicks).toBe(SLIDE_COOLDOWN_TICKS);
+    // Still holding crouch and sprint: stays crouched, no stance flicker, crouch-walk speed.
+    run(sim, 30, SLIDE, 0, FWD, (p) => expect(p.stance).toBe('crouch'));
+    expect(hspeed(sim.p)).toBeCloseTo(MOVEMENT.crouchSpeed, 5);
+    // A fresh sprint press stands you up and sprints again.
+    run(sim, 1, Button.Crouch, 0, FWD);
+    run(sim, 30, SLIDE, 0, FWD);
+    expect(sim.p.stance).toBe('stand');
+    expect(sim.p.sprinting).toBe(true);
+  });
+
+  it('never lasts longer than slideMaxSec', () => {
+    expect(SLIDE_TICKS).toBe(Math.round(MOVEMENT.slideMaxSec * 60));
+    const sim = sprinting();
+    run(sim, 1, SLIDE, 0, FWD);
+    expect(slideOut(sim)).toBeLessThan(SLIDE_TICKS);
+  });
+
+  it('releasing crouch ends the slide and stands you up', () => {
+    const sim = sprinting();
+    run(sim, 10, SLIDE, 0, FWD);
+    expect(sim.p.slideTicks).toBeGreaterThan(0);
+    run(sim, 1, SPRINT, 0, FWD);
+    expect(sim.p.slideTicks).toBe(0);
+    expect(sim.p.stance).toBe('stand');
+    expect(sim.p.slideCooldownTicks).toBe(SLIDE_COOLDOWN_TICKS);
+  });
+
+  it('steers only a little', () => {
+    const sim = sprinting();
+    run(sim, 1, SLIDE, 0, FWD);
+    // Hard right strafe for 0.5 s: the velocity turns by at most slideSteerDegPerSec * 0.5.
+    run(sim, 30, SLIDE, FWD, 0);
+    const turned = Math.atan2(sim.p.vel.x, -sim.p.vel.z) / DEG;
+    expect(turned).toBeGreaterThan(0);
+    expect(turned).toBeLessThanOrEqual(MOVEMENT.slideSteerDegPerSec * (31 / 60) + 1e-6);
+  });
+
+  it('a slide-jump keeps the slide speed and stands up', () => {
+    const sim = sprinting();
+    run(sim, 6, SLIDE, 0, FWD);
+    const speed = hspeed(sim.p);
+    run(sim, 1, SLIDE | Button.Jump, 0, FWD);
+    expect(sim.p.slideTicks).toBe(0);
+    expect(sim.p.grounded).toBe(false);
+    expect(sim.p.vel.y).toBeCloseTo(MOVEMENT.jumpVelocity - MOVEMENT.gravity / 60, 5);
+    expect(sim.p.stance).toBe('stand');
+    expect(hspeed(sim.p)).toBeGreaterThan(speed - 0.1);
+    expect(hspeed(sim.p)).toBeGreaterThan(MOVEMENT.sprintSpeed);
+  });
+
+  it('sliding off a ledge ends the slide in the air', async () => {
+    // Raised floor ending at z = 10, 1 m above the main floor.
+    const w = await createWorld(mapWith(box([-5, 0, 10], [5, 1, 30])));
+    const sim = { p: spawn(0, 1, 17), w, tick: 0 };
+    settle(sim);
+    run(sim, 30, SPRINT, 0, FWD);
+    run(sim, 1, SLIDE, 0, FWD);
+    expect(sim.p.slideTicks).toBeGreaterThan(0);
+    run(sim, 60, SLIDE, 0, FWD, (p) => {
+      if (!p.grounded) expect(p.slideTicks).toBe(0);
+    });
+    expect(sim.p.pos.y).toBeLessThan(0.5);
+    disposePhysicsWorld(w);
+  });
+
+  it('has a cooldown between slides', () => {
+    const sim = sprinting();
+    run(sim, 1, SLIDE, 0, FWD);
+    run(sim, 10, SLIDE, 0, FWD);
+    run(sim, 1, SPRINT, 0, FWD); // release: ends the slide, stand
+    expect(sim.p.slideCooldownTicks).toBe(SLIDE_COOLDOWN_TICKS);
+    run(sim, 20, SPRINT, 0, FWD); // back to a full sprint, cooldown still running
+    expect(sim.p.sprinting).toBe(true);
+    expect(hspeed(sim.p)).toBeGreaterThan(MOVEMENT.slideMinSpeed);
+    run(sim, 1, SLIDE, 0, FWD);
+    expect(sim.p.slideTicks).toBe(0); // just a crouch
+    expect(sim.p.stance).toBe('crouch');
+    // After the cooldown, sprint again and slide.
+    run(sim, SLIDE_COOLDOWN_TICKS, SPRINT, 0, FWD);
+    expect(sim.p.slideCooldownTicks).toBe(0);
+    expect(sim.p.sprinting).toBe(true);
+    run(sim, 1, SLIDE, 0, FWD);
+    expect(sim.p.slideTicks).toBeGreaterThan(0);
+  });
+
+  it('holding crouch while sprinting does not start a slide: it takes a press', () => {
+    const sim = sprinting();
+    run(sim, 1, SLIDE, 0, FWD);
+    slideOut(sim);
+    run(sim, 60, SLIDE, 0, FWD); // cooldown over, still holding both
+    expect(sim.p.slideCooldownTicks).toBe(0);
+    expect(sim.p.slideTicks).toBe(0);
+    expect(sim.p.stance).toBe('crouch');
+  });
+
+  it('respawn clears the slide state', () => {
+    const sim = sprinting();
+    run(sim, 1, SLIDE, 0, FWD);
+    spawnPlayer(sim.p, { x: 0, y: 0, z: 0 }, 0, 0);
+    expect(sim.p.slideTicks).toBe(0);
+    expect(sim.p.slideCooldownTicks).toBe(0);
+  });
+
+  it('is deterministic: replaying the same inputs from a clone matches bit for bit', () => {
+    const sim = sprinting();
+    const snap = clonePlayerState(sim.p);
+    const script = (i: number) =>
+      i === 0 ? SLIDE : i < 20 ? SLIDE : i === 20 ? SLIDE | Button.Jump : SPRINT;
+    const a = sim.p;
+    for (let i = 0; i < 90; i++) {
+      const cmd = { ...input(a, script(i), i % 10 < 5 ? 60 : -60, FWD), yaw: i * 0.005 };
+      stepPlayer(a, cmd, open, 100 + i);
+      stepPlayer(snap, cmd, open, 100 + i);
+    }
+    expect(snap).toEqual(a);
+  });
+});
+
 describe('determinism', () => {
   function scripted(seed: number, w: PhysicsWorld): PlayerState[] {
     const rng = createRng(seed);
@@ -613,6 +823,7 @@ describe('determinism', () => {
       Button.Jump,
       Button.Sprint,
       Button.Crouch,
+      Button.Sprint | Button.Crouch,
       Button.Fire,
       Button.Ads,
       Button.Reload,
