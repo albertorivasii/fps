@@ -15,6 +15,7 @@ import {
   initialState,
   preferredColorRequest,
   prune,
+  specialAmmoText,
 } from './model';
 import type { UiState } from './model';
 import type { LocalFrame } from './types';
@@ -314,6 +315,42 @@ describe('HUD', () => {
       0,
     );
     expect(buildView(s, 0, opts).killFeed.at(-1)).toMatchObject({ weapon: 'Rocket' });
+  });
+
+  it('shows the Flamethrower fuel as a percentage, a burning tint, and "Flamethrower" kills', () => {
+    expect(specialAmmoText('flamethrower', { mag: 100, reserve: 0 })).toBe('100%');
+    expect(specialAmmoText('flamethrower', { mag: 57, reserve: 0 })).toBe('57%');
+    expect(specialAmmoText('flamethrower', { mag: 0.4, reserve: 0 })).toBe('1%');
+    expect(specialAmmoText('rocket', { mag: 1, reserve: 2 })).toBe('1 / 2');
+    const s = playing();
+    s.frame = frame({
+      weapon: 'flamethrower',
+      special: { weapon: 'flamethrower', mag: 43, reserve: 0 },
+      burning: true,
+    });
+    expect(buildView(s, 0, opts).hud).toMatchObject({
+      ammoText: '43%',
+      weaponText: 'Flamethrower',
+      burning: true,
+    });
+    s.frame = frame({ special: { weapon: 'flamethrower', mag: 43, reserve: 0 } });
+    expect(buildView(s, 0, opts).hud).toMatchObject({
+      pistolText: 'Pistol 12 / 36  ·  Flamethrower 43%',
+      burning: false,
+    });
+    applyMessage(
+      s,
+      {
+        t: 'event',
+        kind: 'kill',
+        killerId: 1,
+        victimId: 2,
+        weapon: 'flamethrower',
+        headshot: false,
+      },
+      0,
+    );
+    expect(buildView(s, 0, opts).killFeed.at(-1)).toMatchObject({ weapon: 'Flamethrower' });
   });
 
   it('the Super Shotgun class: a shotgun primary shows its shells like any primary', () => {

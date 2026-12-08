@@ -14,6 +14,7 @@ export const WEAPON_LABEL: Record<KillWeapon, string> = {
   pistol: 'Pistol',
   shotgun: 'Shotgun',
   rocket: 'Rocket',
+  flamethrower: 'Flamethrower',
   melee: 'Melee',
   grenade: 'Grenade',
   knife: 'Knife',

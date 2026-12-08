@@ -73,6 +73,9 @@ export const UI_CSS = `
 .ui .killfeed .dot { width: 0.65em; height: 0.65em; }
 .ui .prompt { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); padding: 6px 12px;
   background: rgba(0,0,0,0.55); border-radius: 4px; }
+.ui .burning { position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 120px 30px rgba(255,110,20,0.55); animation: burnflicker 0.22s ease-in-out infinite alternate; }
+@keyframes burnflicker { from { opacity: 0.65; } to { opacity: 1; } }
 .ui .badge { position: absolute; left: 50%; top: 70%; transform: translateX(-50%); color: #8fe3a0; font-weight: 700;
   letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; }
 .ui .net { position: absolute; left: 16px; top: calc(var(--radar) + 24px); font-size: 12px; color: #b9c6d3; text-shadow: 0 1px 2px #000; }

@@ -162,6 +162,7 @@ export const SOUND_IDS = [
   'shot_pistol',
   'shot_shotgun',
   'shot_rocket',
+  'shot_flamethrower',
   'step0',
   'step1',
   'step2',
@@ -181,6 +182,16 @@ export const SOUND_IDS = [
 ] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 
+/**
+ * Looping sounds (s15): rendered so the end runs straight into the start, played on a looping
+ * source until stopped. Kept apart from SOUND_IDS (one-shots end in silence; a loop never does).
+ */
+export const LOOP_IDS = ['flame'] as const;
+export type LoopId = (typeof LOOP_IDS)[number];
+
+/** Flamethrower roar (s15): gain of our own loop, a remote one's loudness and audible range. */
+export const FLAME_AUDIO = { localGain: 0.5, remoteGain: 0.8, refM: 4, maxLoops: 6 } as const;
+
 export const STEP_SOUNDS: readonly SoundId[] = ['step0', 'step1', 'step2', 'step3'];
 
 export function shotSound(weapon: WeaponId): SoundId {
@@ -196,6 +207,8 @@ export const GUN_AUDIO: Record<WeaponId, { gain: number; refM: number }> = {
   shotgun: { gain: 1, refM: 7 },
   // Rocket launch: the loudest gun (heard further than the shotgun), still below an explosion.
   rocket: { gain: 1, refM: 9 },
+  // Flamethrower ignition (the roar itself is the `flame` loop).
+  flamethrower: { gain: 0.75, refM: 5 },
 };
 
 /** Remote reload clicks carry this far (m). */

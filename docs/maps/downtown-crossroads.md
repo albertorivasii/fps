@@ -80,3 +80,6 @@ Render-only. Brush boxes, ramps, ladders, spawns, lanes and bounds are unchanged
 
 ## Rocket Launcher pickup (was the Super Shotgun until D185)
 At `[1.5, 0, 4.5]`: on the midfield crosswalk, in the open between the bus, van and car wrecks. It is at the centre of the map, so taking it means stepping into the intersection.
+
+## Flamethrower pickup (s15)
+At `[24.5, 0, 14]`: a tight alley on the short lane, close corners for the flame. It is 10 m from the nearest spawn, 25 m from the Rocket Launcher pad and 19 m from the nearest health pack, with two ways in.

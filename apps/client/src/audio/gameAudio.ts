@@ -3,9 +3,10 @@
 // Used by the online game and the offline sandbox. Pure decisions live in `logic.ts`.
 import { WEAPONS, eyeHeight } from '@game/shared';
 import type { PlayerId, V3, WeaponId } from '@game/shared';
-import type { SoundHandle } from './engine';
+import type { LoopHandle, SoundHandle } from './engine';
 import {
   EXPLOSION_REF_M,
+  FLAME_AUDIO,
   FOOTSTEP,
   KNIFE_HIT_RANGE_M,
   STICK_RANGE_M,
@@ -21,7 +22,7 @@ import {
   remoteMover,
   shotSound,
 } from './logic';
-import type { MoverState, SoundId, StepEvents } from './logic';
+import type { LoopId, MoverState, SoundId, StepEvents } from './logic';
 
 /** The subset of AudioEngine this needs (a fake in tests). */
 export interface SoundSink {
@@ -35,6 +36,15 @@ export interface SoundSink {
       falloff?: { model: 'linear'; maxM: number } | { model: 'inverse'; refM: number };
     },
   ): SoundHandle | null;
+  /** Looping sounds (s15 flamethrower roar). Optional: a sink without it just plays no loops. */
+  loop?(
+    id: LoopId,
+    o?: {
+      gain?: number;
+      pos?: V3;
+      falloff?: { model: 'linear'; maxM: number } | { model: 'inverse'; refM: number };
+    },
+  ): LoopHandle | null;
 }
 
 /** What remote sounds need from an interpolated player. */
@@ -49,6 +59,8 @@ export interface RemoteAudioPlayer {
   pos: V3;
   vel: V3;
   weapon: WeaponId;
+  /** v13: burning flamethrower fuel (the roar plays while set). */
+  flaming?: boolean;
 }
 
 /** Our own footsteps relative to a remote player's at the same state (heard from inside the head). */
@@ -66,6 +78,9 @@ export class GameAudio {
   private readonly remoteReloads = new Map<PlayerId, SoundHandle[]>();
   private localReload: SoundHandle[] = [];
   private stepIndex = 0;
+  /** Our own flamethrower roar: undefined = not flaming, null = flaming but no loop voice. */
+  private localFlame: LoopHandle | null | undefined = undefined;
+  private readonly remoteFlames = new Map<PlayerId, LoopHandle | null>();
 
   constructor(private readonly sink: SoundSink) {}
 
@@ -74,6 +89,23 @@ export class GameAudio {
   /** A shot we predicted (first time only, never a replay). */
   localShot(weapon: WeaponId): void {
     this.sink.play(shotSound(weapon), { gain: LOCAL_SHOT_GAIN, rate: jitter(0.03) });
+  }
+
+  /**
+   * Our flamethrower is burning (`on`) or not, once per frame (s15): an ignition whump and the roar
+   * loop on the rising edge, the loop stopped on the falling edge.
+   */
+  localFlaming(on: boolean): void {
+    if (on && this.localFlame === undefined) {
+      this.sink.play(shotSound('flamethrower'), {
+        gain: LOCAL_SHOT_GAIN * 0.8,
+        rate: jitter(0.04),
+      });
+      this.localFlame = this.sink.loop?.('flame', { gain: FLAME_AUDIO.localGain }) ?? null;
+    } else if (!on && this.localFlame !== undefined) {
+      this.localFlame?.stop();
+      this.localFlame = undefined;
+    }
   }
 
   localReloadStart(weapon: WeaponId): void {
@@ -204,6 +236,43 @@ export class GameAudio {
       }
     }
     for (const id of this.remoteSteps.keys()) if (!seen.has(id)) this.remoteSteps.delete(id);
+    this.remoteFlaming(players);
+  }
+
+  /** Remote flamethrowers (v13 `flaming` bit): ignition + positional roar per player, moved along. */
+  private remoteFlaming(players: readonly RemoteAudioPlayer[]): void {
+    const on = new Set<PlayerId>();
+    for (const p of players) {
+      if (!p.alive || !p.flaming) continue;
+      on.add(p.id);
+      const muzzle = {
+        x: p.pos.x,
+        y: p.pos.y + eyeHeight(p.crouching ? 'crouch' : 'stand') - 0.2,
+        z: p.pos.z,
+      };
+      if (!this.remoteFlames.has(p.id)) {
+        const g = GUN_AUDIO.flamethrower;
+        this.sink.play(shotSound('flamethrower'), {
+          gain: g.gain,
+          rate: jitter(0.04),
+          pos: muzzle,
+          falloff: { model: 'inverse', refM: g.refM },
+        });
+        this.remoteFlames.set(
+          p.id,
+          this.sink.loop?.('flame', {
+            gain: FLAME_AUDIO.remoteGain,
+            pos: muzzle,
+            falloff: { model: 'inverse', refM: FLAME_AUDIO.refM },
+          }) ?? null,
+        );
+      } else this.remoteFlames.get(p.id)?.setPos(muzzle);
+    }
+    for (const [id, h] of this.remoteFlames)
+      if (!on.has(id)) {
+        h?.stop();
+        this.remoteFlames.delete(id);
+      }
   }
 
   /** Forget all per-player state (map change, leaving). */
@@ -214,6 +283,9 @@ export class GameAudio {
     this.localReloadCancel();
     for (const hs of this.remoteReloads.values()) for (const h of hs) h.cancelPending();
     this.remoteReloads.clear();
+    this.localFlaming(false);
+    for (const h of this.remoteFlames.values()) h?.stop();
+    this.remoteFlames.clear();
   }
 
   private cues(weapon: WeaponId, gain: number, pos?: V3): SoundHandle[] {

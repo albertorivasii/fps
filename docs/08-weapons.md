@@ -1,6 +1,6 @@
 # 08 — Weapons
 
-**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), SMG (short), or Super Shotgun (close; a class since s13). Everyone also carries a Pistol, can melee, and spawns with one sticky grenade and one throwing knife (see Throwables below). All guns are hitscan except the Rocket Launcher map pickup, which fires a server-simulated rocket. Headshots multiply damage, a sniper shot from the bottom of the chest up kills, and a melee hit removes 100 HP (a full shield and half the health).
+**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), SMG (short), or Super Shotgun (close; a class since s13). Everyone also carries a Pistol, can melee, and spawns with one sticky grenade and one throwing knife (see Throwables below). All guns are hitscan except the two special map pickups: the Rocket Launcher fires a server-simulated rocket, and the Flamethrower burns a short cone in front of it (s15). Headshots multiply damage, a sniper shot from the bottom of the chest up kills, and a melee hit removes 100 HP (a full shield and half the health).
 
 ## Stat table (`packages/shared/src/config/weapons.ts`)
 
@@ -194,6 +194,29 @@ The map pickup in the third **special** slot (key `3`, joins the Q cycle), repla
 - Kill feed `Killer [Rocket] Victim` (kill weapon `rocket`). A rocket is one shot fired, and one hit if it hurts anyone but the shooter.
 
 **Look and sound (client).** Launcher: a low-poly olive tube with a flared muzzle, pistol grip and front grip from primitives (`render/rocketModel.ts`, vertex colours, one mesh; no asset or texture), held by remote players, floating on the pad and lying as a drop. Rocket: a dark body with an additive glowing tail, no smoke. No tracer: the muzzle flash only, then the rocket from the snapshots. The explosion is the grenade's flash, light pulse, camera shake and sound. Launch: a synthesized pop, thump and hiss, louder than any gun. The offline sandbox gives and fires the launcher but has no rockets (it doesn't simulate projectiles).
+
+## Flamethrower (map pickup, s15)
+
+The second **special** pickup, on its own pad on every map ([09](09-ammo-and-pickups.md)). It shares the special slot with the Rocket Launcher: you carry at most one special, and picking up the other replaces it. `WEAPONS.flamethrower` holds the handling; `FLAME` in `config/flame.ts` holds the flame.
+
+| Stat | Value |
+|---|---|
+| Fuel | **100** per pickup, no reserve, no reload; burns **20 fuel/s** (5 s of flame); removed when empty |
+| Fire | auto, held: one fuel unit every 0.05 s (`fireIntervalSec`) keeps the flame lit |
+| ADS | 0.2 s, zoom ×1.1 (barely: no real sights, a blade on the nozzle) |
+| Spread / view kick | none |
+| Move speed | ×0.95 |
+
+**Damage (server).** Every 60 Hz tick the flame is lit, the server checks every other living player against the lag-compensated hitboxes:
+
+- **Range 8 m** (to the surface of the body capsule) and inside a **12° half-angle cone** around the aim (the body's radius widens the cone a little at close range).
+- **Line of sight** from the eye to the body centre or the head; walls stop the flame (no penetration, unlike bullets).
+- **4 per tick** (240/s) at the muzzle, falling linearly to **50%** (2 per tick) at 8 m. Several players in the cone all burn.
+- **Afterburn:** every player the flame touches is set on fire for **2 s**: **10** damage every **0.25 s** (80 in total). Being touched again refreshes the 2 s and the owner (it never stacks). Damage is credited to the player who lit it, also after they die; a kill by fire reads `Killer [Flamethrower] Victim` (kill weapon `flamethrower`). A burning player who respawns is no longer burning.
+- **No self-damage**, and the flame doesn't hurt you through your own afterburn.
+- All of it goes through the same `applyDamage`/`hit()` path as bullets (shield first, damage numbers, assists). The `damaged` and `hitConfirm` events are **batched per victim**: at most one every 0.1 s (6 ticks) with the summed damage; a kill sends its batch at once. Flame ticks don't count as shots fired or hits for accuracy.
+
+**Look and sound (client).** Gun: a red fuel tank under a steel wand with a flared nozzle, pistol and front grip and a blue pilot light, from primitives (`render/flamethrowerModel.ts`, vertex colours, one mesh). Flame: pooled additive point sprites (`render/flames.ts`), at most **64 particles per emitter** and one draw call each, travelling 16 m/s for about the 8 m range and stopped by the first wall (one ray per stream per frame); above the Low preset up to two small orange point lights flicker with the streams. Burning players get small rising flames on their body, and your own screen gets an orange flickering edge while you burn. Sound: a synthesized ignition whump and a looping roar (see [11](11-hud-ui-audio.md)). The snapshot's per-player `flaming` and `burning` bits drive all of it for other players ([04](04-protocol.md)). The offline sandbox gives the flamethrower and draws and plays its flame locally (it hurts nobody).
 
 ## Throwables (sticky grenade, throwing knife)
 

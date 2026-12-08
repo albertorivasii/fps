@@ -16,6 +16,12 @@ import {
   ROCKET_SIGHT_Y,
   ROCKET_STOCK_Z,
 } from './rocketModel';
+import {
+  FLAMETHROWER_EYE_Z,
+  FLAMETHROWER_FRONT_Z,
+  FLAMETHROWER_SIGHT_Y,
+  FLAMETHROWER_STOCK_Z,
+} from './flamethrowerModel';
 
 /** The viewmodel camera keeps this vertical FOV at all times, also while the world camera zooms for ADS. */
 export const VIEWMODEL_VFOV = 55;
@@ -247,6 +253,37 @@ export const WEAPON_RIGS: Record<WeaponId, WeaponRigSpec> = {
     // On the vertical front grip.
     left: {
       pos: [0, -0.005, -0.25],
+      up: [0, 1, 0],
+      back: [-0.45, 0, 0.89],
+      halfW: 0.013,
+      halfD: 0.015,
+      forearm: [-0.6, -0.55, 0.58],
+    },
+  },
+  // The Flamethrower is procedural (flamethrowerModel.ts). No sights: aiming barely zooms (x1.1), so
+  // the wand just comes up toward the centre of the screen with the tank under it.
+  flamethrower: {
+    hipPos: [0.13, -0.18, -0.28],
+    hipRot: [0.02, 0.05, -0.03],
+    sightY: FLAMETHROWER_SIGHT_Y,
+    eyeZ: FLAMETHROWER_EYE_Z,
+    rearZ: 0,
+    frontZ: FLAMETHROWER_FRONT_Z,
+    stockZ: FLAMETHROWER_STOCK_Z,
+    sights: null,
+    kickBack: 0,
+    kickRise: 0,
+    right: {
+      pos: [0, -0.012, 0.005],
+      up: [0, 0.97, -0.25],
+      back: [0, 0.25, 0.97],
+      halfW: 0.015,
+      halfD: 0.018,
+      forearm: [0.3, -0.5, 0.81],
+    },
+    // On the vertical front grip under the wand.
+    left: {
+      pos: [0, 0.005, -0.28],
       up: [0, 1, 0],
       back: [-0.45, 0, 0.89],
       halfW: 0.013,

@@ -3,7 +3,8 @@
 // manifest (track I: meters, muzzle toward -z, grip at the origin) and adds the iron sights and arms from
 // viewmodelRig.ts. Poses are per weapon: aimed, the sight line sits on the camera axis.
 // The Super Shotgun has no asset: its procedural model (shotgunModel.ts) is attached right away, and its
-// barrels hinge open while it reloads. The Rocket Launcher (rocketModel.ts) is procedural too.
+// barrels hinge open while it reloads. The Rocket Launcher (rocketModel.ts) and the Flamethrower
+// (flamethrowerModel.ts) are procedural too.
 import * as THREE from 'three';
 import { WEAPON_IDS, WEAPONS } from '@game/shared';
 import type { WeaponId } from '@game/shared';
@@ -20,6 +21,7 @@ import {
 } from './viewmodelRig';
 import { SHOTGUN_BARRELS_NAME, SHOTGUN_OPEN_RAD, buildShotgunModel } from './shotgunModel';
 import { buildRocketModel } from './rocketModel';
+import { buildFlamethrowerModel } from './flamethrowerModel';
 
 /** Placeholder gun body size (x, y, z in meters) per weapon. */
 const GUN_SIZE: Record<WeaponId, [number, number, number]> = {
@@ -29,6 +31,7 @@ const GUN_SIZE: Record<WeaponId, [number, number, number]> = {
   pistol: [0.035, 0.06, 0.18],
   shotgun: [0.05, 0.06, 0.6],
   rocket: [0.07, 0.07, 0.9],
+  flamethrower: [0.06, 0.06, 0.7],
 };
 
 /** Seconds for a newly held gun to come up from below the screen. */
@@ -142,6 +145,7 @@ export class Viewmodel {
     );
     this.attachModel('shotgun', buildShotgunModel());
     this.attachModel('rocket', buildRocketModel());
+    this.attachModel('flamethrower', buildFlamethrowerModel());
   }
 
   /** Replaces the box guns with the art models (plus sights and arms) when they're available. */

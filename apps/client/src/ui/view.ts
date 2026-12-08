@@ -47,7 +47,7 @@ const ACTION_LABEL: Record<Action, string> = {
   switchWeapon: 'Switch weapon',
   selectPrimary: 'Primary',
   selectPistol: 'Pistol',
-  selectSpecial: 'Rocket Launcher (pickup)',
+  selectSpecial: 'Special weapon (map pickup)',
   throwGrenade: 'Throw sticky grenade',
   throwKnife: 'Throw knife',
   scoreboard: 'Scoreboard',
@@ -94,6 +94,8 @@ export class UiDom {
   private readonly killFeed: HTMLElement;
   private readonly prompt: HTMLElement;
   private readonly badge: HTMLElement;
+  /** s15: orange screen-edge tint while on fire. */
+  private readonly burnEl: HTMLElement;
   private readonly net: HTMLElement;
   private readonly crosshair: HTMLElement;
   private readonly hitEl: HTMLElement;
@@ -243,6 +245,7 @@ export class UiDom {
     this.killFeed = h('div', { class: 'killfeed' });
     this.prompt = h('div', { class: 'prompt' });
     this.badge = h('div', { class: 'badge', text: 'Protected' });
+    this.burnEl = h('div', { class: 'burning' });
     this.net = h('div', { class: 'net' });
     this.crosshair = h(
       'div',
@@ -264,6 +267,7 @@ export class UiDom {
     this.hudEl = h(
       'div',
       { class: 'hud' },
+      this.burnEl,
       this.scope,
       h(
         'div',
@@ -582,6 +586,7 @@ export class UiDom {
     show(this.prompt, hud.interactPrompt !== null);
     if (hud.interactPrompt) setText(this.prompt, hud.interactPrompt);
     show(this.badge, hud.protected);
+    show(this.burnEl, hud.burning);
 
     show(this.radar.el, v.radar !== null);
     if (v.radar) this.radar.draw(v.radar);

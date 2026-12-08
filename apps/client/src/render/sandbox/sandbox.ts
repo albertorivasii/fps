@@ -1,10 +1,12 @@
 // Offline sandbox (`/?offline`): runs the shared sim (`stepPlayer`) locally at 60 Hz with no server,
-// for M1 and for testing maps and movement.
+// for M1 and for testing maps and movement. The Flamethrower pickup (s15) works here too, but its
+// flames are only drawn and heard locally (there are no other players to burn).
 import * as THREE from 'three';
 import {
   Button,
   CLASS_IDS,
   DEG2RAD,
+  FLAME,
   PICKUPS,
   HEALTH_PACK_BIT0,
   TICK_DT,
@@ -20,11 +22,15 @@ import {
   giveSpecialAmmo,
   hasButton,
   heldWeapon,
+  isFlaming,
   isVaulting,
+  raycastWorld,
   secToTicks,
   spawnPlayer,
   stepPlayer,
   v3,
+  viewDir,
+  weaponStats,
 } from '@game/shared';
 import type { ClassId, MapData, WeaponId } from '@game/shared';
 import { GameAudio, getAudioEngine } from '../../audio';
@@ -32,6 +38,7 @@ import { InputState, RecoilView, attachInput, createPointerLock } from '../../in
 import { setupEnvironment } from '../environment';
 import { FirstPersonCamera, zoomLookScale } from '../fpCamera';
 import { FpsCounter } from '../fpsCounter';
+import { FlameEffects } from '../flames';
 import { buildMap } from '../mapBuilder';
 import { MaterialLibrary } from '../materials';
 import { PickupsView } from '../pickupsView';
@@ -125,6 +132,9 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
   );
   pickups.setMap(map);
   scene.add(pickups.group);
+  const flames = new FlameEffects({ lights: gr.preset.id !== 'low' });
+  scene.add(flames.group);
+  const physics = world;
   const pickupBackAt = (map.weaponPickups ?? []).map(() => 0);
 
   const fp = new FirstPersonCamera();
@@ -247,7 +257,8 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       player.prevButtons = cmd.buttons;
     } else {
       const res = stepPlayer(player, cmd, world, tick);
-      for (const shot of res.shots) audio.localShot(shot.weapon);
+      for (const shot of res.shots)
+        if (!weaponStats(shot.weapon).flame) audio.localShot(shot.weapon);
       if (res.reloadStarted) audio.localReloadStart(heldWeapon(player));
       if (res.melee) audio.localMelee();
       recoil.step(player, input);
@@ -257,7 +268,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         const dy = player.pos.y - p.pos[1];
         if (Math.hypot(player.pos.x - p.pos[0], player.pos.z - p.pos[2]) > PICKUPS.radiusM) return;
         if (Math.abs(dy) > PICKUPS.heightM) return;
-        if (giveSpecialAmmo(player, fullSpecialAmmo(), tick) > 0)
+        if (giveSpecialAmmo(player, fullSpecialAmmo(p.weapon), tick) > 0)
           pickupBackAt[i] = tick + secToTicks(PICKUPS[p.weapon].respawnSec);
       });
     }
@@ -312,6 +323,22 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
           },
     );
     if (player.weapon.reloadEndTick === null) audio.localReloadCancel();
+    // Our own flamethrower (s15): stream from just under the eye, stopped by the first wall.
+    const flaming = !noclip && isFlaming(player, tick - 1);
+    audio.localFlaming(flaming);
+    if (flaming) {
+      const dir = viewDir(look.yaw, look.pitch);
+      const eye = fp.camera.position;
+      const origin = {
+        x: eye.x + dir.x * 0.55 + Math.cos(look.yaw) * 0.12,
+        y: eye.y + dir.y * 0.55 - 0.18,
+        z: eye.z + dir.z * 0.55 - Math.sin(look.yaw) * 0.12,
+      };
+      const hit = raycastWorld(physics, origin, dir, FLAME.rangeM);
+      flames.update(dt, [
+        { key: 'me', kind: 'stream', origin, dir, maxDist: hit ? hit.dist : FLAME.rangeM },
+      ]);
+    } else flames.update(dt, []);
     input.setLookScale(
       zoomLookScale(fp.fovSetting, fp.effectiveZoom(adsT, zoom)) *
         (adsT > 0 ? 1 + (input.currentSettings.adsSensitivityMult - 1) * adsT : 1),
@@ -388,6 +415,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
       viewmodel.dispose();
       avatars.dispose();
       pickups.dispose();
+      flames.dispose();
       lighting.dispose();
       built.dispose();
       disposePhysicsWorld(world);

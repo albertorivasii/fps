@@ -2,13 +2,13 @@
 // No DOM here, so all of the screen logic is unit-tested in Node. view.ts only renders `UiView`.
 import {
   CLASS_IDS,
-  SPECIAL_WEAPON,
   HEALTH,
   PLAYER_COLORS,
   PLAYER_COLOR_NAMES,
   TICK_RATE,
   WEAPONS,
   isPlayerColor,
+  weaponStats,
 } from '@game/shared';
 import type {
   ClassId,
@@ -18,6 +18,7 @@ import type {
   MatchSettings,
   PlayerId,
   PlayerMatchStats,
+  SpecialWeaponId,
   ScoreEntry,
   ServerJsonMessage,
 } from '@game/shared';
@@ -313,6 +314,8 @@ export interface UiView {
     matchBar: string;
     interactPrompt: string | null;
     protected: boolean;
+    /** s15: on fire (afterburn): an orange tint at the screen edges. */
+    burning: boolean;
     netText: string;
   };
   crosshair: { visible: boolean; gapPx: number };
@@ -494,12 +497,13 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
 
   const alive = !!f?.alive && s.phase === 'playing';
   const holdingPistol = f?.weapon === 'pistol';
-  // The Rocket Launcher pickup lives in a third slot; its ammo reads "1 / 2" (rocket loaded / spare).
-  const holdingSpecial = f?.weapon === SPECIAL_WEAPON;
+  // The map pickup guns live in a third slot. The Rocket Launcher's ammo reads "1 / 2" (rocket loaded
+  // / spare); the Flamethrower's reads its fuel, "57%".
   const special = f?.special ?? null;
-  const specialText = special
-    ? `${WEAPONS[SPECIAL_WEAPON].name} ${special.mag} / ${special.reserve}`
-    : '';
+  const specialWeapon = special ? (special.weapon ?? 'rocket') : null;
+  const holdingSpecial = !!f && f.weapon === specialWeapon;
+  const specialAmmo = special && specialWeapon ? specialAmmoText(specialWeapon, special) : '';
+  const specialText = specialWeapon ? `${WEAPONS[specialWeapon].name} ${specialAmmo}` : '';
   const sniperAds = !!f && f.weapon === 'sniper' && f.adsT >= SCOPE_AT && alive;
   const overlay = s.menuOpen || s.settingsOpen;
 
@@ -547,7 +551,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
       lowHealth: !!f && f.health <= 30,
       ammoText: f
         ? holdingSpecial
-          ? `${special?.mag ?? 0} / ${special?.reserve ?? 0}`
+          ? specialAmmo
           : holdingPistol
             ? `${f.pistolMag} / ${f.pistolReserve}`
             : `${f.mag} / ${f.reserve}`
@@ -567,6 +571,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
       matchBar,
       interactPrompt: alive ? (f?.interactPrompt ?? null) : null,
       protected: alive && !!f?.spawnProtected,
+      burning: alive && !!f?.burning,
       netText: net.join('  '),
     },
     crosshair: {
@@ -651,4 +656,17 @@ function buildResults(s: UiState): NonNullable<UiView['results']> {
 export function throwablesText(f: LocalFrame | null | undefined): string {
   if (!f || f.grenades === undefined || f.knives === undefined) return '';
   return `Grenade ${f.grenades}  ·  Knife ${f.knives}`;
+}
+
+/** HUD ammo of a special gun: rockets "1 / 2", or the Flamethrower's fuel as a percentage, "57%". */
+export function specialAmmoText(
+  weapon: SpecialWeaponId,
+  ammo: { mag: number; reserve: number },
+): string {
+  const stats = weaponStats(weapon);
+  if (stats.flame) {
+    const full = stats.magSize;
+    return `${Math.max(0, Math.min(100, Math.ceil((ammo.mag / full) * 100)))}%`;
+  }
+  return `${ammo.mag} / ${ammo.reserve}`;
 }

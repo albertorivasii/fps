@@ -116,3 +116,6 @@ A test fails if a prop taller than 0.3 m with a footprint is placed away from a 
 
 ## Rocket Launcher pickup (was the Super Shotgun until D185)
 At `[0, 0, 10]`: the market courtyard, on open ground between the south wall of the mudbrick building and the well. It is near the middle of the map and 8 m or more from every spawn.
+
+## Flamethrower pickup (s15)
+At `[23.5, 0, -26.5]`: the north alleys by the garage, on the short lane, where the flame's 8 m reach matters. It is 9.3 m from the nearest spawn, 43 m from the Rocket Launcher pad and 26 m from the nearest health pack, with two ways in.

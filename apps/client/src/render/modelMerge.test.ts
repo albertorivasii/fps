@@ -47,9 +47,11 @@ function bounds(root: THREE.Object3D): THREE.Box3 {
 }
 
 describe('model merge', () => {
-  // The Super Shotgun and the Rocket Launcher have no GLB: their procedural models are built as one
-  // mesh (shotgunModel.ts, rocketModel.ts).
-  const GLB_GUNS = WEAPON_IDS.filter((id) => id !== 'shotgun' && id !== 'rocket');
+  // The Super Shotgun, Rocket Launcher and Flamethrower have no GLB: their procedural models are
+  // built as one mesh (shotgunModel.ts, rocketModel.ts, flamethrowerModel.ts).
+  const GLB_GUNS = WEAPON_IDS.filter(
+    (id) => id !== 'shotgun' && id !== 'rocket' && id !== 'flamethrower',
+  );
   it.each(GLB_GUNS)('merges the %s into one mesh with the same shape', async (id) => {
     const gun = await load(`weapons/${id}.glb`);
     const before = { verts: vertexCount(gun), box: bounds(gun), parts: meshes(gun).length };
