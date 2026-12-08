@@ -1,5 +1,12 @@
 // Hitscan and melee resolution against (rewound) hitboxes and the static world (doc 08).
-import { MELEE, meleeSweepHits, raycastHitboxes, raycastWorld, lineOfSight } from '@game/shared';
+import {
+  MELEE,
+  countWallsAlong,
+  meleeSweepHits,
+  raycastHitboxes,
+  raycastWorld,
+  lineOfSight,
+} from '@game/shared';
 import type { Hitboxes, PhysicsWorld, PlayerId, V3 } from '@game/shared';
 
 /** Hitscan range. Past this a shot hits nothing (maps are far smaller). */
@@ -18,17 +25,24 @@ export interface ShotHit {
   /** Hit below the bottom of the chest (weapon `lowerBodyMultiplier`, s12). */
   lowerBody?: boolean;
   dist: number;
+  /** Map walls the shot passed through before the hit (s14 wall penetration; 0 = clean hit). */
+  walls?: number;
 }
 
-/** First player a ray hits before any wall (no wallbang in v1), or null. */
+/**
+ * Nearest player a ray hits, or null. With `penetrate` (s14) every wall is shot through and the hit
+ * reports how many walls it crossed (`walls`; the caller scales damage by the weapon's
+ * `wallMultiplier` per wall). Without it the first wall stops the shot (D76).
+ */
 export function resolveHitscan(
   world: PhysicsWorld,
   origin: V3,
   dir: V3,
   targets: readonly Target[],
   maxDist = MAX_SHOT_DISTANCE,
+  penetrate = false,
 ): ShotHit | null {
-  const wall = raycastWorld(world, origin, dir, maxDist);
+  const wall = penetrate ? null : raycastWorld(world, origin, dir, maxDist);
   const limit = wall ? wall.dist : maxDist;
   let best: ShotHit | null = null;
   for (const t of targets) {
@@ -42,6 +56,7 @@ export function resolveHitscan(
         dist: h.dist,
       };
   }
+  if (best && penetrate) best.walls = countWallsAlong(world, origin, dir, best.dist);
   return best;
 }
 

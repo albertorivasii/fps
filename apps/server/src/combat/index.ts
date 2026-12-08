@@ -19,6 +19,7 @@ import {
 } from '@game/shared';
 import type {
   KillWeapon,
+  WeaponId,
   PlayerId,
   PlayerState,
   ShotFired,
@@ -60,6 +61,18 @@ export { HitboxHistory, rewindTick, MAX_REWIND_TICKS, HISTORY_TICKS } from './hi
 export { resolveHitscan, resolveMelee, yawToward, MAX_SHOT_DISTANCE } from './hitscan';
 export type { CombatStats } from './stats';
 export { composeHooks } from './hooks';
+
+/** True if the weapon's bullets go through walls (s14: every hitscan gun sets `wallMultiplier`). */
+function penetrates(weapon: WeaponId): boolean {
+  return weaponStats(weapon).wallMultiplier !== undefined;
+}
+
+/** Damage factor after passing through `walls` walls: the weapon's `wallMultiplier` per wall. */
+export function wallFactor(weapon: WeaponId, walls: number | undefined): number {
+  const m = weaponStats(weapon).wallMultiplier;
+  if (!walls || m === undefined) return 1;
+  return m ** walls;
+}
 
 export interface KillReport {
   killerId: PlayerId;
@@ -187,6 +200,8 @@ export class Combat {
         shot.origin,
         shot.dir,
         this.targets(room, s.id, at, tick),
+        undefined,
+        penetrates(shot.weapon),
       );
       if (hit) this.shotHit(room, s, shot, hit, tick);
       room.recordShot(s.id, shot, hit ? hit.dist : null);
@@ -204,7 +219,9 @@ export class Combat {
       room,
       shooter,
       hit,
-      damageAtRange(shot.weapon, hit.dist) * bodyZoneMultiplier(shot.weapon, hit),
+      damageAtRange(shot.weapon, hit.dist) *
+        bodyZoneMultiplier(shot.weapon, hit) *
+        wallFactor(shot.weapon, hit.walls),
       shot.weapon,
       tick,
       shot.origin,
@@ -234,10 +251,17 @@ export class Combat {
     const targets = this.targets(room, shooter.id, at, tick);
     const perVictim = new Map<PlayerId, { base: number; dist: number }>();
     for (const dir of pellets) {
-      const hit = resolveHitscan(room.world, shot.origin, dir, targets);
+      const hit = resolveHitscan(
+        room.world,
+        shot.origin,
+        dir,
+        targets,
+        undefined,
+        penetrates(shot.weapon),
+      );
       if (!hit) continue;
       const v = perVictim.get(hit.targetId);
-      const dmg = damageAtRange(shot.weapon, hit.dist);
+      const dmg = damageAtRange(shot.weapon, hit.dist) * wallFactor(shot.weapon, hit.walls);
       if (v) {
         v.base += dmg;
         v.dist = Math.min(v.dist, hit.dist);

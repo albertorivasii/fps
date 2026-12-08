@@ -59,6 +59,11 @@ export interface WeaponStats {
    */
   legMultiplier?: number;
   /**
+   * Wall penetration (s14): every wall a bullet passes through multiplies its damage by this. Every
+   * map wall is penetrable. Omitted = the weapon can't shoot through walls (projectiles never do).
+   */
+  wallMultiplier?: number;
+  /**
    * Body hits below the bottom of the chest (`chestBottom`): stomach, hips and legs (s12). Omitted = 1.
    * When both are set, `legMultiplier` wins below the waist.
    */
@@ -119,6 +124,7 @@ export const WEAPONS = {
     fireMode: 'bolt',
     fireIntervalSec: 1.1,
     bodyDamage: 250, // one shot from the bottom of the chest up (150 HP)
+    wallMultiplier: 0.85, // s14: 212 through one wall, still a one-shot
     headMultiplier: 1.0,
     lowerBodyMultiplier: 0.5, // 125 below the chest (stomach, hips, legs): two shots (s12; D146 legs only)
     falloff: null,
@@ -141,6 +147,7 @@ export const WEAPONS = {
     role: 'medium',
     fireMode: 'auto',
     fireIntervalSec: 0.1, // 600 RPM
+    wallMultiplier: 0.8, // s14: 27 through one wall
     bodyDamage: 34, // D168 (D167 45, D161 50, D147 30): 5 body / 3 head (51) on 150 HP at any range
     headMultiplier: 1.5,
     falloff: { startM: 30, endM: 60, minMult: 0.9 }, // D168 (D167 0.85, was 0.7): 30.6 floor keeps 5 shots
@@ -165,6 +172,7 @@ export const WEAPONS = {
     role: 'short',
     fireMode: 'auto',
     fireIntervalSec: 0.0667, // 900 RPM (66.7 ms)
+    wallMultiplier: 0.5, // s14: 20 through one wall
     bodyDamage: 40, // S9 (was 27, D147): 4 body / 3 head (56) on 150 HP; 4 body to ~12 m
     headMultiplier: 1.4,
     falloff: { startM: 10, endM: 22, minMult: 0.5 }, // D168 (was 10 -> 25 m, 0.55): AR wins from 22 m
@@ -191,6 +199,7 @@ export const WEAPONS = {
     fireMode: 'semi',
     fireIntervalSec: 0.15, // 400 RPM max
     bodyDamage: 30,
+    wallMultiplier: 0.5, // s14: 15 through one wall
     headMultiplier: 1.5,
     falloff: { startM: 15, endM: 35, minMult: 0.6 },
     magSize: 12,
@@ -217,11 +226,12 @@ export const WEAPONS = {
     role: 'power',
     fireMode: 'semi',
     fireIntervalSec: 0.6, // also how long the empty gun stays in hand after the last blast
+    wallMultiplier: 0.5, // s14: per pellet, per wall
     bodyDamage: 18, // per pellet; 20 pellets = 360 point blank. S9 (was 16)
     headMultiplier: 1.0, // pellets get no headshot bonus
     falloff: { startM: 10, endM: 20, minMult: 0.25 }, // per pellet; S9 (was 8 -> 20 x0.3, D147)
     magSize: 2,
-    spareMags: 4, // s13 class: loaded + 4 spare pairs = 5 blasts (was 1 as a pickup)
+    spareMags: 5, // s14: 2 loaded + 10 reserve shells (s13 had 4 spare pairs)
     reloadSec: 1.2, // D147: 20% faster (was 1.5)
     adsSec: 0.2,
     adsZoom: 1.0, // no zoom; aiming only tightens the cone a little
@@ -233,8 +243,7 @@ export const WEAPONS = {
     recoilWobbleDeg: 0.8,
     recoilRecoverDegPerSec: 14,
     recoilRecoverWhileFiringFrac: 0,
-    pellets: 20,
-    roundsPerShot: 2,
+    pellets: 20, // s14: one shell (one 20-pellet blast) per trigger pull; was both shells at once
   },
   // Rocket Launcher (s13): the map pickup in the special slot. Each shot launches a rocket projectile
   // (`ROCKET` in `config/throwables.ts`: speed, direct hit, splash); the gun stats here are only handling and ammo.

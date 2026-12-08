@@ -3,7 +3,7 @@
 **Status: decided (D23, D24). Details are proposed.** You spawn with a full magazine plus 3 spare mags for your primary and your pistol. When a player dies they drop their primary. Walking over a drop of your own class gives you its ammo. Holding E on a drop of a different class swaps your primary for it for the rest of that life.
 
 ## Ammo
-- Spawn loadout: primary with a full mag + 3 spare mags, pistol with a full mag + 3 spare mags. The **Super Shotgun class** (s13) spawns with 4 spare mags instead: 2 shells loaded + 8 spare = 5 blasts. See the stat table in [08](08-weapons.md).
+- Spawn loadout: primary with a full mag + 3 spare mags, pistol with a full mag + 3 spare mags. The **Super Shotgun class** (s13) spawns with 5 spare mags instead: 2 shells loaded + 10 reserve = 12 single-shell blasts (D188). See the stat table in [08](08-weapons.md).
 - **Reserve cap = 3 mags**, or the gun's spare mags at spawn when that is more (Super Shotgun: 4 mags = 8 shells; `reserveCapRounds`). Pickups never put you over the cap. A Super Shotgun drop refills a shotgun player like any same-class drop, and drops (and is swapped for with hold E) like any primary; an empty one still drops with 1 mag (2 shells).
 - Reload: press R, or it starts by itself once the mag is empty and you aren't sprinting (D146). Reloading takes the whole reload time (no partial-reload tricks in v1). Swapping or mantling cancels it; sprinting does too, except with the SMG.
 - Out of all ammo: the HUD shows "No ammo" and auto-swaps to the other weapon.

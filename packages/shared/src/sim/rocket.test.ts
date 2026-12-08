@@ -195,7 +195,7 @@ describe('special slot with the Rocket Launcher', () => {
     expect(giveSpecialAmmo(p, fullSpecialAmmo(), 0)).toBe(3);
     expect(heldWeapon(p)).toBe('rocket');
     expect(p.weapon.primary).toBe('shotgun');
-    expect(p.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 8 });
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 10 });
   });
 
   it('survives a deep copy (prediction replay)', () => {

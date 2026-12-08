@@ -107,7 +107,10 @@ const lastSnap = (c: FakeConn): Snapshot => snapshots(c).at(-1)!;
 function armShotgun(p: RoomPlayer) {
   const w = p.state.weapon;
   w.primary = 'shotgun';
-  w.primaryAmmo = { mag: WEAPONS.shotgun.magSize, reserve: WEAPONS.shotgun.magSize * 4 };
+  w.primaryAmmo = {
+    mag: WEAPONS.shotgun.magSize,
+    reserve: WEAPONS.shotgun.magSize * WEAPONS.shotgun.spareMags,
+  };
   w.active = 'primary';
   w.swapEndTick = null;
   w.reloadEndTick = null;
@@ -366,8 +369,8 @@ describe('blast through the room (lag-compensated pellets, aggregated events)', 
     });
     expect(h.kills).toHaveLength(1);
     expect(h.kills[0]!.weapon).toBe('shotgun');
-    // Both shells went with the one pull.
-    expect(A.p.state.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 8 });
+    // One shell per pull (s14); the other is still loaded.
+    expect(A.p.state.weapon.primaryAmmo).toEqual({ mag: 1, reserve: 10 });
     expect(h.combat.stats(A.p.id)).toMatchObject({
       shotsFired: 1,
       shotsHit: 1,
@@ -434,40 +437,43 @@ describe('blast through the room (lag-compensated pellets, aggregated events)', 
     expect(h.combat.stats(A.p.id)).toMatchObject({ shotsFired: 1, shotsHit: 1 });
   });
 
-  it('five blasts from a full class loadout, reloading between them, then the pistol comes up', () => {
+  it('twelve single-shell blasts from a full class loadout, reloading between pairs, then the pistol comes up', () => {
     const { h, A, pitch } = duel(20);
     const s = A.p.state;
     tick(h, A.p, { buttons: Button.Fire, pitch });
-    expect(s.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 8 });
+    expect(s.weapon.primaryAmmo).toEqual({ mag: 1, reserve: 10 });
+    while (s.weapon.shotIndex < 2) tick(h, A.p, { buttons: h.tick % 2 ? Button.Fire : 0, pitch });
+    expect(s.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 10 });
+    idle(h, 1);
     // Tapping fire during the break-open reload does nothing.
     const reloadEnds = h.tick + reloadTicks('shotgun');
     while (h.tick < reloadEnds) {
       tick(h, A.p, { buttons: h.tick % 2 ? Button.Fire : 0, pitch });
-      expect(s.weapon.shotIndex).toBe(1);
+      expect(s.weapon.shotIndex).toBe(2);
     }
-    while (s.weapon.shotIndex < 5) tick(h, A.p, { buttons: h.tick % 2 ? Button.Fire : 0, pitch });
+    while (s.weapon.shotIndex < 12) tick(h, A.p, { buttons: h.tick % 2 ? Button.Fire : 0, pitch });
     expect(s.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 0 });
     idle(h, 1);
     tick(h, A.p, { pitch });
     expect(s.weapon.primary).toBe('shotgun');
     expect(s.weapon.active).toBe('pistol');
-    expect(h.combat.stats(A.p.id)!.shotsFired).toBe(5);
+    expect(h.combat.stats(A.p.id)!.shotsFired).toBe(12);
   });
 });
 
 describe('ammo sources and drops', () => {
-  it('a Super Shotgun class drop refills a shotgun player up to 4 spare pairs', () => {
+  it('a Super Shotgun class drop refills a shotgun player up to 10 reserve shells', () => {
     const h = harness('test-box');
     const A = addAt(h, 0, 0, 0, 'shotgun');
     const s = A.p.state;
-    expect(s.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 8 });
+    expect(s.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 10 });
     s.weapon.primaryAmmo = { mag: 0, reserve: 2 };
     h.combat.dropManager.add('shotgun', { x: 0, y: 0, z: 0 }, { mag: 2, reserve: 8 }, 12, h.tick);
     idle(h, 3);
-    // Takes 6 to reach the 8-shell cap (4 mags, not the usual 3); the drop keeps the rest.
-    expect(s.weapon.primaryAmmo.reserve).toBe(8);
+    // Takes 8 to reach the 10-shell cap (5 mags, not the usual 3); the drop keeps the rest.
+    expect(s.weapon.primaryAmmo.reserve).toBe(10);
     const left = h.combat.dropManager.list().find((d) => d.cls === 'shotgun')!;
-    expect(left.ammo.mag + left.ammo.reserve).toBe(4);
+    expect(left.ammo.mag + left.ammo.reserve).toBe(2);
   });
 
   it('a dead shotgun player drops the shotgun as a class drop (2 shells minimum when empty)', () => {

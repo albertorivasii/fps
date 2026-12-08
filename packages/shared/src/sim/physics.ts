@@ -205,6 +205,59 @@ export function raycastWorld(
   };
 }
 
+/** Walls closer together than this along a ray (flush brushes) count as one wall. */
+const WALL_MERGE_GAP_M = 0.05;
+/** Nudge past a surface so the next cast starts on the other side of it. */
+const WALL_STEP_M = 1e-3;
+
+/**
+ * How many separate pieces of map geometry a ray (unit `dir`) passes through before `dist`
+ * (wall penetration, s14). Each solid entered counts once; brushes touching within
+ * `WALL_MERGE_GAP_M` along the ray count as one wall. A ray starting inside geometry counts it.
+ */
+export function countWallsAlong(w: PhysicsWorld, origin: V3, dir: V3, dist: number): number {
+  let walls = 0;
+  let travelled = 0;
+  let lastExit = -Infinity;
+  for (let guard = 0; guard < 32 && travelled < dist; guard++) {
+    const from = {
+      x: origin.x + dir.x * travelled,
+      y: origin.y + dir.y * travelled,
+      z: origin.z + dir.z * travelled,
+    };
+    // Solid cast: distance to the next surface we enter (0 if we start inside one).
+    const enter = w.rapier.castRay(
+      new RAPIER.Ray(from, dir),
+      dist - travelled,
+      true,
+      WORLD_QUERY_FLAGS,
+      WORLD_QUERY_GROUPS,
+    );
+    if (!enter) break;
+    const enterAt = travelled + enter.timeOfImpact;
+    if (enterAt >= dist) break;
+    if (enterAt - lastExit > WALL_MERGE_GAP_M) walls += 1;
+    // Hollow cast from just inside: distance to the face we leave through.
+    const inside = enterAt + WALL_STEP_M;
+    const p = {
+      x: origin.x + dir.x * inside,
+      y: origin.y + dir.y * inside,
+      z: origin.z + dir.z * inside,
+    };
+    const exit = w.rapier.castRay(
+      new RAPIER.Ray(p, dir),
+      dist - inside,
+      false,
+      WORLD_QUERY_FLAGS,
+      WORLD_QUERY_GROUPS,
+    );
+    if (!exit) break; // the target is inside this wall
+    lastExit = inside + exit.timeOfImpact;
+    travelled = lastExit + WALL_STEP_M;
+  }
+  return walls;
+}
+
 /** True when nothing in the map blocks the straight line from `a` to `b`. */
 export function lineOfSight(w: PhysicsWorld, a: V3, b: V3): boolean {
   const dx = b.x - a.x;

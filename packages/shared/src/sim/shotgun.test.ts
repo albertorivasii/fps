@@ -8,6 +8,7 @@ import {
   DROP_WEAPON_IDS,
   CLASS_IDS,
   reserveCapRounds,
+  secToTicks,
   weaponStats,
 } from '../config';
 import { Button } from '../protocol/buttons';
@@ -100,11 +101,11 @@ describe('Super Shotgun config', () => {
     expect(SPECIAL_WEAPON).not.toBe('shotgun');
   });
 
-  it('is a two-shell double barrel: one pull fires both, 4 spare pairs at spawn', () => {
+  it('is a two-shell double barrel firing one shell per pull, 10 reserve shells at spawn (s14)', () => {
     expect(SG.magSize).toBe(2);
-    expect(SG.roundsPerShot).toBe(2);
-    expect(SG.spareMags).toBe(4);
-    expect(reserveCapRounds('shotgun')).toBe(8);
+    expect(SG.roundsPerShot ?? 1).toBe(1);
+    expect(SG.spareMags).toBe(5);
+    expect(reserveCapRounds('shotgun')).toBe(10);
     expect(SG.fireMode).toBe('semi');
   });
 
@@ -308,35 +309,39 @@ describe('blast damage by range (standing target, real hitboxes, 1,200 blasts pe
 });
 
 describe('Super Shotgun as a class (s13)', () => {
-  it('spawns in the primary slot with 2 loaded + 4 x 2 spare, no special gun', () => {
+  it('spawns in the primary slot with 2 loaded + 10 spare shells, no special gun', () => {
     const p = armed();
     expect(p.weapon.primary).toBe('shotgun');
     expect(p.weapon.active).toBe('primary');
     expect(heldWeapon(p)).toBe('shotgun');
-    expect(p.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 8 });
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 10 });
     expect(p.weapon.specialAmmo).toBeNull();
   });
 
-  it('fires five blasts from a fresh spawn, reloading between them, then swaps to the pistol', () => {
+  it('fires twelve single-shell blasts from a fresh spawn, reloading between them, then swaps to the pistol', () => {
     const p = armed();
     let blasts = 0;
     for (let t = 10; t < 10 + 60 * 12; t++) {
       const r = step(p, t, t % 4 === 0 ? Button.Fire : 0);
       blasts += r.shots.filter((sh) => sh.weapon === 'shotgun').length;
     }
-    expect(blasts).toBe(5);
+    expect(blasts).toBe(12);
     expect(p.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 0 });
     // Out of shells: like any primary it stays carried and the pistol comes up (doc 09).
     expect(p.weapon.primary).toBe('shotgun');
     expect(p.weapon.active).toBe('pistol');
   });
 
-  it('reloads both shells in one break-open reload', () => {
+  it('one pull uses one shell; the second pull the other, then one break-open reload refills both', () => {
     const p = armed();
     step(p, 10, Button.Fire);
-    expect(p.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 8 });
-    expect(step(p, 11, 0).reloadStarted).toBe(true);
-    expect(step(p, 11 + reloadTicks('shotgun'), 0).reloadFinished).toBe(true);
-    expect(p.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 6 });
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 1, reserve: 10 });
+    const second = 10 + secToTicks(SG.fireIntervalSec) + 1;
+    step(p, second - 1, 0); // release the trigger: semi-auto, one shell per press
+    expect(step(p, second, Button.Fire).shots).toHaveLength(1);
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 0, reserve: 10 });
+    expect(step(p, second + 1, 0).reloadStarted).toBe(true);
+    expect(step(p, second + 1 + reloadTicks('shotgun'), 0).reloadFinished).toBe(true);
+    expect(p.weapon.primaryAmmo).toEqual({ mag: 2, reserve: 8 });
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HEALTH, PLAYER_COLORS } from '@game/shared';
 import type { LobbyStateData, ServerJsonMessage } from '@game/shared';
 import {
+  KILL_FEED_KEEP,
   KILL_FEED_MAX,
   KILL_FEED_MS,
   applyDisconnect,
@@ -460,9 +461,20 @@ describe('kill feed, death screen, scoreboard', () => {
     );
     v = buildView(s, 800, opts);
     expect(v.killFeed[0]?.killer).toBe('Bo');
+    // s14: the newest KILL_FEED_KEEP rows never time out; only the older 6th row fades away.
     const gone = (KILL_FEED_MAX + 1) * 100 + KILL_FEED_MS;
     prune(s, gone);
-    expect(buildView(s, gone, opts).killFeed).toEqual([]);
+    const kept = buildView(s, gone, opts).killFeed;
+    expect(kept).toHaveLength(KILL_FEED_KEEP);
+    expect(kept.every((k) => k.opacity === 1)).toBe(true);
+    expect(kept.at(-1)?.headshot).toBe(true);
+  });
+
+  it('kill feed shows the last 5 kills long after they happened, and fewer only if fewer happened', () => {
+    const s = playing();
+    for (let i = 0; i < 3; i++) applyMessage(s, kill(2, 1), i * 100);
+    prune(s, 60_000);
+    expect(buildView(s, 60_000, opts).killFeed).toHaveLength(3);
   });
 
   it('death screen: killer, weapon, respawn countdown, cleared on my spawn', () => {

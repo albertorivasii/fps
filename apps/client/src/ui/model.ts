@@ -34,9 +34,16 @@ import type { DamageNumber, DamageNumberView } from './damageNumbers';
 import type { RadarFrame } from './radar';
 import type { LocalFrame } from './types';
 
-/** Kill feed: the last 6 kills, 6 s each (doc 11; was 5 / 5 s before the bigger feed). */
+/**
+ * Kill feed (doc 11): at most 6 rows. The newest `KILL_FEED_KEEP` (5) always stay on screen (s14);
+ * an older row (the 6th) fades out after `KILL_FEED_MS`.
+ */
 export const KILL_FEED_MAX = 6;
+export const KILL_FEED_KEEP = 5;
 export const KILL_FEED_MS = 6000;
+
+/** True if kill-feed row `i` (of `n`, oldest first) is one of the newest `KILL_FEED_KEEP`. */
+const keptRow = (i: number, n: number): boolean => i >= n - KILL_FEED_KEEP;
 export const HIT_MARKER_MS = 250;
 export const DAMAGE_ARC_MS = 1000;
 /** Doc 06: respawn after 2 s. Only drives the countdown text; the server decides. */
@@ -435,7 +442,9 @@ export function scoreRows(s: UiState): ScoreRow[] {
 
 /** Drops expired transient effects so the state doesn't grow. Call before buildView. */
 export function prune(s: UiState, now: number): void {
-  s.killFeed = s.killFeed.filter((k) => now - k.at < KILL_FEED_MS);
+  s.killFeed = s.killFeed.filter(
+    (k, i, all) => keptRow(i, all.length) || now - k.at < KILL_FEED_MS,
+  );
   s.damageArcs = s.damageArcs.filter((d) => now - d.at < DAMAGE_ARC_MS);
   if (s.hitMarker && now - s.hitMarker.at >= HIT_MARKER_MS) s.hitMarker = null;
   pruneDamageNumbers(s.damageNumbers, now);
@@ -585,7 +594,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
         : null,
     killFeed:
       screen === 'game'
-        ? s.killFeed.map((k) => ({
+        ? s.killFeed.map((k, i, arr) => ({
             key: k.key,
             killer: name(k.killerId),
             victim: name(k.victimId),
@@ -594,7 +603,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
             weapon: WEAPON_LABEL[k.weapon],
             headshot: k.headshot,
             mine: k.killerId === s.me || k.victimId === s.me,
-            opacity: Math.min(1, fade(k.at, now, KILL_FEED_MS) * 4),
+            opacity: keptRow(i, arr.length) ? 1 : Math.min(1, fade(k.at, now, KILL_FEED_MS) * 4),
           }))
         : [],
     death: overlay ? null : death,

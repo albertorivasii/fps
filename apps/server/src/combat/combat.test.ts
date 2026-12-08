@@ -148,15 +148,31 @@ describe('hitscan', () => {
     expect(h.combat.stats(a.p.id)).toMatchObject({ shotsFired: 1, shotsHit: 0 });
   });
 
-  it('walls block shots (no wallbang)', () => {
+  // s14: every wall is penetrable; damage x the weapon's wallMultiplier per wall crossed.
+  // Cover wall at x in [-12, -11], z in [-8, -2], 2.5 m tall; shooter at x -15, target at x -8.
+  const throughWall = (cls: ClassId, aimY: number) => {
     const h = harness();
-    // Cover wall at x in [-12, -11], z in [-8, -2], 2.5 m tall.
-    const a = addAt(h, -15, -5, -90); // looks +x
+    const a = addAt(h, -15, -5, -90, cls); // looks +x
     const b = addAt(h, -8, -5, 90);
     tick(h);
     aim(a.p);
-    tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 7) });
-    expect(b.p.state.shield).toBe(HEALTH.maxShield);
+    tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(aimY, 7) });
+    return { dealt: TOTAL_HP - (b.p.state.shield + b.p.state.health), b };
+  };
+
+  it('shots go through walls: AR 80% of its damage', () => {
+    expect(throughWall('ar', 1.0).dealt).toBeCloseTo(WEAPONS.ar.bodyDamage * 0.8, 5);
+  });
+
+  it('the SMG keeps only half through a wall, less than the AR', () => {
+    const smg = throughWall('smg', 1.0).dealt;
+    expect(smg).toBeCloseTo(WEAPONS.smg.bodyDamage * 0.5, 5);
+    expect(smg / WEAPONS.smg.bodyDamage).toBeLessThan(0.8);
+  });
+
+  it('a sniper chest shot through a wall still kills', () => {
+    const { b } = throughWall('sniper', 1.3);
+    expect(b.p.state.alive).toBe(false);
   });
 
   it('the nearest player takes the shot', () => {

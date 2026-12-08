@@ -78,7 +78,7 @@ From `apps/server/src/combat/accuracy.test.ts`: the share of one held magazine t
 Before this pass the same test gave, aimed at 20 m: AR 85% standing / 80% strafing with pull-down and 18% with no control; SMG 82% / 59% and 18%. Hipfire with pull-down at 10 m was 37% (AR) and 47% (SMG). Those pull-down numbers were also out of reach in play, because the camera did not show the recoil.
 
 ## Hit detection
-- Hitscan raycast against the lag-compensated hitboxes (head sphere, body capsule) and static world collision. The first thing hit stops the shot. No wallbang in v1.
+- Hitscan raycast against the lag-compensated hitboxes (head sphere, body capsule) and static world collision. The nearest player along the ray takes the shot, and **every wall is penetrable** (D187, supersedes D76's no-wallbang): each wall the bullet passes through multiplies its damage by the weapon's `wallMultiplier` — Sniper ×0.85 (a chest shot through a wall still kills), AR ×0.8, SMG ×0.5, Pistol ×0.5, Super Shotgun ×0.5 per pellet. Flush brushes within 5 cm count as one wall. Rockets, grenades and knives are projectiles and never go through walls.
 - Headshot = the ray hits the head sphere first.
 
 ## Measured time-to-kill (150 HP, 2026-12-04)
@@ -131,7 +131,7 @@ The chest line sits 45% of the way from the waist to the shoulders (`bodyTop`) i
 
 ## Super Shotgun (class)
 
-The fourth class (s13; it was the map pickup in the special slot before, D140). Pick it like any primary: it spawns in the primary slot with 2 shells loaded and **4 spare pairs** (8 shells, five blasts), reloads and refills from same-class drops like any primary (reserve cap 4 mags), runs dry to the pistol, and drops on death as a class drop ([09](09-ammo-and-pickups.md)). Its damage and cone are unchanged (D162). It has its own optional fields in `WEAPONS` (`pellets`, `roundsPerShot`); the other guns don't set them.
+The fourth class (s13; it was the map pickup in the special slot before, D140). Pick it like any primary: it spawns in the primary slot with 2 shells loaded and **10 reserve shells** (D188), fires **one shell per trigger pull** (12 blasts per life), reloads both barrels at once and refills from same-class drops like any primary (reserve cap 10 shells), runs dry to the pistol, and drops on death as a class drop ([09](09-ammo-and-pickups.md)). Its damage and cone are unchanged (D162). It has its own optional fields in `WEAPONS` (`pellets`; `roundsPerShot` is supported but no longer set, so one pull = one shell); the other guns don't set them.
 
 | Stat | Value |
 |---|---|
@@ -140,7 +140,7 @@ The fourth class (s13; it was the map pickup in the special slot before, D140). 
 | Cone | 3° half-angle from the hip, 2.75° aimed (D162; D147 3.5° / 3°, D146 4° / 3.5°, before that 6° / 5°). Fixed: moving, jumping, crouching and firing don't change it |
 | Falloff | full damage to 10 m, falling in a line to ×0.25 at 20 m and beyond (D162; D147 8 → 20 m at ×0.3) |
 | Headshots | none: multiplier 1.0, and a blast is never reported as a headshot |
-| Shells | 2 in the gun, one pull fires both. 4 spare pairs at spawn (s13; 1 as the old pickup). So **5 blasts** per life before drops |
+| Shells | 2 in the gun, **one pull fires one shell** (D188; was both). 10 reserve shells at spawn. So **12 blasts** per life before drops |
 | Reload | 1.2 s break-open (D147; was 1.5 s), starts by itself after each blast. Cancelled by a swap like any reload |
 | Fire interval | 0.6 s (the break-open reload is what limits it) |
 | ADS | 0.2 s, no zoom (×1.0) |

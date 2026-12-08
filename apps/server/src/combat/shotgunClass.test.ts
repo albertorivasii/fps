@@ -10,7 +10,7 @@ import { Combat } from './index';
 beforeAll(() => initPhysics());
 
 describe('Super Shotgun class through the room', () => {
-  it('is selectable in the lobby and spawns with 2 loaded + 4 x 2 spare in the primary slot', () => {
+  it('is selectable in the lobby and spawns with 2 loaded + 10 spare shells in the primary slot', () => {
     const combat = new Combat({ onKill: (r, k) => r.match.recordKill(k) });
     const room = new Room({
       maxPlayers: 6,
@@ -45,7 +45,7 @@ describe('Super Shotgun class through the room', () => {
     expect(heldWeapon(a.state)).toBe('shotgun');
     expect(a.state.weapon.primaryAmmo).toEqual({
       mag: WEAPONS.shotgun.magSize,
-      reserve: WEAPONS.shotgun.magSize * 4,
+      reserve: WEAPONS.shotgun.magSize * WEAPONS.shotgun.spareMags,
     });
     expect(a.state.weapon.specialAmmo).toBeNull();
     run(2);
@@ -55,7 +55,7 @@ describe('Super Shotgun class through the room', () => {
     const own = snap.players.find((p) => p.own)!;
     expect(own.cls).toBe('shotgun');
     expect(own.weapon).toBe('shotgun');
-    expect(own.own).toMatchObject({ mag: 2, reserve: 8 });
+    expect(own.own).toMatchObject({ mag: 2, reserve: 10 });
     expect(own.own!.special).toBeUndefined();
   });
 });
