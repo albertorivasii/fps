@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   AMMO,
   HITBOX,
-  SPECIAL_WEAPON,
   TOTAL_HP,
   WEAPON_IDS,
+  SPECIAL_WEAPON_IDS,
   DROP_WEAPON_IDS,
   CLASS_IDS,
   reserveCapRounds,
@@ -98,7 +98,7 @@ describe('Super Shotgun config', () => {
     expect(WEAPON_IDS.slice(0, 4)).toEqual(['sniper', 'ar', 'smg', 'pistol']);
     expect(CLASS_IDS).toEqual(['sniper', 'ar', 'smg', 'shotgun']);
     expect(DROP_WEAPON_IDS.indexOf('shotgun')).toBe(3);
-    expect(SPECIAL_WEAPON).not.toBe('shotgun');
+    expect(SPECIAL_WEAPON_IDS).not.toContain('shotgun');
   });
 
   it('is a two-shell double barrel firing one shell per pull, 10 reserve shells at spawn (s14)', () => {

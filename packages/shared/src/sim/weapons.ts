@@ -28,6 +28,7 @@ export const FIRE_INTERVAL_TICKS: Record<WeaponId, number> = {
   pistol: Math.max(1, secToTicks(WEAPONS.pistol.fireIntervalSec)),
   shotgun: Math.max(1, secToTicks(WEAPONS.shotgun.fireIntervalSec)),
   rocket: Math.max(1, secToTicks(WEAPONS.rocket.fireIntervalSec)),
+  flamethrower: Math.max(1, secToTicks(WEAPONS.flamethrower.fireIntervalSec)),
 };
 export const SWAP_TICKS = secToTicks(HANDLING.swapSec);
 export const SPRINT_OUT_TICKS = secToTicks(HANDLING.sprintOutSec);
@@ -141,6 +142,7 @@ function startSwap(s: PlayerState, to: ActiveSlot, tick: number): void {
   w.swapEndTick = tick + SWAP_TICKS;
   w.reloadEndTick = null; // reloads cancel on swap, ammo kept (doc 08)
   w.burstCount = 0;
+  w.flameEndTick = 0;
 }
 
 /**
@@ -162,6 +164,7 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     reloadFinished: false,
     swapStarted: false,
     thrown: null,
+    flaming: false,
   };
   const buttons = input.buttons;
   const prev = state.prevButtons;
@@ -199,7 +202,7 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
   }
   if (state.mantle !== null) w.reloadEndTick = null;
 
-  // Special slot (Rocket Launcher pickup): once it is out of rounds and the last shot's fire interval
+  // Special slot (Rocket Launcher / Flamethrower pickup): once it is out of rounds and the last shot's fire interval
   // is over, it is gone for good and the primary comes back up.
   if (w.specialAmmo && w.specialAmmo.mag + w.specialAmmo.reserve === 0 && tick >= w.nextFireTick)
     w.specialAmmo = null;
@@ -284,6 +287,23 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     w.reloadEndTick === null &&
     !state.sprinting &&
     !bodyBusy;
+
+  // Flame guns (s15): a fuel unit burns for one fire interval. The flame is on for every tick the
+  // trigger is held and the gun could fire, while the last unit is still burning or a new one is lit.
+  const flameGate =
+    stats.flame === true &&
+    !res.melee &&
+    fireHeld &&
+    tick >= w.sprintOutEndTick &&
+    w.swapEndTick === null &&
+    w.reloadEndTick === null &&
+    !state.sprinting &&
+    !bodyBusy;
+  if (stats.flame === true) {
+    if (flameGate && canFire) w.flameEndTick = tick + FIRE_INTERVAL_TICKS[id];
+    else if (!flameGate) w.flameEndTick = Math.min(w.flameEndTick, tick);
+    res.flaming = flameGate && tick < w.flameEndTick;
+  }
 
   if (canFire) {
     const aim = aimAngles(state);

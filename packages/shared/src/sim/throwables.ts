@@ -39,6 +39,7 @@ export function stepThrow(state: PlayerState, input: InputCmd, tick: number): Th
   w.nextFireTick = Math.max(w.nextFireTick, tick + THROW_COOLDOWN_TICKS);
   w.reloadEndTick = null;
   w.burstCount = 0;
+  w.flameEndTick = Math.min(w.flameEndTick, tick + 1); // hands busy: the flame goes out next tick
   state.spawnProtectedUntilTick = Math.min(state.spawnProtectedUntilTick, tick);
   return kind;
 }

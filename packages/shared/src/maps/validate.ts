@@ -36,6 +36,8 @@ export const MAP_RULES = {
   cellSize: 0.25,
   /** A weapon pickup is at least this far (horizontal) from every player spawn. */
   pickupMinSpawnDistance: 8,
+  /** Weapon pickup pads are at least this far (horizontal) from each other (s15: rocket vs flamethrower). */
+  pickupMinApartDistance: 10,
   maxWeaponPickups: PICKUPS.maxPerMap,
   /** A health pack is at least this far (horizontal) from every player spawn. */
   healthPackMinSpawnDistance: HEALTH_PACKS.minSpawnDistanceM,
@@ -624,6 +626,17 @@ export function validateMap(map: MapData, opts: { cellSize?: number } = {}): Map
           `${at}: ${fmt(d)} m from spawn #${si} (need ≥ ${p.minSpawn} m from every spawn)`,
         );
     });
+  });
+
+  pickups.forEach((a, i) => {
+    for (let k = i + 1; k < pickups.length; k++) {
+      const b = pickups[k]!;
+      const d = Math.hypot(a.pos[0] - b.pos[0], a.pos[2] - b.pos[2]);
+      if (d < R.pickupMinApartDistance)
+        errors.push(
+          `weapon pickup #${i}: ${fmt(d)} m from weapon pickup #${k} (need ≥ ${R.pickupMinApartDistance} m)`,
+        );
+    }
   });
 
   // ---- graph -----------------------------------------------------------------

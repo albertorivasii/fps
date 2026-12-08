@@ -1262,6 +1262,9 @@
     "medium": "-15<=x<=12",
     "short": "x>12"
   },
-  "weaponPickups": [{ "weapon": "rocket", "pos": [0, 0, 10] }],
+  "weaponPickups": [
+    { "weapon": "rocket", "pos": [0, 0, 10] },
+    { "weapon": "flamethrower", "pos": [23.5, 0, -26.5] }
+  ],
   "healthPacks": [{ "pos": [-23.5, -1.5, 2.5] }, { "pos": [-6.5, 0, -7] }, { "pos": [23.5, 0, 0] }]
 }

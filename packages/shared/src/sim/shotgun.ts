@@ -1,15 +1,16 @@
 // Super Shotgun pellet pattern (doc 08), and the special weapon slot (doc 09; the Rocket Launcher
-// pickup since s13, the Super Shotgun before).
+// and (s15) Flamethrower pickups, the Super Shotgun before s13).
 // Kept apart from weapons.ts so the shared spread/recoil code stays untouched. Deterministic: the
 // pattern depends only on (playerId, shotIndex, pellet index), so the client's tracers and the
 // server's hits are the same rays (doc 03).
-import { HANDLING, SPECIAL_WEAPON, secToTicks, weaponStats } from '../config';
+import { HANDLING, secToTicks, weaponStats } from '../config';
+import type { SpecialWeaponId } from '../config/weapons';
 import { lerp } from '../math/geom';
 import { shotRng } from '../math/rng';
 import { DEG2RAD, viewDir } from '../math/vec3';
 import type { V3 } from '../math/vec3';
 import { heldWeapon } from './state';
-import type { AmmoState, PlayerState } from './types';
+import type { PlayerState, SpecialAmmo } from './types';
 
 /** RNG salt of pellet 0; pellet `i` draws from `hash(playerId, shotIndex, PELLET_SALT + i)`. */
 export const PELLET_SALT = 16;
@@ -71,42 +72,54 @@ export function pelletConeDeg(s: PlayerState): number | null {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The special slot
+// The special slot (s13 Rocket Launcher, s15 Flamethrower: one at a time)
 // ---------------------------------------------------------------------------------------------
 
-/** Rounds a full special gun holds: the loaded mag plus its spare mags (rocket: 1 + 2 = 3). */
-export const SPECIAL_FULL_ROUNDS =
-  weaponStats(SPECIAL_WEAPON).magSize * (1 + weaponStats(SPECIAL_WEAPON).spareMags);
+/**
+ * Rounds a full special gun holds: the loaded mag plus its spare mags (rocket 1 + 2 = 3,
+ * flamethrower 100 fuel).
+ */
+export const specialFullRounds = (weapon: SpecialWeaponId): number =>
+  weaponStats(weapon).magSize * (1 + weaponStats(weapon).spareMags);
+
+/** Rocket Launcher: rounds of a full launcher (3). */
+export const SPECIAL_FULL_ROUNDS = specialFullRounds('rocket');
 
 /** A special gun fresh from the map pickup: loaded, with its spare mags in reserve. */
-export const fullSpecialAmmo = (): AmmoState => ({
-  mag: weaponStats(SPECIAL_WEAPON).magSize,
-  reserve: weaponStats(SPECIAL_WEAPON).magSize * weaponStats(SPECIAL_WEAPON).spareMags,
+export const fullSpecialAmmo = (weapon: SpecialWeaponId = 'rocket'): SpecialAmmo => ({
+  weapon,
+  mag: weaponStats(weapon).magSize,
+  reserve: weaponStats(weapon).magSize * weaponStats(weapon).spareMags,
 });
 
 const SPECIAL_SWAP_TICKS = secToTicks(HANDLING.swapSec);
 
 /**
- * Hands `s` up to `offered` (mag + reserve) rounds of the special gun at `tick`. Mutates `s`.
- * - No special gun yet: takes all of it as offered, and switches to it (normal swap time).
- * - Already carrying one below full: tops the reserve up toward SPECIAL_FULL_ROUNDS.
+ * Hands `s` up to `offered` (mag + reserve) rounds of the special gun `offered.weapon` at `tick`.
+ * Mutates `s`.
+ * - No special gun yet, or a different one (s15): takes all of it as offered, replacing (discarding)
+ *   the one carried, and switches to it (normal swap time).
+ * - Already carrying the same gun below full: tops it up toward `specialFullRounds` (into the
+ *   reserve; a gun without spare mags, the flamethrower, into the mag).
  * - Already full: takes nothing.
  * Returns the number of rounds taken (0 = nothing happened, leave the item where it is).
  */
-export function giveSpecialAmmo(s: PlayerState, offered: AmmoState, tick: number): number {
+export function giveSpecialAmmo(s: PlayerState, offered: SpecialAmmo, tick: number): number {
   const w = s.weapon;
   const total = offered.mag + offered.reserve;
   if (!s.alive || total <= 0) return 0;
-  if (!w.specialAmmo) {
-    w.specialAmmo = { mag: offered.mag, reserve: offered.reserve };
+  if (!w.specialAmmo || w.specialAmmo.weapon !== offered.weapon) {
+    w.specialAmmo = { weapon: offered.weapon, mag: offered.mag, reserve: offered.reserve };
     w.active = 'special';
     w.swapEndTick = tick + SPECIAL_SWAP_TICKS;
     w.reloadEndTick = null; // a reload of the gun we put away is cancelled, ammo kept (doc 08)
     w.burstCount = 0;
+    w.flameEndTick = 0;
     return total;
   }
-  const room = SPECIAL_FULL_ROUNDS - (w.specialAmmo.mag + w.specialAmmo.reserve);
+  const room = specialFullRounds(offered.weapon) - (w.specialAmmo.mag + w.specialAmmo.reserve);
   const take = Math.max(0, Math.min(room, total));
-  w.specialAmmo.reserve += take;
+  if (weaponStats(offered.weapon).spareMags === 0) w.specialAmmo.mag += take;
+  else w.specialAmmo.reserve += take;
   return take;
 }
