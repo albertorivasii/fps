@@ -6,6 +6,9 @@
 // - drops: snapshot entries. pickups: which map weapon pickups and health packs are on their pad.
 // - projectiles: the live thrown grenades and knives (v11) and rockets (v12).
 // Match rules (scoring, respawn timers, phases) belong to track E, reached through `onKill`.
+// Team Deathmatch (s16): `room.match.isFriendly` turns friendly fire off for every source. Hitscan,
+// pellets, melee and flame skip teammates (bullets pass through them); projectiles fly through them;
+// splash and afterburn never damage them. Self-damage still applies.
 import {
   bodyZoneMultiplier,
   FLAME,
@@ -165,11 +168,11 @@ export class Combat {
     return this.projectiles.snapshot();
   }
 
-  /** Living targets other than `shooter`, with hitboxes rewound to `atTick`. */
+  /** Living targets other than `shooter` and its teammates, with hitboxes rewound to `atTick`. */
   private targets(room: Room, shooter: PlayerId, atTick: number, now: number): Target[] {
     const out: Target[] = [];
     for (const p of room.players.values()) {
-      if (p.id === shooter) continue;
+      if (p.id === shooter || room.match.isFriendly(shooter, p.id)) continue;
       const hb = this.history.hitboxesAt(p.state, atTick, now);
       if (hb) out.push({ id: p.id, hb });
     }
@@ -389,6 +392,8 @@ export class Combat {
   ): number {
     const victimPlayer = room.players.get(hit.targetId);
     if (!victimPlayer) return 0;
+    // TDM friendly fire off (s16): no damage, no events, no stats. Self-damage is not friendly.
+    if (room.match.isFriendly(attacker.id, victimPlayer.id)) return 0;
     const victim = victimPlayer.state;
     const r = applyDamage(victim, { base, weapon, tick }, hit.headshot);
     if (r.dealt <= 0) return 0;
@@ -475,7 +480,8 @@ export class Combat {
   afterTick(room: Room, tick: number): void {
     const states: PlayerState[] = [];
     for (const p of room.players.values()) states.push(p.state);
-    for (const ev of this.projectiles.update(room.world, states, tick, room.map))
+    const friendly = (a: PlayerId, b: PlayerId) => room.match.isFriendly(a, b);
+    for (const ev of this.projectiles.update(room.world, states, tick, room.map, friendly))
       this.projectileEvent(room, ev, tick);
     this.afterburn(room, states, tick);
     for (const p of this.flameEvents.due(tick)) this.sendFlameEvents(room, p, false);

@@ -23,13 +23,25 @@
 
 | Setting | Default | Range |
 |---|---|---|
+| Mode | Free-for-all | Free-for-all, Team Deathmatch (s16) |
 | Map | Desert Outpost | the 3 maps |
-| Score limit (kills) | 20 | 5–50, step 5 |
+| Score limit (kills) | FFA: 20 (a player's kills) · TDM: 40 (a team's kills) | FFA 5–50, step 5 · TDM 10–100, step 10 (`SETTINGS.teamScoreLimit`) |
 | Time limit | 10 min | 3–20 min, step 1 |
+
+Switching the mode in the lobby resets the score limit to that mode's default (client side; the server checks the limit against the chosen mode's range).
 
 - **Start Match** is enabled when at least `MIN_PLAYERS_TO_START` (2) players are in the lobby.
 - Everyone picks a class in the lobby (default: AR): Sniper, Assault Rifle, SMG or Super Shotgun (a class since s13; it was a map pickup). On the death screen keys `1`–`4` pick them in that order.
 - **Everyone picks a color** from the palette (8 colors in `config/colors.ts`, D148). Colors are unique: the server gives a joiner the first free one, a color someone holds can't be picked, and leaving frees it. The last choice is remembered in the browser and requested on join if free. Taken swatches show the owner's name.
+
+## Team Deathmatch (s16)
+Host-selectable mode. Two teams, **Red** and **Blue**; rules and numbers in shared `TDM` (`config/match.ts`), the mode in `apps/server/src/match/TdmMode.ts`.
+
+- **Teams.** Every joiner is put on the smaller team (a tie goes to Red), in any mode, so switching the lobby to TDM already has teams; picking TDM also rebalances at once. A player can switch team (`selectTeam`) in the lobby, the countdown and the results, and mid-match only while dead (Esc menu), and only if the teams then differ by at most 1 (`TDM.maxImbalance`). At match start, teams more than 1 apart are rebalanced by moving the most recent joiners. Mid-match joiners go to the smaller team. When someone leaves mid-match nobody is moved.
+- **Scoring.** A team scores +1 for each kill by one of its members (melee too). A suicide or self-kill (own grenade or rocket) takes 1 off your team (`TDM.suicidePenalty`) and counts as your death, with no kill (as in FFA). Team points are banked at kill time, so switching team while dead doesn't move them. Personal kills and deaths count as in FFA.
+- **Friendly fire is off** (`TDM.friendlyFire: false`) for bullets, pellets, melee, the flamethrower and its afterburn, knives, and grenade and rocket splash. Bullets, flame and melee pass over teammates (a teammate never blocks your shot), and thrown knives, grenades and rockets fly through them. Your own grenade or rocket still hurts you.
+- **Spawns.** Only the other team counts as enemies. The doc 10 rules still apply (not in enemy sight, not within 10 m of an enemy when avoidable); inside the best tier, spawns rank by `min(nearest enemy, 30 m) − 0.5 × nearest living teammate` (`SPAWNS.teamEnemySafeM`, `SPAWNS.teammateWeight`), so once safely away from the enemy you come in near your team.
+- **End.** The first team to the score limit wins at once. When time runs out (or fewer than 2 players remain) the higher team score wins; equal scores are a **draw**. `MatchEnd` carries the team scores and the winning team; `winnerIds` are the winning team's connected members.
 
 ## Playing
 - 3 s countdown with movement frozen, then everyone spawns at once.
@@ -40,12 +52,13 @@
 - **Spawn protection:** 1 s, or until the player fires, whichever comes first (proposed).
 
 ## End conditions
+FFA (TDM: see above):
 1. A player reaches the score limit → that player wins immediately.
 2. The time limit expires → most kills wins. Ties are broken by fewer deaths. If still tied, it's a shared win.
 3. Fewer than 2 players remain → the match ends early and the results are shown.
 
 ## Results screen (20 s, then back to the lobby)
-Sorted by kills:
+Sorted by kills. In TDM the title names the winning team (or "Draw") with the final score, and the rows are grouped by team (team total in each group's header):
 
 | Column | Notes |
 |---|---|

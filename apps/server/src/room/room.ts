@@ -4,6 +4,7 @@
 // RoomHooks and report kills/damage/shots to `room.match`.
 import {
   DEFAULT_CLASS,
+  DEFAULT_GAME_MODE,
   DISCONNECT_TIMEOUT_MS,
   MAX_INPUTS_PER_TICK,
   MAX_SNAPSHOT_SHOTS,
@@ -121,7 +122,7 @@ export class Room {
   constructor(readonly opts: RoomOptions) {
     this.log = opts.log ?? silentLogger;
     this.now = opts.now ?? Date.now;
-    this.settings = { ...opts.settings };
+    this.settings = { ...opts.settings, mode: opts.settings.mode ?? DEFAULT_GAME_MODE };
     this.snapshotEvery = Math.max(1, Math.round(TICK_RATE / opts.snapshotRate));
     this.map = this.loadMap(this.settings.map);
     this.world = createPhysicsWorld(this.map);
@@ -173,6 +174,8 @@ export class Room {
       pingMs: null,
       // First free palette color (v7); the player can pick another free one with selectColor.
       color: this.players.freeColor(),
+      // v14: the smaller team (ties: Red), in every mode, so a switch to TDM already has teams.
+      team: this.players.smallerTeam(),
       inputs: new InputQueue(),
       state: createPlayerState(id, DEFAULT_CLASS),
     });
@@ -251,6 +254,9 @@ export class Room {
         break;
       case 'selectColor':
         this.match.selectColor(p, msg.color);
+        break;
+      case 'selectTeam':
+        this.match.selectTeam(p, msg.team);
         break;
       case 'updateSettings':
         this.match.updateSettings(p, msg);
@@ -357,12 +363,17 @@ export class Room {
   // -------------------------------------------------------------------------------------------
 
   lobbyState(): LobbyStateData {
+    const teams = this.settings.mode === 'tdm';
     return {
       phase: this.phase,
       hostId: this.hostId,
-      players: this.players
-        .byJoinOrder()
-        .map((p) => ({ id: p.id, nickname: p.nickname, cls: p.state.cls, color: p.color })),
+      players: this.players.byJoinOrder().map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        cls: p.state.cls,
+        color: p.color,
+        ...(teams ? { team: p.team } : {}),
+      })),
       settings: { ...this.settings },
     };
   }

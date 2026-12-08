@@ -151,7 +151,12 @@ describe('settings', () => {
       scoreLimit: 30,
       timeLimitSec: 900,
     });
-    expect(room.settings).toEqual({ map: 'test-box', scoreLimit: 30, timeLimitSec: 900 });
+    expect(room.settings).toEqual({
+      mode: 'ffa',
+      map: 'test-box',
+      scoreLimit: 30,
+      timeLimitSec: 900,
+    });
     expect(conns[1]!.of('lobbyState').at(-1)?.settings.scoreLimit).toBe(30);
   });
 

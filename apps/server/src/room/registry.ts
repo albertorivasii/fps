@@ -1,6 +1,6 @@
 // The room's player registry: id allocation (u8 on the wire), join order, nickname lookups.
 import { PLAYER_COLORS } from '@game/shared';
-import type { PlayerId, PlayerState } from '@game/shared';
+import type { PlayerId, PlayerState, TeamId } from '@game/shared';
 import type { InputQueue } from './inputQueue';
 
 /** What the room needs from a socket. net/ adapts a ws WebSocket to this. */
@@ -25,6 +25,11 @@ export interface RoomPlayer {
   pingMs: number | null;
   /** Index into PLAYER_COLORS (v7). Unique among connected players; freed when they leave. */
   color: number;
+  /**
+   * v14 Team Deathmatch team. Every player always has one (auto-assigned to the smaller team on
+   * join); it only matters, and is only sent, while the mode is TDM.
+   */
+  team: TeamId;
   inputs: InputQueue;
   state: PlayerState;
 }
@@ -98,6 +103,19 @@ export class PlayerRegistry {
     if (preferred !== undefined && !this.colorHolder(preferred)) return preferred;
     for (let c = 0; c < PLAYER_COLORS.length; c++) if (!this.colorHolder(c)) return c;
     return this.byId.size % PLAYER_COLORS.length;
+  }
+
+  /** Connected players per team. */
+  teamCounts(): Record<TeamId, number> {
+    const n: Record<TeamId, number> = { red: 0, blue: 0 };
+    for (const p of this.byId.values()) n[p.team]++;
+    return n;
+  }
+
+  /** The team with fewer players; a tie goes to Red. */
+  smallerTeam(): TeamId {
+    const n = this.teamCounts();
+    return n.blue < n.red ? 'blue' : 'red';
   }
 
   nicknames(): string[] {

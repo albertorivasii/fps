@@ -92,7 +92,9 @@ describe('Team Deathmatch config (s16)', () => {
   it('team score limit defaults to 40 within its range', () => {
     const r = SETTINGS.teamScoreLimit;
     expect(r.default).toBe(40);
-    expect(r.default >= r.min && r.default <= r.max && (r.default - r.min) % r.step === 0).toBe(true);
+    expect(r.default >= r.min && r.default <= r.max && (r.default - r.min) % r.step === 0).toBe(
+      true,
+    );
     expect(scoreLimitRange('tdm')).toBe(r);
     expect(scoreLimitRange('ffa')).toBe(SETTINGS.scoreLimit);
     expect(scoreLimitRange(undefined)).toBe(SETTINGS.scoreLimit);
