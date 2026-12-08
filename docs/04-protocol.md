@@ -4,7 +4,7 @@
 
 > Changing anything in this file is a cross-track change. Bump `PROTOCOL_VERSION`, update this doc and the codec tests in the same commit, and add a row to `decisions.md`.
 
-`PROTOCOL_VERSION = 13` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81. v4 adds Scoreboard, D87. v5 adds the snapshot shot block, D99. v6 adds the Super Shotgun: weapon index 4, special-slot ammo in the own entry, the pickup bitmask, button bit 11. v7 adds player colors (`LobbyPlayer.color`, `SelectColor`, D148) and voice chat signaling (`VoiceSignal` both ways, `Welcome.iceServers`, D151, D153). v8 removes voice signaling and `Welcome.iceServers` and adds text chat (`Chat` both ways, D154). v9 adds the own-entry slide timers, D159. v10 makes the pickup bits a u16 with health packs in bits 8..15, D170. v11 adds throwables: buttons 12–13, own grenade/knife counts, the snapshot projectile block, kill weapons `grenade` / `knife`. v12 has no layout change: the Super Shotgun becomes a class (`cls` 3) and the Rocket Launcher takes the special slot: weapon index 5 = `rocket`, drop index 4 = `rocket`, projectile kind 2 = `rocket`, kill weapon `rocket`. v13 adds the Flamethrower (s15): weapon index 6 = `flamethrower`, drop index 5 = `flamethrower`, kill weapon `flamethrower`, a `fx` byte on every player entry (flaming, burning) and a `specialWeapon` byte in the own entry)
+`PROTOCOL_VERSION = 14` (v2 added Kick/Kicked, D68. v3 sends own-entry pos/vel as f64, D81. v4 adds Scoreboard, D87. v5 adds the snapshot shot block, D99. v6 adds the Super Shotgun: weapon index 4, special-slot ammo in the own entry, the pickup bitmask, button bit 11. v7 adds player colors (`LobbyPlayer.color`, `SelectColor`, D148) and voice chat signaling (`VoiceSignal` both ways, `Welcome.iceServers`, D151, D153). v8 removes voice signaling and `Welcome.iceServers` and adds text chat (`Chat` both ways, D154). v9 adds the own-entry slide timers, D159. v10 makes the pickup bits a u16 with health packs in bits 8..15, D170. v11 adds throwables: buttons 12–13, own grenade/knife counts, the snapshot projectile block, kill weapons `grenade` / `knife`. v12 has no layout change: the Super Shotgun becomes a class (`cls` 3) and the Rocket Launcher takes the special slot: weapon index 5 = `rocket`, drop index 4 = `rocket`, projectile kind 2 = `rocket`, kill weapon `rocket`. v13 adds the Flamethrower (s15): weapon index 6 = `flamethrower`, drop index 5 = `flamethrower`, kill weapon `flamethrower`, a `fx` byte on every player entry (flaming, burning) and a `specialWeapon` byte in the own entry. v14 adds Team Deathmatch (s16): `MatchSettings.mode`, `LobbyPlayer.team`, client `SelectTeam`, team scores in `Scoreboard` and `MatchEnd`, `PlayerMatchStats.team`; no binary change)
 
 ## Client → Server
 
@@ -13,7 +13,8 @@
 | `Join` | JSON | `protocolVersion`, `nickname` (1–16 chars, `[A-Za-z0-9 _-]`), `inviteCode` | First message after connecting. Anything else first → disconnect |
 | `Input` | binary | `seq u32`, `renderTick u32`, `buttons u16` (bitmask), `yaw f32`, `pitch f32`, `moveX i8`, `moveZ i8` | Sent at 60 Hz. Each packet holds the last 3 inputs |
 | `SelectClass` | JSON | `cls: "sniper" \| "ar" \| "smg" \| "shotgun"` (v12 added `shotgun`) | Allowed in the lobby, on the death screen, and before first spawn |
-| `UpdateSettings` | JSON | `map`, `scoreLimit`, `timeLimitSec` | Host only, lobby only |
+| `UpdateSettings` | JSON | `mode` (v14: `"ffa" \| "tdm"`, absent = `ffa`), `map`, `scoreLimit`, `timeLimitSec` | Host only, lobby only. `scoreLimit` is checked against the mode's range (doc 06) |
+| `SelectTeam` | JSON | `team: "red" \| "blue"` | v14, Team Deathmatch only. Same phases as `SelectColor` (lobby, countdown, results, or dead / not yet spawned). Refused if the teams would then differ by more than 1 (`TDM.maxImbalance`) or the mode isn't `tdm`; a refusal re-sends `LobbyState` to the sender only |
 | `SelectColor` | JSON | `color` (u8, index into `PLAYER_COLORS`) | v7. Granted only if no other player holds it; same phases as `SelectClass`. A refusal re-sends `LobbyState` to the sender only |
 | `Chat` | JSON | `text` (string) | v8. Any phase. Cleaned (`sanitizeChatText`: control/bidi characters → space, whitespace collapsed, trimmed, ≤ 120 code points); empty after cleaning is dropped; 5 per 5 s per player (`CHAT`), excess dropped silently (socket stays open) |
 | `StartMatch` | JSON | — | Host only |
@@ -28,12 +29,12 @@
 |---|---|---|---|
 | `Welcome` | JSON | `playerId`, `tickRate`, `snapshotRate`, `serverTick`, `lobby` (LobbyState) | Successful join |
 | `JoinRejected` | JSON | `reason: "bad_code" \| "full" \| "bad_nickname" \| "version" \| "rate_limited"` | Server closes the socket after sending this |
-| `LobbyState` | JSON | `phase: "lobby" \| "countdown" \| "playing" \| "results"`, `hostId`, `players[{id, nickname, cls, color}]`, `settings` | Sent on any change |
+| `LobbyState` | JSON | `phase: "lobby" \| "countdown" \| "playing" \| "results"`, `hostId`, `players[{id, nickname, cls, color, team?}]`, `settings` (`{mode, map, scoreLimit, timeLimitSec}`) | Sent on any change. v14: `team` (`"red" \| "blue"`) is present only while `settings.mode` is `tdm`. Clients take every player's team from here (snapshots carry no team) |
 | `MatchStart` | JSON | `map`, `settings`, `startTick`, `endsAtTick` | Followed by a 3 s countdown |
 | `Snapshot` | binary | `tick u32`, `lastProcessedSeq u32`, `players[]`, `drops[]`, `shots[]`, `projectiles[]` (v11), `pickupBits u16` (v10; u8 before) | 30 Hz. Layouts below |
 | `Event` | JSON | `kind` + payload (below) | Reliable, in order |
-| `MatchEnd` | JSON | `winnerIds[]`, `stats[]` | Then the results screen is shown for 20 s, then everyone returns to the lobby |
-| `Scoreboard` | JSON | `scores[{id, kills, deaths, damage, pingMs\|null}]` | v4. At play start, every 1 s during `playing`, on every kill, and to mid-match joiners. Connected players only. Ping is measured by server WS control pings |
+| `MatchEnd` | JSON | `winnerIds[]`, `stats[]`, and in TDM (v14) `teams {red, blue}` and `winnerTeam: "red" \| "blue" \| null` (null = draw) | Then the results screen is shown for 20 s, then everyone returns to the lobby. In TDM `winnerIds` = the winning team's connected members (empty on a draw) |
+| `Scoreboard` | JSON | `scores[{id, kills, deaths, damage, pingMs\|null, team?}]`, `teams? {red, blue}` | v4. At play start, every 1 s during `playing`, on every kill, and to mid-match joiners. Connected players only. Ping is measured by server WS control pings. v14: in TDM every row has `team` and `teams` holds the live team scores |
 | `Kicked` | JSON | — | Sent to the kicked player, then the socket closes with 4006 |
 | `Chat` | JSON | `from` (set by the server, never trusted from the client), `text` (cleaned) | v8. Sent to everyone in the room, sender included. The server keeps no history |
 | `Pong` | binary | `clientTime f64`, `serverTick u32` | |
@@ -59,5 +60,5 @@
 A snapshot is about 13 + 6×38 + 20 ≈ 260 bytes (v13: +7 for the fx and special-weapon bytes), plus 22 per live projectile (rarely more than a few). At 30 Hz that's about 8 KB/s per client, or about 47 KB/s outbound for 6 players. Inputs are about 50 B × 60 Hz ≈ 3 KB/s per client.
 
 ## Stats object (`MatchEnd.stats[]`)
-`{id, nickname, kills, deaths, kd, damageDealt, headshots, shotsFired, shotsHit, accuracy, left: boolean}`
+`{id, nickname, kills, deaths, kd, damageDealt, headshots, shotsFired, shotsHit, accuracy, left: boolean, team?}` (`team`: v14, TDM only, the team the player finished on)
 

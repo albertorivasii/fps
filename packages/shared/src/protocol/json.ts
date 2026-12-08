@@ -1,6 +1,7 @@
 // JSON codec for the rare messages (lobby, events, results). Sent as text frames with a string `t`.
 import { CLASS_IDS } from '../config/weapons';
 import type { ClassId } from '../config/weapons';
+import { isGameModeId, isTeamId } from '../config/match';
 import { ProtocolError } from './binary';
 import { SERVER_JSON_TYPES } from './types';
 import type { ClientJsonMessage, ServerJsonMessage } from './types';
@@ -62,12 +63,22 @@ export function decodeClientJson(text: string): ClientJsonMessage {
         throw new ProtocolError('bad selectColor');
       }
       return { t: 'selectColor', color: o.color as number };
+    case 'selectTeam':
+      if (!isTeamId(o.team)) throw new ProtocolError('bad selectTeam');
+      return { t: 'selectTeam', team: o.team };
     case 'updateSettings':
-      if (typeof o.map !== 'string' || !isFiniteNum(o.scoreLimit) || !isFiniteNum(o.timeLimitSec)) {
+      if (
+        typeof o.map !== 'string' ||
+        !isFiniteNum(o.scoreLimit) ||
+        !isFiniteNum(o.timeLimitSec) ||
+        (o.mode !== undefined && !isGameModeId(o.mode))
+      ) {
         throw new ProtocolError('bad updateSettings');
       }
       return {
         t: 'updateSettings',
+        // v14: absent = keep FFA (older shape).
+        ...(o.mode !== undefined ? { mode: o.mode } : {}),
         map: o.map,
         scoreLimit: o.scoreLimit,
         timeLimitSec: o.timeLimitSec,

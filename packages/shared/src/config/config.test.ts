@@ -12,6 +12,12 @@ import {
   PLAYER_COLORS,
   PLAYER_COLOR_NAMES,
   isPlayerColor,
+  SETTINGS,
+  TDM,
+  TEAM_IDS,
+  isGameModeId,
+  isTeamId,
+  scoreLimitRange,
 } from './index';
 
 // Cross-checks the derived rows of the doc 08 stat table against the config numbers.
@@ -72,5 +78,27 @@ describe('player colors', () => {
     expect(isPlayerColor(PLAYER_COLORS.length - 1)).toBe(true);
     for (const bad of [-1, PLAYER_COLORS.length, 1.5, '1', null, undefined, NaN])
       expect(isPlayerColor(bad)).toBe(false);
+  });
+});
+
+describe('Team Deathmatch config (s16)', () => {
+  it('has two teams and mode ids', () => {
+    expect(TEAM_IDS).toEqual(['red', 'blue']);
+    expect(isTeamId('red') && isTeamId('blue')).toBe(true);
+    expect(isTeamId('green')).toBe(false);
+    expect(isGameModeId('ffa') && isGameModeId('tdm')).toBe(true);
+    expect(isGameModeId('ctf')).toBe(false);
+  });
+  it('team score limit defaults to 40 within its range', () => {
+    const r = SETTINGS.teamScoreLimit;
+    expect(r.default).toBe(40);
+    expect(r.default >= r.min && r.default <= r.max && (r.default - r.min) % r.step === 0).toBe(true);
+    expect(scoreLimitRange('tdm')).toBe(r);
+    expect(scoreLimitRange('ffa')).toBe(SETTINGS.scoreLimit);
+    expect(scoreLimitRange(undefined)).toBe(SETTINGS.scoreLimit);
+  });
+  it('friendly fire is off and teams may differ by one', () => {
+    expect(TDM.friendlyFire).toBe(false);
+    expect(TDM.maxImbalance).toBe(1);
   });
 });

@@ -8,10 +8,11 @@ import type {
   WeaponId,
 } from '../config/weapons';
 import type { ProjectileKind } from '../config/throwables';
+import type { GameModeId, TeamId } from '../config/match';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 13; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs. v11: throwables (buttons 12-13, own grenade/knife counts, snapshot projectile block, kill weapons 'grenade' / 'knife'). v12: weapon 5 = rocket (special slot, was the shotgun), class 3 = shotgun, projectile kind 2 = rocket, drop class 4 = rocket. v13: flamethrower (weapon 6, drop class 5, kill weapon 'flamethrower'), player fx byte (flaming, burning), own special weapon byte
+export const PROTOCOL_VERSION = 14; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs. v11: throwables (buttons 12-13, own grenade/knife counts, snapshot projectile block, kill weapons 'grenade' / 'knife'). v12: weapon 5 = rocket (special slot, was the shotgun), class 3 = shotgun, projectile kind 2 = rocket, drop class 4 = rocket. v13: flamethrower (weapon 6, drop class 5, kill weapon 'flamethrower'), player fx byte (flaming, burning), own special weapon byte. v14: Team Deathmatch (MatchSettings.mode, LobbyPlayer.team, selectTeam, team scores in Scoreboard / MatchEnd, PlayerMatchStats.team)
 /** v10: `Snapshot.pickups` bit of the map's first health pack (health pack i = bit 8 + i). */
 export const HEALTH_PACK_BIT0 = 8;
 
@@ -50,9 +51,18 @@ export interface InputCmd {
 export type MatchPhase = 'lobby' | 'countdown' | 'playing' | 'results';
 
 export interface MatchSettings {
+  /** v14: game mode. Absent = 'ffa' (the server always sends it). */
+  mode?: GameModeId;
   map: string;
+  /** FFA: a player's kills to win. TDM (v14): a team's kills to win. */
   scoreLimit: number;
   timeLimitSec: number;
+}
+
+/** v14: Team Deathmatch team scores (kills by members, minus suicides). */
+export interface TeamScores {
+  red: number;
+  blue: number;
 }
 
 export interface LobbyPlayer {
@@ -61,6 +71,8 @@ export interface LobbyPlayer {
   cls: ClassId;
   /** v7: index into PLAYER_COLORS. Unique among connected players; the server assigns and changes it. */
   color: number;
+  /** v14: the player's team. Present only while the mode setting is 'tdm'. */
+  team?: TeamId;
 }
 
 export interface LobbyStateData {
@@ -82,6 +94,8 @@ export interface PlayerMatchStats {
   shotsHit: number;
   accuracy: number;
   left: boolean;
+  /** v14: Team Deathmatch only, the team they finished on. */
+  team?: TeamId;
 }
 
 export type JoinRejectReason = 'bad_code' | 'full' | 'bad_nickname' | 'version' | 'rate_limited';
@@ -245,6 +259,14 @@ export interface SelectColorMsg {
   t: 'selectColor';
   color: number;
 }
+/**
+ * v14 (Team Deathmatch): move to `team`. Same phases as SelectColor; refused (the sender gets the
+ * unchanged LobbyState back) outside TDM or if it would leave the teams more than TDM.maxImbalance apart.
+ */
+export interface SelectTeamMsg {
+  t: 'selectTeam';
+  team: TeamId;
+}
 /** Host only (Q9, Q13). Removes `playerId` from the room. */
 export interface KickMsg {
   t: 'kick';
@@ -265,7 +287,14 @@ export interface PingMsg {
 }
 
 export type ClientJsonMessage =
-  JoinMsg | SelectClassMsg | SelectColorMsg | UpdateSettingsMsg | StartMatchMsg | KickMsg | ChatMsg;
+  | JoinMsg
+  | SelectClassMsg
+  | SelectColorMsg
+  | SelectTeamMsg
+  | UpdateSettingsMsg
+  | StartMatchMsg
+  | KickMsg
+  | ChatMsg;
 export type ClientBinaryMessage = InputMsg | PingMsg;
 export type ClientMessage = ClientJsonMessage | ClientBinaryMessage;
 
@@ -313,16 +342,24 @@ export interface ScoreEntry {
   damage: number;
   /** Server-measured round trip in ms, or null before the first measurement. */
   pingMs: number | null;
+  /** v14: Team Deathmatch only. */
+  team?: TeamId;
 }
 /** v4 (D87). About every 1 s during 'playing', plus on every kill. Players still connected only. */
 export interface ScoreboardMsg {
   t: 'scoreboard';
   scores: ScoreEntry[];
+  /** v14: Team Deathmatch only, the live team scores. */
+  teams?: TeamScores;
 }
 export interface MatchEndMsg {
   t: 'matchEnd';
+  /** FFA: the winner(s). TDM: the winning team's connected members ([] on a draw). */
   winnerIds: PlayerId[];
   stats: PlayerMatchStats[];
+  /** v14: Team Deathmatch only, the final team scores and the winning team (null = draw). */
+  teams?: TeamScores;
+  winnerTeam?: TeamId | null;
 }
 /** v8. A chat line from `from` (stamped by the server, never trusted from the client). */
 export interface ChatRelayMsg {
@@ -354,6 +391,7 @@ export const CLIENT_JSON_TYPES = [
   'join',
   'selectClass',
   'selectColor',
+  'selectTeam',
   'updateSettings',
   'startMatch',
   'kick',
