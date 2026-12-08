@@ -40,7 +40,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 13 (v13: flamethrower)', () => expect(PROTOCOL_VERSION).toBe(13));
+  it('is 14 (v14: Team Deathmatch)', () => expect(PROTOCOL_VERSION).toBe(14));
 });
 
 describe('Input', () => {
@@ -571,6 +571,10 @@ describe('JSON messages', () => {
       { t: 'selectColor', color: 0 },
       { t: 'selectColor', color: 7 },
       { t: 'updateSettings', map: 'desert-outpost', scoreLimit: 25, timeLimitSec: 600 },
+      { t: 'updateSettings', mode: 'ffa', map: 'drydock', scoreLimit: 20, timeLimitSec: 600 },
+      { t: 'updateSettings', mode: 'tdm', map: 'drydock', scoreLimit: 40, timeLimitSec: 600 },
+      { t: 'selectTeam', team: 'red' },
+      { t: 'selectTeam', team: 'blue' },
       { t: 'startMatch' },
       { t: 'kick', playerId: 3 },
       { t: 'chat', text: 'gg <b>wp</b> \u00e9\ud83d\ude00' },
@@ -587,6 +591,10 @@ describe('JSON messages', () => {
     expect(decodeClientMessage('{"t":"selectColor","color":3,"evil":1}')).toEqual({
       t: 'selectColor',
       color: 3,
+    });
+    expect(decodeClientMessage('{"t":"selectTeam","team":"blue","id":2}')).toEqual({
+      t: 'selectTeam',
+      team: 'blue',
     });
     // v8: a client-sent `from` is dropped (the server stamps it).
     expect(decodeClientMessage('{"t":"chat","text":"hi","from":9}')).toEqual({
@@ -617,6 +625,11 @@ describe('JSON messages', () => {
       `{"t":"chat","text":"${'x'.repeat(2000)}"}`,
       '{"t":"join","nickname":"a"}',
       '{"t":"updateSettings","map":"x","scoreLimit":"20","timeLimitSec":600}',
+      '{"t":"updateSettings","mode":"ctf","map":"x","scoreLimit":20,"timeLimitSec":600}',
+      '{"t":"updateSettings","mode":1,"map":"x","scoreLimit":20,"timeLimitSec":600}',
+      '{"t":"selectTeam"}',
+      '{"t":"selectTeam","team":"green"}',
+      '{"t":"selectTeam","team":0}',
       `{"t":"startMatch","pad":"${'x'.repeat(2000)}"}`,
     ]) {
       expect(() => decodeClientMessage(bad), bad.slice(0, 40)).toThrow(ProtocolError);
@@ -646,6 +659,30 @@ describe('JSON messages', () => {
         ],
       },
       { t: 'lobbyState', ...lobby },
+      {
+        t: 'lobbyState',
+        ...lobby,
+        players: [
+          { id: 1, nickname: 'Ace', cls: 'ar', color: 0, team: 'red' },
+          { id: 2, nickname: 'Bo', cls: 'smg', color: 7, team: 'blue' },
+        ],
+        settings: { mode: 'tdm', map: 'drydock', scoreLimit: 40, timeLimitSec: 600 },
+      },
+      {
+        t: 'scoreboard',
+        scores: [
+          { id: 1, kills: 7, deaths: 2, damage: 1450, pingMs: 38, team: 'red' },
+          { id: 2, kills: 3, deaths: 7, damage: 800, pingMs: 20, team: 'blue' },
+        ],
+        teams: { red: 6, blue: 3 },
+      },
+      {
+        t: 'matchEnd',
+        winnerIds: [],
+        stats: [],
+        teams: { red: 40, blue: 40 },
+        winnerTeam: null,
+      },
       {
         t: 'matchStart',
         map: 'desert-outpost',
@@ -684,6 +721,28 @@ describe('JSON messages', () => {
             shotsHit: 150,
             accuracy: 0.5,
             left: false,
+          },
+        ],
+      },
+      {
+        t: 'matchEnd',
+        winnerIds: [1],
+        teams: { red: 40, blue: 31 },
+        winnerTeam: 'red',
+        stats: [
+          {
+            id: 1,
+            nickname: 'Ace',
+            kills: 20,
+            deaths: 3,
+            kd: 6.67,
+            damageDealt: 4100,
+            headshots: 9,
+            shotsFired: 300,
+            shotsHit: 150,
+            accuracy: 0.5,
+            left: false,
+            team: 'red',
           },
         ],
       },

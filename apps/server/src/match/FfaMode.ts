@@ -7,7 +7,7 @@ import type { MapSpawn, PlayerId, PlayerMatchStats } from '@game/shared';
 import { selectSpawn } from '../spawn';
 import type { GameMode, GameModeContext, KillInfo, MatchEndResult } from './GameMode';
 
-interface StatRow {
+export interface StatRow {
   id: PlayerId;
   nickname: string;
   kills: number;
@@ -31,8 +31,8 @@ function leaders(rows: StatRow[]): PlayerId[] {
 }
 
 export class FfaMode implements GameMode {
-  readonly id = 'ffa';
-  private rows = new Map<PlayerId, StatRow>();
+  readonly id: string = 'ffa';
+  protected rows = new Map<PlayerId, StatRow>();
 
   onMatchStart(_ctx: GameModeContext): void {
     this.rows.clear();

@@ -256,12 +256,14 @@ export class ProjectileManager {
   /**
    * One tick. `players` are the room's states (living or not); `map` bounds remove projectiles
    * that fell off the map. Returns explosions, knife hits and knives taken back, in order.
+   * `passThrough(ownerId, playerId)` (TDM friendly fire off): projectiles fly through those players.
    */
   update(
     world: PhysicsWorld,
     players: readonly PlayerState[],
     tick: number,
     map: MapData = world.map,
+    passThrough?: (ownerId: PlayerId, playerId: PlayerId) => boolean,
   ): ProjectileEvent[] {
     const events: ProjectileEvent[] = [];
     const byId = new Map(players.map((p) => [p.id, p]));
@@ -272,7 +274,8 @@ export class ProjectileManager {
         if (tick - p.endedTick <= ENDED_KEEP_TICKS) keep.push(p);
         continue;
       }
-      if (this.step(p, world, players, byId, tick, events) && p.pos.y >= floorY) keep.push(p);
+      if (this.step(p, world, players, byId, tick, events, passThrough) && p.pos.y >= floorY)
+        keep.push(p);
     }
     this.list = keep;
     return events;
@@ -286,6 +289,7 @@ export class ProjectileManager {
     byId: Map<PlayerId, PlayerState>,
     tick: number,
     events: ProjectileEvent[],
+    passThrough?: (ownerId: PlayerId, playerId: PlayerId) => boolean,
   ): boolean {
     // Stuck to a player: ride along until they die (then it lies where they fell).
     if (p.stuck?.to === 'player') {
@@ -343,7 +347,7 @@ export class ProjectileManager {
     let limit = wall ? wall.dist : len;
     let victim: PlayerState | null = null;
     for (const t of players) {
-      if (!t.alive || t.id === p.ownerId) continue;
+      if (!t.alive || t.id === p.ownerId || passThrough?.(p.ownerId, t.id)) continue;
       const h = raycastHitboxes(p.pos, dir, inflated(t, stats.hitRadiusM), limit);
       if (h && h.dist <= limit) {
         limit = h.dist;

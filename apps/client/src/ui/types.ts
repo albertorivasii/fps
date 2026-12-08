@@ -4,12 +4,13 @@ import type {
   ClassId,
   MatchSettings,
   PlayerId,
+  TeamId,
   ServerJsonMessage,
   SpecialWeaponId,
   WeaponId,
 } from '@game/shared';
 import type { InputSettings } from '../input/inputState';
-import type { RadarPing } from './radar';
+import type { RadarMate, RadarPing } from './radar';
 import type { PresetId } from '../render/presets';
 
 /** What the UI asks the game to do. Track N implements these by sending protocol messages. */
@@ -19,6 +20,11 @@ export interface UiActions {
   selectClass(cls: ClassId): void;
   /** v7: ask for palette color `color` (index into PLAYER_COLORS). The server grants it only if free. */
   selectColor(color: number): void;
+  /**
+   * v14 Team Deathmatch: ask to move to `team` (the server checks the balance rule). Optional until
+   * main.ts wires it (`net?.send({ t: 'selectTeam', team })`).
+   */
+  selectTeam?(team: TeamId): void;
   updateSettings(s: MatchSettings): void;
   startMatch(): void;
   kick(playerId: PlayerId): void;
@@ -68,8 +74,11 @@ export interface LocalFrame {
   reloading: boolean;
   /** e.g. "Hold E — swap for SMG", or null. */
   interactPrompt: string | null;
-  /** Radar (doc 11): your predicted position (m) and the firing enemies. No radar when absent. */
-  radar?: { x: number; z: number; pings: readonly RadarPing[] };
+  /**
+   * Radar (doc 11): your predicted position (m) and the firing enemies; in TDM (v14) also your living
+   * teammates' positions, always shown. No radar when absent.
+   */
+  radar?: { x: number; z: number; pings: readonly RadarPing[]; mates?: readonly RadarMate[] };
 }
 
 /** Saved in localStorage (doc 11 Settings). */

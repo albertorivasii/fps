@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { PLAYER_COLORS } from '@game/shared';
+import { PLAYER_COLORS, TDM } from '@game/shared';
 import { mergeSkinned, paletteOf } from './modelMerge';
 import { PlayerAvatars, Soldier, playerColor } from './players';
 import type { AvatarState } from './players';
@@ -93,7 +93,11 @@ describe('player colors', () => {
     const band = () => {
       let c = '';
       avatars.group.traverse((o) => {
-        if (o instanceof THREE.Mesh && o.geometry instanceof THREE.CylinderGeometry)
+        if (
+          o instanceof THREE.Mesh &&
+          o.geometry instanceof THREE.CylinderGeometry &&
+          o.name !== 'teamBand'
+        )
           c = '#' + (o.material as THREE.MeshStandardMaterial).color.getHexString();
       });
       return c;
@@ -104,6 +108,26 @@ describe('player colors', () => {
     // No color from the server (sandbox): falls back to the id.
     avatars.sync([state(3)]);
     expect(band()).toBe(PLAYER_COLORS[3]);
+    avatars.dispose();
+  });
+
+  it('v14: a team band shows the TDM team (hidden in FFA and while dead)', () => {
+    const avatars = new PlayerAvatars();
+    const teamBand = () => avatars.rootOf(3)!.getObjectByName('teamBand') as THREE.Mesh;
+    avatars.sync([state(3, 6)]);
+    expect(teamBand().visible).toBe(false);
+    avatars.sync([{ ...state(3, 6), team: 'blue' }]);
+    expect(teamBand().visible).toBe(true);
+    expect('#' + (teamBand().material as THREE.MeshBasicMaterial).color.getHexString()).toBe(
+      TDM.colors.blue,
+    );
+    avatars.sync([{ ...state(3, 6), team: 'red' }]);
+    expect('#' + (teamBand().material as THREE.MeshBasicMaterial).color.getHexString()).toBe(
+      TDM.colors.red,
+    );
+    avatars.sync([{ ...state(3, 6), team: 'red', alive: false }]);
+    expect(teamBand().visible).toBe(false);
+    // The player color (armband / uniform) is kept as chosen.
     avatars.dispose();
   });
 });

@@ -570,6 +570,7 @@ describe('kill feed, death screen, scoreboard', () => {
         ping: '37 ms',
         me: false,
         host: false,
+        team: null,
       },
       {
         id: 1,
@@ -582,6 +583,7 @@ describe('kill feed, death screen, scoreboard', () => {
         ping: '—',
         me: true,
         host: true,
+        team: null,
       },
     ]);
     applyMessage(

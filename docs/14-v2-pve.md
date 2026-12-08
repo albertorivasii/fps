@@ -16,5 +16,5 @@
 
 ## What v1 should do now so v2 is cheap
 - Keep **"entity" separate from "player connection"** on the server, so an AI-controlled entity can use the same movement, weapons, and damage code.
-- Keep the **game mode behind an interface** (`GameMode` with hooks such as `onKill`, `onTick`, `checkEnd`, `selectSpawn`), so FFA is one implementation and PvE is another.
+- Keep the **game mode behind an interface** (`GameMode` with hooks such as `onKill`, `onTick`, `checkEnd`, `selectSpawn`), so FFA is one implementation and PvE is another. Team Deathmatch (s16, `TdmMode`, extends `FfaMode`) is the second: the context gained an optional `teamOf(id)` (present only in team modes), `MatchEndResult` optional `teams` / `winnerTeam`, and modes may implement `teamScores()` for the live Scoreboard. `MatchController` creates a fresh mode from `settings.mode` at each match start (tests can pin one).
 - The map format should allow optional `navHints` later. Don't add them now.

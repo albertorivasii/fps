@@ -10,6 +10,7 @@ import {
   RESPAWN,
   SCOREBOARD,
   SPAWN_PROTECTION,
+  TDM,
   secToTicks,
   spawnPlayer,
 } from '@game/shared';
@@ -21,15 +22,29 @@ import type {
   PlayerId,
   PlayerState,
   ScoreboardMsg,
+  TeamId,
 } from '@game/shared';
 import type { Room } from '../room/room';
 import type { RoomPlayer } from '../room/registry';
 import { worldLineOfSight } from '../spawn';
 import { FfaMode } from './FfaMode';
+import { TdmMode } from './TdmMode';
 import type { CombatCounters, GameMode, GameModeContext, MatchEndResult } from './GameMode';
 import { validateSettings } from './settings';
 
 const DEG = Math.PI / 180;
+
+/** A fresh mode for a mode setting (absent = FFA). */
+export function createMode(id: MatchSettings['mode']): GameMode {
+  return id === 'tdm' ? new TdmMode() : new FfaMode();
+}
+
+/** True if moving one player from `from` to `to` keeps the teams within TDM.maxImbalance. */
+export function canSwitchTeam(counts: Record<TeamId, number>, from: TeamId, to: TeamId): boolean {
+  if (from === to) return true;
+  const after = { ...counts, [from]: counts[from] - 1, [to]: counts[to] + 1 };
+  return Math.abs(after.red - after.blue) <= TDM.maxImbalance;
+}
 
 export interface KillReport {
   killerId: PlayerId;
@@ -59,12 +74,33 @@ export class MatchController {
   /** Next periodic Scoreboard broadcast (D87). */
   private nextScoreboardTick = 0;
   lastResult: MatchEndResult | null = null;
+  /** The mode in play (or of the next match). Follows the `mode` setting unless fixed in the constructor. */
+  mode: GameMode;
 
   constructor(
     private readonly room: Room,
-    readonly mode: GameMode = new FfaMode(),
+    /** Tests can pin a mode; otherwise each match creates one from `settings.mode`. */
+    private readonly fixedMode?: GameMode,
     private readonly random: () => number = Math.random,
-  ) {}
+  ) {
+    this.mode = fixedMode ?? createMode(room.settings.mode);
+  }
+
+  /** Teams are in play (Team Deathmatch): friendly fire off, team spawns and scores. */
+  get teamsActive(): boolean {
+    return this.mode.id === 'tdm';
+  }
+
+  /**
+   * True if `attackerId` must not hurt `victimId`: two different players on the same team in a
+   * team mode with friendly fire off. Self-damage is never friendly fire.
+   */
+  isFriendly(attackerId: PlayerId, victimId: PlayerId): boolean {
+    if (!this.teamsActive || TDM.friendlyFire || attackerId === victimId) return false;
+    const a = this.room.players.get(attackerId);
+    const v = this.room.players.get(victimId);
+    return !!a && !!v && a.team === v.team;
+  }
 
   /** The match ends early below this many players. 2 normally; 1 when solo testing (MIN=1). */
   get minActivePlayers(): number {
@@ -93,6 +129,7 @@ export class MatchController {
       combatStats: (id) => this.room.opts.combat?.stats(id),
       random: this.random,
       hasLineOfSight: worldLineOfSight(this.room.world),
+      ...(this.teamsActive ? { teamOf: (id: PlayerId) => this.room.players.get(id)?.team } : {}),
     };
   }
 
@@ -130,6 +167,46 @@ export class MatchController {
     return true;
   }
 
+  /**
+   * v14 (Team Deathmatch): move to `team` if that leaves the teams within TDM.maxImbalance. Same
+   * phases as a class or color change; refused outside TDM. A refusal re-sends the lobby to the sender.
+   */
+  selectTeam(p: RoomPlayer, team: TeamId): boolean {
+    const ok =
+      this.room.settings.mode === 'tdm' &&
+      !(this.phase === 'playing' && p.state.alive) &&
+      canSwitchTeam(this.room.players.teamCounts(), p.team, team);
+    if (!ok) {
+      this.room.send(p, { t: 'lobbyState', ...this.room.lobbyState() });
+      return false;
+    }
+    if (p.team !== team) {
+      p.team = team;
+      this.room.broadcastLobby();
+    }
+    return true;
+  }
+
+  /**
+   * Moves the most recent joiners from the bigger team to the smaller one until the sizes differ by
+   * at most TDM.maxImbalance. Returns true if anyone moved. (At match start and when the host picks TDM.)
+   */
+  rebalanceTeams(): boolean {
+    let moved = false;
+    const counts = this.room.players.teamCounts();
+    const newestFirst = this.room.players.byJoinOrder().reverse();
+    while (Math.abs(counts.red - counts.blue) > TDM.maxImbalance) {
+      const from: TeamId = counts.red > counts.blue ? 'red' : 'blue';
+      const to: TeamId = from === 'red' ? 'blue' : 'red';
+      const p = newestFirst.find((q) => q.team === from)!;
+      p.team = to;
+      counts[from]--;
+      counts[to]++;
+      moved = true;
+    }
+    return moved;
+  }
+
   /** Host only, lobby only, values in range. An invalid request re-sends the lobby to the host. */
   updateSettings(p: RoomPlayer, requested: MatchSettings): boolean {
     const clean = this.isHost(p) && this.phase === 'lobby' ? validateSettings(requested) : null;
@@ -138,6 +215,8 @@ export class MatchController {
       return false;
     }
     this.room.settings = clean;
+    if (!this.fixedMode && clean.mode !== this.mode.id) this.mode = createMode(clean.mode);
+    if (clean.mode === 'tdm') this.rebalanceTeams();
     this.room.broadcastLobby();
     return true;
   }
@@ -165,7 +244,7 @@ export class MatchController {
   // Membership
   // -------------------------------------------------------------------------------------------
 
-  /** Called by the room after Welcome. */
+  /** Called by the room after Welcome (the room already put them on the smaller team). */
   onPlayerJoined(p: RoomPlayer): void {
     if (!this.inMatch) return;
     // Join in progress (doc 06): skip the lobby, pick a class, spawn within 2 s.
@@ -227,8 +306,10 @@ export class MatchController {
         deaths: s.deaths,
         damage: s.damageDealt,
         pingMs: this.room.players.get(s.id)!.pingMs,
+        ...(this.teamsActive ? { team: this.room.players.get(s.id)!.team } : {}),
       }));
-    return { t: 'scoreboard', scores };
+    const teams = this.teamsActive ? this.mode.teamScores?.(this.ctx()) : undefined;
+    return { t: 'scoreboard', scores, ...(teams ? { teams } : {}) };
   }
 
   private broadcastScoreboard(): void {
@@ -290,6 +371,9 @@ export class MatchController {
 
   private beginCountdown(): void {
     this.room.setMap(this.room.settings.map);
+    // A fresh mode per match, from the setting (FFA or TDM), unless a test pinned one.
+    if (!this.fixedMode) this.mode = createMode(this.room.settings.mode);
+    if (this.teamsActive) this.rebalanceTeams();
     const now = this.room.tick;
     this.phase = 'countdown';
     this.phaseEndTick = now + secToTicks(PHASES.countdownSec);
@@ -338,7 +422,12 @@ export class MatchController {
     for (const p of this.room.players.values()) p.state.alive = false;
     this.room.opts.combat?.clearDrops();
     this.room.log.info('match ended', { reason: result.reason, winners: result.winnerIds });
-    this.room.broadcast({ t: 'matchEnd', winnerIds: result.winnerIds, stats });
+    this.room.broadcast({
+      t: 'matchEnd',
+      winnerIds: result.winnerIds,
+      stats,
+      ...(result.teams ? { teams: result.teams, winnerTeam: result.winnerTeam ?? null } : {}),
+    });
     this.room.broadcastLobby();
   }
 
