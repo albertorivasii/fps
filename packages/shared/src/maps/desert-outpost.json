@@ -336,19 +336,19 @@
     },
     {
       "min": [-6, 3.5, -6],
-      "max": [-5.7, 4.4, -2.5],
+      "max": [-5.7, 4.85, -2.5],
       "material": "adobe_wall",
       "tags": ["cover", "parapet", "lane:medium"]
     },
     {
       "min": [5.7, 3.5, 2.5],
-      "max": [6, 4.4, 6],
+      "max": [6, 4.85, 6],
       "material": "adobe_wall",
       "tags": ["cover", "parapet", "lane:medium"]
     },
     {
       "min": [-1.5, 3.5, -6],
-      "max": [1.5, 4.4, -5.7],
+      "max": [1.5, 4.85, -5.7],
       "material": "adobe_wall",
       "tags": ["cover", "parapet", "lane:medium"]
     },
