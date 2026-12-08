@@ -66,6 +66,7 @@ import { createRenderer } from '../render/renderer';
 import type { GameRenderer } from '../render/renderer';
 import { Viewmodel } from '../render/viewmodel';
 import type { LocalFrame } from '../ui';
+import { TeamView } from './teams';
 import { RadarPings } from '../ui/radar';
 import { DropsView } from './dropsView';
 import { ShotEffects } from './effects';
@@ -147,6 +148,8 @@ export class OnlineGame {
   private myCls: ClassId = 'ar';
   /** Each player's palette color from the latest lobby state (v7, unique per player). */
   private readonly colors = new Map<PlayerId, number>();
+  /** v14 Team Deathmatch: teams from the latest lobby state (nameplates, markers, radar). */
+  private readonly teams = new TeamView();
   private ownEntry: SnapshotPlayer | null = null;
   private lastAck = 0;
   private interp: InterpFrame | null = null;
@@ -256,11 +259,13 @@ export class OnlineGame {
       case 'welcome':
         this.updateMyClass(m.lobby.players);
         this.updateColors(m.lobby.players);
+        this.teams.update(m.lobby, m.playerId);
         void this.loadMap(m.lobby.settings.map);
         break;
       case 'lobbyState':
         this.updateMyClass(m.players);
         this.updateColors(m.players);
+        this.teams.update(m, this.myId);
         if (m.phase === 'lobby') void this.loadMap(m.settings.map);
         break;
       case 'matchStart':
@@ -515,6 +520,8 @@ export class OnlineGame {
             vz: p.vel.z,
             weapon: p.weapon,
             color: this.colors.get(p.id),
+            team: this.teams.teamOf(p.id),
+            nameplate: this.teams.nameplate(p.id),
           })),
       );
       this.avatars.update(dt);
@@ -665,7 +672,8 @@ export class OnlineGame {
       lookStick,
       moveStick: this.input.padMoveMag,
       dt,
-      targets: this.interp?.players.filter((p) => p.id !== me) ?? [],
+      // v14: never assist onto a teammate.
+      targets: this.interp?.players.filter((p) => p.id !== me && !this.teams.isMate(p.id)) ?? [],
       visible: (from, to) => {
         const dx = to.x - from.x;
         const dy = to.y - from.y;
@@ -770,7 +778,7 @@ export class OnlineGame {
           p.yaw,
           p.pitch,
         );
-        this.radarPings.record(p.id, p.pos.x, p.pos.z, now);
+        if (!this.teams.isMate(p.id)) this.radarPings.record(p.id, p.pos.x, p.pos.z, now);
       }
       if (p.burning)
         out.push({
@@ -792,7 +800,9 @@ export class OnlineGame {
     while (this.remoteShots.length > 0 && this.remoteShots[0]!.tick <= frame.tick) {
       const { shot } = this.remoteShots.shift()!;
       const shooter = frame.players.find((p) => p.id === shot.shooterId);
-      if (shooter) this.radarPings.record(shot.shooterId, shooter.pos.x, shooter.pos.z, now);
+      // Radar pings are for enemies only; teammates are always on the radar anyway (v14).
+      if (shooter && !this.teams.isMate(shot.shooterId))
+        this.radarPings.record(shot.shooterId, shooter.pos.x, shooter.pos.z, now);
       if (!shooter || !this.effects) continue;
       const origin = {
         x: shooter.pos.x,
@@ -859,8 +869,16 @@ export class OnlineGame {
       spawnProtected: own?.spawnProtected ?? false,
       reloading: s.weapon.reloadEndTick !== null,
       interactPrompt: this.interactPrompt(s),
-      radar: { x: s.pos.x, z: s.pos.z, pings: this.radarPings.list },
+      radar: { x: s.pos.x, z: s.pos.z, pings: this.radarPings.list, mates: this.radarMates() },
     };
+  }
+
+  /** v14 TDM: living teammates at the interpolated view, for the radar (empty in FFA). */
+  private radarMates(): { id: PlayerId; x: number; z: number }[] {
+    if (!this.teams.active || !this.interp) return [];
+    return this.interp.players
+      .filter((p) => p.alive && this.teams.isMate(p.id))
+      .map((p) => ({ id: p.id, x: p.pos.x, z: p.pos.z }));
   }
 
   /**

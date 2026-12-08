@@ -5,6 +5,8 @@ import {
   HEALTH,
   PLAYER_COLORS,
   PLAYER_COLOR_NAMES,
+  TDM,
+  TEAM_IDS,
   TICK_RATE,
   WEAPONS,
   isPlayerColor,
@@ -21,6 +23,8 @@ import type {
   SpecialWeaponId,
   ScoreEntry,
   ServerJsonMessage,
+  TeamId,
+  TeamScores,
 } from '@game/shared';
 import {
   CLASS_LABEL,
@@ -89,7 +93,15 @@ export interface UiState {
   damageNumbers: DamageNumber[];
   damageArcs: { fromDir: number; at: number }[];
   death: Death | null;
-  results: { winnerIds: PlayerId[]; stats: PlayerMatchStats[] } | null;
+  results: {
+    winnerIds: PlayerId[];
+    stats: PlayerMatchStats[];
+    /** v14 Team Deathmatch: final team scores and the winning team (null = draw). */
+    teams?: TeamScores;
+    winnerTeam?: TeamId | null;
+  } | null;
+  /** v14 Team Deathmatch: live team scores from the latest Scoreboard, or null. */
+  teamScores: TeamScores | null;
   menuOpen: boolean;
   settingsOpen: boolean;
   scoreboardHeld: boolean;
@@ -117,6 +129,7 @@ export function initialState(): UiState {
     damageArcs: [],
     death: null,
     results: null,
+    teamScores: null,
     menuOpen: false,
     settingsOpen: false,
     scoreboardHeld: false,
@@ -154,19 +167,26 @@ export function applyMessage(s: UiState, msg: ServerJsonMessage, now: number): U
       s.endsAtTick = msg.endsAtTick;
       s.settings = { ...msg.settings };
       s.scores.clear();
+      s.teamScores = null;
       s.killFeed = [];
       s.damageNumbers = [];
       s.death = null;
       s.results = null;
       break;
     case 'matchEnd':
-      s.results = { winnerIds: [...msg.winnerIds], stats: msg.stats };
+      s.results = {
+        winnerIds: [...msg.winnerIds],
+        stats: msg.stats,
+        ...(msg.teams ? { teams: { ...msg.teams }, winnerTeam: msg.winnerTeam ?? null } : {}),
+      };
+      if (msg.teams) s.teamScores = { ...msg.teams };
       for (const st of msg.stats) s.names.set(st.id, st.nickname);
       s.death = null;
       s.menuOpen = false;
       break;
     case 'scoreboard':
       s.scores = new Map(msg.scores.map((e) => [e.id, { ...e }]));
+      s.teamScores = msg.teams ? { ...msg.teams } : null;
       break;
     case 'kicked':
       s.connection = 'idle';
@@ -263,6 +283,31 @@ export interface ScoreRow {
   ping: string;
   me: boolean;
   host: boolean;
+  /** v14 TDM: the player's team, or null (FFA). */
+  team: TeamId | null;
+}
+
+/** v14 TDM: one team's block (scoreboard, results, lobby column). */
+export interface TeamGroup<Row> {
+  team: TeamId;
+  /** "Red" / "Blue". */
+  name: string;
+  /** CSS color of the team (TDM.colors). */
+  color: string;
+  score: number;
+  /** My team. */
+  mine: boolean;
+  rows: Row[];
+}
+
+/** v14 TDM: the "Switch team" control (lobby, and the Esc menu while dead). */
+export interface TeamSwitch {
+  myTeam: TeamId;
+  /** The team a switch would move me to. */
+  other: TeamId;
+  otherName: string;
+  /** False when the move would leave the teams more than TDM.maxImbalance apart. */
+  allowed: boolean;
 }
 
 /** One swatch of the color picker (lobby and death screen). */
@@ -276,6 +321,32 @@ export interface ColorSwatch {
   takenBy: string | null;
 }
 
+export interface LobbyRow {
+  id: PlayerId;
+  nickname: string;
+  cls: string;
+  color: string | null;
+  host: boolean;
+  me: boolean;
+  /** v14 TDM team, or null. */
+  team: TeamId | null;
+}
+
+export interface ResultRow {
+  rank: number;
+  nickname: string;
+  winner: boolean;
+  me: boolean;
+  kills: number;
+  deaths: number;
+  kd: string;
+  damage: number;
+  headshots: number;
+  accuracy: string;
+  left: boolean;
+  team: TeamId | null;
+}
+
 export interface UiView {
   screen: Screen;
   connecting: boolean;
@@ -283,14 +354,11 @@ export interface UiView {
   lobby: {
     isHost: boolean;
     me: PlayerId | null;
-    players: {
-      id: PlayerId;
-      nickname: string;
-      cls: string;
-      color: string | null;
-      host: boolean;
-      me: boolean;
-    }[];
+    players: LobbyRow[];
+    /** v14: two team columns in TDM (players grouped by team), null in FFA. */
+    teams: TeamGroup<LobbyRow>[] | null;
+    /** v14: the Switch team button in TDM, null in FFA. */
+    teamSwitch: TeamSwitch | null;
     myClass: ClassId;
     colors: ColorSwatch[];
     settings: MatchSettings;
@@ -312,6 +380,14 @@ export interface UiView {
     throwablesText: string;
     reloading: boolean;
     matchBar: string;
+    /** v14 TDM: the match bar's team scores for coloured rendering (matchBar holds the same text). */
+    matchTeams: {
+      clock: string;
+      red: number;
+      blue: number;
+      limit: number;
+      myTeam: TeamId | null;
+    } | null;
     interactPrompt: string | null;
     protected: boolean;
     /** s15: on fire (afterburn): an orange tint at the screen edges. */
@@ -332,6 +408,9 @@ export interface UiView {
     victim: string;
     killerColor: string | null;
     victimColor: string | null;
+    /** v14 TDM: the killer's / victim's team color for tinting the names, null in FFA. */
+    killerTeamColor: string | null;
+    victimTeamColor: string | null;
     weapon: string;
     headshot: boolean;
     mine: boolean;
@@ -339,21 +418,15 @@ export interface UiView {
   }[];
   death: { killer: string; weapon: string; respawnText: string; myClass: ClassId } | null;
   scoreboard: ScoreRow[] | null;
+  /** v14 TDM: the scoreboard grouped by team with team totals (my team first); null in FFA. */
+  scoreboardTeams: TeamGroup<ScoreRow>[] | null;
   results: {
     title: string;
-    rows: {
-      rank: number;
-      nickname: string;
-      winner: boolean;
-      me: boolean;
-      kills: number;
-      deaths: number;
-      kd: string;
-      damage: number;
-      headshots: number;
-      accuracy: string;
-      left: boolean;
-    }[];
+    /** v14 TDM: "RED 40 — 31 BLUE", else ''. */
+    subtitle: string;
+    rows: ResultRow[];
+    /** v14 TDM: rows grouped by team (winning team first), null in FFA. */
+    teams: TeamGroup<ResultRow>[] | null;
   } | null;
   menuOpen: boolean;
   /**
@@ -362,6 +435,8 @@ export interface UiView {
    * lives in the menu, where the mouse is free. Null otherwise.
    */
   menuColors: ColorSwatch[] | null;
+  /** v14 TDM: Switch team in the Esc menu, when a switch is possible right now (as menuColors). */
+  menuTeam: TeamSwitch | null;
   settingsOpen: boolean;
   wantsPointerLock: boolean;
 }
@@ -419,6 +494,58 @@ export function preferredColorRequest(s: UiState, preferred: number | null): num
   return holder ? null : preferred;
 }
 
+/** v14: Team Deathmatch is the mode in play (or set in the lobby). */
+export const isTeamMode = (s: UiState): boolean => s.settings.mode === 'tdm';
+
+/** CSS color of a team. */
+export const teamColor = (t: TeamId): string => TDM.colors[t];
+
+/** A player's team from the lobby (TDM only), else null. */
+export function teamOf(s: UiState, id: PlayerId): TeamId | null {
+  if (!isTeamMode(s)) return null;
+  return s.players.find((p) => p.id === id)?.team ?? null;
+}
+
+/**
+ * v14: the Switch team control for me, or null outside TDM / before I'm in the lobby list. Mirrors
+ * the server rule: the teams may differ by at most TDM.maxImbalance after the move.
+ */
+export function teamSwitch(s: UiState): TeamSwitch | null {
+  const me = s.players.find((p) => p.id === s.me);
+  if (!isTeamMode(s) || !me?.team) return null;
+  const other: TeamId = me.team === 'red' ? 'blue' : 'red';
+  const n = { red: 0, blue: 0 };
+  for (const p of s.players) if (p.team) n[p.team]++;
+  n[me.team]--;
+  n[other]++;
+  return {
+    myTeam: me.team,
+    other,
+    otherName: TDM.names[other],
+    allowed: Math.abs(n.red - n.blue) <= TDM.maxImbalance,
+  };
+}
+
+/** Groups rows by team in TEAM_IDS order, but my team first; empty teams are kept (lobby columns). */
+function groupByTeam<Row>(
+  rows: Row[],
+  teamOfRow: (r: Row) => TeamId | null,
+  scores: TeamScores | null,
+  myTeam: TeamId | null,
+  first?: TeamId | null,
+): TeamGroup<Row>[] {
+  const lead = first ?? myTeam;
+  const order = lead ? [lead, ...TEAM_IDS.filter((t) => t !== lead)] : [...TEAM_IDS];
+  return order.map((team) => ({
+    team,
+    name: TDM.names[team],
+    color: teamColor(team),
+    score: scores?.[team] ?? 0,
+    mine: team === myTeam,
+    rows: rows.filter((r) => teamOfRow(r) === team),
+  }));
+}
+
 export function scoreRows(s: UiState): ScoreRow[] {
   return s.players
     .map((p) => {
@@ -436,6 +563,7 @@ export function scoreRows(s: UiState): ScoreRow[] {
         ping: t?.pingMs != null ? `${t.pingMs} ms` : '—',
         me: p.id === s.me,
         host: p.id === s.hostId,
+        team: isTeamMode(s) ? (p.team ?? null) : null,
       };
     })
     .sort(
@@ -490,10 +618,36 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
   const myKills = s.scores.get(s.me ?? -1)?.kills ?? 0;
   const leader = rows[0]?.kills ?? 0;
   const timeLeft = (s.endsAtTick - Math.max(tick, s.startTick)) / TICK_RATE;
+  const teams = isTeamMode(s);
+  const myTeam = s.me !== null ? teamOf(s, s.me) : null;
+  const ts = s.teamScores ?? { red: 0, blue: 0 };
+  const clock = formatClock(timeLeft);
+  // v14 TDM: "RED 12 — 9 BLUE" instead of the leader's score.
+  const matchTeams =
+    s.phase === 'playing' && teams
+      ? { clock, red: ts.red, blue: ts.blue, limit: s.settings.scoreLimit, myTeam }
+      : null;
   const matchBar =
-    s.phase === 'playing'
-      ? `${formatClock(timeLeft)}   You ${myKills} · Leader ${leader} / ${s.settings.scoreLimit}`
-      : '';
+    s.phase !== 'playing'
+      ? ''
+      : matchTeams
+        ? `${clock}   RED ${ts.red} — ${ts.blue} BLUE  (to ${s.settings.scoreLimit})`
+        : `${clock}   You ${myKills} · Leader ${leader} / ${s.settings.scoreLimit}`;
+  const teamColorOf = (id: PlayerId) => {
+    const t = teamOf(s, id);
+    return t ? teamColor(t) : null;
+  };
+  const mySwitch = teamSwitch(s);
+  const lobbyRows: LobbyRow[] = s.players.map((p) => ({
+    id: p.id,
+    nickname: p.nickname,
+    cls: CLASS_LABEL[p.cls],
+    color: colorHex(p.color),
+    host: p.id === s.hostId,
+    me: p.id === s.me,
+    team: teams ? (p.team ?? null) : null,
+  }));
+  const showScoreboard = screen === 'game' && s.scoreboardHeld && !(s.menuOpen || s.settingsOpen);
 
   const alive = !!f?.alive && s.phase === 'playing';
   const holdingPistol = f?.weapon === 'pistol';
@@ -529,14 +683,9 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
     lobby: {
       isHost: s.me !== null && s.me === s.hostId,
       me: s.me,
-      players: s.players.map((p) => ({
-        id: p.id,
-        nickname: p.nickname,
-        cls: CLASS_LABEL[p.cls],
-        color: colorHex(p.color),
-        host: p.id === s.hostId,
-        me: p.id === s.me,
-      })),
+      players: lobbyRows,
+      teams: teams ? groupByTeam(lobbyRows, (r) => r.team, null, null) : null,
+      teamSwitch: mySwitch,
       myClass,
       colors,
       settings: { ...s.settings },
@@ -569,6 +718,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
       throwablesText: throwablesText(f),
       reloading: !!f?.reloading,
       matchBar,
+      matchTeams,
       interactPrompt: alive ? (f?.interactPrompt ?? null) : null,
       protected: alive && !!f?.spawnProtected,
       burning: alive && !!f?.burning,
@@ -595,7 +745,15 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
       : [],
     radar:
       screen === 'game' && alive && f?.radar
-        ? { x: f.radar.x, z: f.radar.z, yaw: f.yaw, hfovDeg: f.hfovDeg, pings: f.radar.pings, now }
+        ? {
+            x: f.radar.x,
+            z: f.radar.z,
+            yaw: f.yaw,
+            hfovDeg: f.hfovDeg,
+            pings: f.radar.pings,
+            ...(f.radar.mates && f.radar.mates.length > 0 ? { mates: f.radar.mates } : {}),
+            now,
+          }
         : null,
     killFeed:
       screen === 'game'
@@ -605,6 +763,8 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
             victim: name(k.victimId),
             killerColor: colorOf(k.killerId),
             victimColor: colorOf(k.victimId),
+            killerTeamColor: teamColorOf(k.killerId),
+            victimTeamColor: teamColorOf(k.victimId),
             weapon: WEAPON_LABEL[k.weapon],
             headshot: k.headshot,
             mine: k.killerId === s.me || k.victimId === s.me,
@@ -612,10 +772,13 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
           }))
         : [],
     death: overlay ? null : death,
-    scoreboard: screen === 'game' && s.scoreboardHeld && !overlay ? rows : null,
+    scoreboard: showScoreboard ? rows : null,
+    scoreboardTeams:
+      showScoreboard && teams ? groupByTeam(rows, (r) => r.team, s.teamScores, myTeam) : null,
     results: screen === 'results' && s.results ? buildResults(s) : null,
     menuOpen: s.menuOpen && s.connection === 'joined',
     menuColors: s.menuOpen && s.connection === 'joined' && s.me !== null && !alive ? colors : null,
+    menuTeam: s.menuOpen && s.connection === 'joined' && s.me !== null && !alive ? mySwitch : null,
     settingsOpen: s.settingsOpen,
     wantsPointerLock: screen === 'game' && !overlay,
   };
@@ -626,7 +789,7 @@ function buildResults(s: UiState): NonNullable<UiView['results']> {
   const winners = new Set(r.winnerIds);
   const iWon = s.me !== null && winners.has(s.me);
   const winnerNames = r.stats.filter((st) => winners.has(st.id)).map((st) => st.nickname);
-  const title =
+  let title =
     winnerNames.length === 0
       ? 'Match over'
       : iWon
@@ -634,21 +797,40 @@ function buildResults(s: UiState): NonNullable<UiView['results']> {
           ? 'Shared win!'
           : 'You win!'
         : `${winnerNames.join(' & ')} ${winnerNames.length > 1 ? 'win' : 'wins'}`;
+  let subtitle = '';
+  const tdm = r.teams !== undefined;
+  const myTeam = r.stats.find((st) => st.id === s.me)?.team ?? null;
+  if (r.teams) {
+    const w = r.winnerTeam ?? null;
+    title =
+      w === null
+        ? 'Draw'
+        : `${TDM.names[w]} team wins${myTeam === w ? ' — you win!' : myTeam ? ' — you lose' : ''}`;
+    subtitle = `RED ${r.teams.red} — ${r.teams.blue} BLUE`;
+  }
+  const rows: ResultRow[] = r.stats.map((st, i) => ({
+    rank: i + 1,
+    nickname: st.nickname,
+    // TDM: everyone on the winning team, leavers included.
+    winner: tdm ? st.team !== undefined && st.team === r.winnerTeam : winners.has(st.id),
+    me: st.id === s.me,
+    kills: st.kills,
+    deaths: st.deaths,
+    kd: st.kd.toFixed(2),
+    damage: Math.round(st.damageDealt),
+    headshots: st.headshots,
+    accuracy: formatPercent(st.accuracy),
+    left: st.left,
+    team: tdm ? (st.team ?? null) : null,
+  }));
   return {
     title,
-    rows: r.stats.map((st, i) => ({
-      rank: i + 1,
-      nickname: st.nickname,
-      winner: winners.has(st.id),
-      me: st.id === s.me,
-      kills: st.kills,
-      deaths: st.deaths,
-      kd: st.kd.toFixed(2),
-      damage: Math.round(st.damageDealt),
-      headshots: st.headshots,
-      accuracy: formatPercent(st.accuracy),
-      left: st.left,
-    })),
+    subtitle,
+    rows,
+    teams:
+      r.teams !== undefined
+        ? groupByTeam(rows, (x) => x.team, r.teams, myTeam, r.winnerTeam ?? myTeam)
+        : null,
   };
 }
 

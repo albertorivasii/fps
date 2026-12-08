@@ -27,9 +27,18 @@ const ui = createGameUi(document.body, {
     lobby.players = lobby.players.map((p) => (p.id === 1 ? { ...p, color } : p));
     send({ t: 'lobbyState', ...lobby });
   },
+  selectTeam: (team) => {
+    log('selectTeam', team);
+    lobby.players = lobby.players.map((p) => (p.id === 1 ? { ...p, team } : p));
+    send({ t: 'lobbyState', ...lobby });
+  },
   updateSettings: (s) => {
     log('updateSettings', s);
     lobby.settings = s;
+    // v14: TDM lobbies carry teams (alternating, like the server's auto-assignment).
+    lobby.players = lobby.players.map(({ team: _t, ...p }, i) =>
+      s.mode === 'tdm' ? { ...p, team: i % 2 ? 'blue' : 'red' } : p,
+    );
     send({ t: 'lobbyState', ...lobby });
   },
   startMatch: () => {

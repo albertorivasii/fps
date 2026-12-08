@@ -95,6 +95,7 @@ export function createGameUi(
       }
       actions.selectColor(color);
     },
+    selectTeam: (team) => actions.selectTeam?.(team),
     updateSettings: (s) => actions.updateSettings(s),
     startMatch: () => actions.startMatch(),
     kick: (id) => actions.kick(id),

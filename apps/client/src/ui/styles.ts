@@ -132,6 +132,18 @@ export const UI_CSS = `
 .ui .settings .grid { display: grid; grid-template-columns: 180px 1fr 60px; gap: 8px 12px; align-items: center; }
 .ui .settings .keys { display: grid; grid-template-columns: 180px 1fr; gap: 6px 12px; margin-top: 8px; }
 .ui .settings input[type=range] { width: 100%; }
+/* v14 Team Deathmatch: --team is the team color */
+.ui .teamcols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ui .teamcols > button { grid-column: 1 / -1; justify-self: start; }
+.ui .teamcol h3, .ui .teamblock h3 { margin: 4px 0; font-size: 14px; color: var(--team);
+  border-bottom: 2px solid var(--team); padding-bottom: 3px; display: flex; justify-content: space-between; }
+.ui .teamblock { margin-top: 8px; }
+.ui .teamblock.mine h3 { text-shadow: 0 0 6px var(--team); }
+.ui .teamtotal { font-size: 18px; font-weight: 800; }
+.ui .teamscore { font-size: 18px; font-weight: 700; margin: -6px 0 8px; color: #c7d3de; }
+.ui .tn { color: var(--team); }
+.ui .matchbar .team { color: var(--team); font-weight: 800; }
+.ui .matchbar .team.mine { text-decoration: underline; text-underline-offset: 3px; }
 `;
 
 let injected = false;

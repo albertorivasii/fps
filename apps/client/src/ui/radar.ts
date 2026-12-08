@@ -11,6 +11,13 @@ export interface RadarPing {
   at: number;
 }
 
+/** v14 TDM: a living teammate, always on the radar (blue dot). */
+export interface RadarMate {
+  id: number;
+  x: number;
+  z: number;
+}
+
 /** A point on the radar: unit disc, x right, y down (screen), up = the way you face. */
 export interface RadarPoint {
   x: number;
@@ -28,6 +35,8 @@ export interface RadarFrame {
   /** Horizontal FOV (deg) for the view-cone wedge. */
   hfovDeg: number;
   pings: readonly RadarPing[];
+  /** v14 TDM: living teammates (always drawn). Absent or empty in FFA. */
+  mates?: readonly RadarMate[];
   /** Client clock (ms, performance.now), for ping ages. */
   now: number;
 }

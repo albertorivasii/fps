@@ -3,12 +3,14 @@
 // visor showing facing); once `loadModels` finishes it becomes the CC0 rigged soldier (track I) with
 // idle/walk/run/strafe/death clips, a player-colored uniform tint and the held gun. Crouching and aiming
 // are posed on top of the clips by avatarPose.ts.
+// Team Deathmatch (v14): every avatar also wears a team-coloured chest band (unlit, so it reads at a
+// glance in any light), and teammates get a nameplate drawn through walls.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeSkinned, mergeStatic, paletteOf, tintedPalette } from './modelMerge';
 import type { Palette } from './modelMerge';
-import { BODY, HITBOX, PLAYER_COLORS } from '@game/shared';
-import type { WeaponId } from '@game/shared';
+import { BODY, HITBOX, PLAYER_COLORS, TDM } from '@game/shared';
+import type { TeamId, WeaponId } from '@game/shared';
 import { loadManifest, loadModel } from './assets';
 import { AvatarPose } from './avatarPose';
 import { buildShotgunWorldModel } from './shotgunModel';
@@ -31,6 +33,47 @@ export interface AvatarState {
   weapon?: WeaponId;
   /** Server-assigned palette index (`LobbyPlayer.color`, v7). Falls back to the id when absent. */
   color?: number;
+  /** v14 Team Deathmatch team: shows the team band. Absent in FFA. */
+  team?: TeamId;
+  /** v14: nameplate text (teammates in TDM), drawn over walls; null/absent = none. */
+  nameplate?: string | null;
+}
+
+/** Team band (v14): height of the chest band as a fraction of the body top, and its size (m). */
+export const TEAM_BAND = { atBodyFrac: 0.8, heightM: 0.12, radiusPad: 0.04 } as const;
+/** Nameplate (v14): height above the feet (m, standing / crouched) and on-screen size. */
+export const NAMEPLATE = { standY: 2.2, crouchY: 1.65, height: 0.032 } as const;
+
+/** A canvas-text sprite that ignores depth (seen through walls) and keeps its screen size. */
+function makeNameplate(text: string, color: string): THREE.Sprite | null {
+  if (typeof document === 'undefined') return null; // Node tests
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  g.font = '600 34px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = 6;
+  g.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+  g.strokeText(text, 128, 34, 248);
+  g.fillStyle = color;
+  g.fillText(text, 128, 34, 248);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+    sizeAttenuation: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(NAMEPLATE.height * 4, NAMEPLATE.height, 1);
+  sprite.renderOrder = 999;
+  sprite.name = 'nameplate';
+  return sprite;
 }
 
 /** The loaded art the avatars share. */
@@ -226,6 +269,11 @@ class Avatar {
   private readonly head: THREE.Mesh;
   private readonly band: THREE.Mesh;
   private readonly visor: THREE.Mesh;
+  /** v14 team band (hidden outside TDM). */
+  readonly teamBand: THREE.Mesh;
+  private team: TeamId | null = null;
+  private nameplate: THREE.Sprite | null = null;
+  private nameplateKey = '';
 
   constructor(
     readonly id: number,
@@ -253,8 +301,56 @@ class Avatar {
       m.castShadow = true;
       m.receiveShadow = true;
     }
-    this.root.add(this.body, this.head, this.band);
+    this.teamBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(
+        r + TEAM_BAND.radiusPad,
+        r + TEAM_BAND.radiusPad,
+        TEAM_BAND.heightM,
+        20,
+        1,
+        true,
+      ),
+      new THREE.MeshBasicMaterial({ color: TDM.colors.red, side: THREE.DoubleSide }),
+    );
+    this.teamBand.name = 'teamBand';
+    this.teamBand.visible = false;
+    this.root.add(this.body, this.head, this.band, this.teamBand);
     this.root.name = `player:${id}`;
+  }
+
+  /** v14: team band color/visibility and the teammate nameplate. */
+  private setTeam(s: AvatarState): void {
+    const team = s.team ?? null;
+    if (team !== this.team) {
+      this.team = team;
+      if (team) (this.teamBand.material as THREE.MeshBasicMaterial).color.set(TDM.colors[team]);
+    }
+    const hb = s.crouching ? HITBOX.crouch : HITBOX.stand;
+    this.teamBand.visible = team !== null && s.alive;
+    this.teamBand.position.y = hb.bodyTop * TEAM_BAND.atBodyFrac;
+
+    const text = s.nameplate ?? null;
+    const key = text && team ? `${text}|${team}` : '';
+    if (key !== this.nameplateKey) {
+      this.nameplateKey = key;
+      this.disposeNameplate();
+      if (text && team) {
+        this.nameplate = makeNameplate(text, TDM.colors[team]);
+        if (this.nameplate) this.root.add(this.nameplate);
+      }
+    }
+    if (this.nameplate) {
+      this.nameplate.visible = s.alive;
+      this.nameplate.position.y = s.crouching ? NAMEPLATE.crouchY : NAMEPLATE.standY;
+    }
+  }
+
+  private disposeNameplate(): void {
+    if (!this.nameplate) return;
+    this.nameplate.removeFromParent();
+    this.nameplate.material.map?.dispose();
+    this.nameplate.material.dispose();
+    this.nameplate = null;
   }
 
   /** Switches from the placeholder to the soldier model. */
@@ -277,6 +373,7 @@ class Avatar {
   apply(s: AvatarState): void {
     this.last = s;
     this.setColor(s.color ?? this.id);
+    this.setTeam(s);
     // The soldier stays visible while dead to play its death clip; the placeholder just disappears.
     this.root.visible = s.alive || this.soldier !== null;
     this.root.position.set(s.x, s.y, s.z);
@@ -326,7 +423,8 @@ class Avatar {
 
   dispose(): void {
     this.soldier?.dispose();
-    for (const m of [this.head, this.band, this.visor]) {
+    this.disposeNameplate();
+    for (const m of [this.head, this.band, this.visor, this.teamBand]) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
@@ -422,6 +520,11 @@ export class PlayerAvatars {
 
   get count(): number {
     return this.avatars.size;
+  }
+
+  /** The avatar root for a player id (tests, debugging). */
+  rootOf(id: number): THREE.Object3D | undefined {
+    return this.avatars.get(id)?.root;
   }
 
   dispose(): void {

@@ -1,6 +1,6 @@
 // The HUD radar's canvas (doc 11): a small 2D canvas, redrawn only when something on it changed.
 // The math lives in radar.ts (tested); this file just paints.
-import { RADAR } from '@game/shared';
+import { RADAR, TDM } from '@game/shared';
 import { anyPingActive, pingAlpha, worldToRadar } from './radar';
 import type { RadarFrame, RadarPoint } from './radar';
 
@@ -10,6 +10,7 @@ const C = SIZE / 2;
 /** Disc radius in backing px, leaving room for the border. */
 const R = C - 6;
 const DOT_R = 9;
+const MATE_R = 7;
 
 export class RadarView {
   readonly el: HTMLCanvasElement;
@@ -31,7 +32,8 @@ export class RadarView {
   draw(f: RadarFrame): void {
     const g = this.g;
     if (!g) return;
-    const live = anyPingActive(f.pings, f.now);
+    // Teammates (v14 TDM) move every frame, so a radar showing any is always redrawn.
+    const live = anyPingActive(f.pings, f.now) || (f.mates?.length ?? 0) > 0;
     // Nothing moved and no dots to fade: the last picture is still right.
     if (
       !live &&
@@ -77,8 +79,22 @@ export class RadarView {
     g.fillStyle = 'rgba(232, 238, 244, 0.10)';
     g.fill();
 
-    // Firing enemies.
+    // Teammates (v14 TDM): always shown, a smaller blue dot.
     const pt = this.pt;
+    for (const m of f.mates ?? []) {
+      worldToRadar(m.x - f.x, m.z - f.z, f.yaw, RADAR.rangeM, pt);
+      const r = MATE_R * (pt.clamped ? 0.8 : 1);
+      const k = pt.clamped ? R - r : R;
+      g.beginPath();
+      g.arc(C + pt.x * k, C + pt.y * k, r, 0, Math.PI * 2);
+      g.fillStyle = TDM.colors.blue;
+      g.fill();
+      g.lineWidth = 2;
+      g.strokeStyle = 'rgba(235, 245, 255, 0.85)';
+      g.stroke();
+    }
+
+    // Firing enemies.
     for (const p of f.pings) {
       const a = pingAlpha(f.now - p.at);
       if (a <= 0) continue;
