@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import {
   DEG2RAD,
+  FLAME,
   RAD2DEG,
-  SPECIAL_WEAPON,
   WEAPONS,
   createPlayerState,
   createWorld,
@@ -15,6 +15,8 @@ import {
   getMap,
   heldWeapon,
   hitboxesAt,
+  isFlaming,
+  isSpecialWeaponId,
   isVaulting,
   pelletDirections,
   raycastHitboxes,
@@ -51,6 +53,8 @@ import { setupEnvironment } from '../render/environment';
 import type { MapLighting } from '../render/environment';
 import { FirstPersonCamera, zoomLookScale } from '../render/fpCamera';
 import { FpsCounter } from '../render/fpsCounter';
+import { FlameEffects } from '../render/flames';
+import type { FlameEmitter } from '../render/flames';
 import { buildMap } from '../render/mapBuilder';
 import { MaterialLibrary } from '../render/materials';
 import { PickupsView } from '../render/pickupsView';
@@ -119,6 +123,8 @@ export class OnlineGame {
   /** Thrown grenades and knives (v11), their cues (sounds, explosion flash) and the blast shake. */
   private readonly projectiles: ProjectilesView;
   private readonly projectileCues = new ProjectileCues();
+  /** Flamethrower streams and burning players (s15). */
+  private readonly flames: FlameEffects;
   private readonly shake = new CameraShake();
   /** Own health last frame (-1 while dead), to hear health pack pickups. */
   private healthSeen = -1;
@@ -169,6 +175,7 @@ export class OnlineGame {
     this.gr = createRenderer(opts.container, opts.preset);
     // The explosion light only above Low; decided once (adding a light later recompiles shaders).
     this.projectiles = new ProjectilesView({ light: opts.preset !== 'low' });
+    this.flames = new FlameEffects({ lights: opts.preset !== 'low' });
     this.cleanups.push(
       this.gr.onResize((w, h) => {
         this.fp.setAspect(w / h);
@@ -344,6 +351,7 @@ export class OnlineGame {
     this.audio.reset();
     this.projectiles.clear();
     this.projectileCues.clear();
+    this.flames.clear();
     this.shake.reset();
 
     const scene = new THREE.Scene();
@@ -373,7 +381,13 @@ export class OnlineGame {
         this.viewmodel.setEnvironment(scene.environment, lighting.look.viewmodelIbl);
     });
     this.pickups.setMap(map);
-    scene.add(this.avatars.group, this.drops.group, this.pickups.group, this.projectiles.group);
+    scene.add(
+      this.avatars.group,
+      this.drops.group,
+      this.pickups.group,
+      this.projectiles.group,
+      this.flames.group,
+    );
     const effects = new ShotEffects(world, this.rayHitsRemotePlayer);
     scene.add(effects.group);
     this.effects = effects;
@@ -424,6 +438,8 @@ export class OnlineGame {
     const res = pred.predict(cmd, tick);
     this.recoil.step(pred.state, this.input);
     for (const shot of res.shots) {
+      // A flamethrower "shot" only burns fuel: the flame is drawn per frame (`flameEmitters`).
+      if (weaponStats(shot.weapon).flame) continue;
       // A rocket gets a muzzle flash but no tracer: the rocket itself comes from the snapshots.
       this.effects?.shot(shot, now, {
         adsT: pred.state.weapon.adsT,
@@ -562,6 +578,9 @@ export class OnlineGame {
         : null,
     );
     if (!alive || s.weapon.reloadEndTick === null) this.audio.localReloadCancel();
+    const flaming = alive && isFlaming(s, this.lastPredTick);
+    this.audio.localFlaming(flaming);
+    this.flames.update(dt, this.flameEmitters(view.world, flaming ? camPos : null, look, now));
     // Health never regenerates, so a rise while alive is a health pack (D169); respawns reset it.
     if (alive && this.healthSeen >= 0 && s.health > this.healthSeen + 0.5) this.audio.localHeal();
     this.healthSeen = alive ? s.health : -1;
@@ -714,6 +733,56 @@ export class OnlineGame {
     }
   }
 
+  /**
+   * Flame emitters for this frame (s15): our own stream from just under the camera, every remote
+   * player with the `flaming` bit (from their eye along their aim), and a burning body for every
+   * remote player on fire. Streams stop at the first wall (one ray each). Flaming enemies ping the
+   * radar like firing ones.
+   */
+  private flameEmitters(
+    world: PhysicsWorld,
+    eye: V3 | null,
+    look: { yaw: number; pitch: number },
+    now: number,
+  ): FlameEmitter[] {
+    const out: FlameEmitter[] = [];
+    const stream = (key: string, from: V3, yaw: number, pitch: number) => {
+      const dir = viewDir(yaw, pitch);
+      // From the nozzle: a little right of and below the eye, out in front.
+      const rx = Math.cos(yaw);
+      const rz = -Math.sin(yaw);
+      const origin = {
+        x: from.x + dir.x * 0.55 + rx * 0.12,
+        y: from.y + dir.y * 0.55 - 0.18,
+        z: from.z + dir.z * 0.55 + rz * 0.12,
+      };
+      const hit = raycastWorld(world, origin, dir, FLAME.rangeM);
+      out.push({ key, kind: 'stream', origin, dir, maxDist: hit ? hit.dist : FLAME.rangeM });
+    };
+    if (eye) stream('stream:me', eye, look.yaw, look.pitch);
+    for (const p of this.interp?.players ?? []) {
+      if (p.id === this.myId || !p.alive) continue;
+      const stance = p.crouching ? 'crouch' : 'stand';
+      if (p.flaming) {
+        stream(
+          `stream:${p.id}`,
+          { x: p.pos.x, y: p.pos.y + eyeHeight(stance), z: p.pos.z },
+          p.yaw,
+          p.pitch,
+        );
+        this.radarPings.record(p.id, p.pos.x, p.pos.z, now);
+      }
+      if (p.burning)
+        out.push({
+          key: `burn:${p.id}`,
+          kind: 'burn',
+          origin: { x: p.pos.x, y: p.pos.y + eyeHeight(stance) * 0.55, z: p.pos.z },
+          dir: { x: 0, y: 1, z: 0 },
+        });
+    }
+    return out;
+  }
+
   /** Tracers for queued remote shots whose snapshot tick the interpolated view has reached. */
   private drawRemoteShots(now: number): void {
     const frame = this.interp;
@@ -780,6 +849,7 @@ export class OnlineGame {
       pistolMag: pistol.mag,
       pistolReserve: pistol.reserve,
       special: s.weapon.specialAmmo ? { ...s.weapon.specialAmmo } : null,
+      burning: s.alive && (own?.burning ?? false),
       grenades: s.weapon.grenades,
       knives: s.weapon.knives,
       adsT: s.alive ? s.weapon.adsT : 0,
@@ -802,10 +872,10 @@ export class OnlineGame {
     if (this.interp.projectiles.some((p) => p.stuckTo === this.myId && !p.ended))
       return 'Sticky grenade on you!';
     for (const d of this.interp.drops) {
-      if (d.cls === s.weapon.primary || d.cls === SPECIAL_WEAPON) continue; // walk-over, no prompt
+      if (d.cls === s.weapon.primary || isSpecialWeaponId(d.cls)) continue; // walk-over, no prompt
       const h = Math.hypot(d.pos.x - s.pos.x, d.pos.z - s.pos.z);
       if (h <= INTERACT_RADIUS_M && Math.abs(d.pos.y - s.pos.y) <= INTERACT_HEIGHT_M)
-        return `Hold E — swap for ${WEAPONS[d.cls].name}`;
+        return `Hold E — swap for ${WEAPONS[d.cls as ClassId].name}`;
     }
     return null;
   }
@@ -823,6 +893,7 @@ export class OnlineGame {
     this.drops.dispose();
     this.pickups.dispose();
     this.projectiles.dispose();
+    this.flames.dispose();
     this.gr.dispose();
   }
 }

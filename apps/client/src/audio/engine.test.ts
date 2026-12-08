@@ -4,6 +4,7 @@ import { GameAudio } from './gameAudio';
 import type { SoundSink } from './gameAudio';
 import { busGain } from './logic';
 import type { SoundId } from './logic';
+import type { V3 } from '@game/shared';
 
 // ---- A minimal fake AudioContext (Node has no Web Audio) ----
 
@@ -209,13 +210,19 @@ describe('AudioEngine', () => {
 function recorder() {
   const calls: { id: SoundId; o: Parameters<SoundSink['play']>[1] }[] = [];
   const cancelled: SoundId[] = [];
+  const loops: { id: string; pos: V3 | undefined; stopped: boolean }[] = [];
   const sink: SoundSink = {
     play(id, o) {
       calls.push({ id, o });
       return { cancelPending: () => cancelled.push(id) };
     },
+    loop(id, o) {
+      const l = { id, pos: o?.pos, stopped: false };
+      loops.push(l);
+      return { setPos: (p) => (l.pos = p), stop: () => (l.stopped = true) };
+    },
   };
-  return { sink, calls, cancelled };
+  return { sink, calls, cancelled, loops };
 }
 
 const remote = (o: Partial<Parameters<GameAudio['remotes']>[1][number]> = {}) => ({
@@ -244,6 +251,40 @@ describe('GameAudio', () => {
     expect(calls.map((c) => c.id)).toContain('whoosh');
     expect(calls.every((c) => c.o?.pos === undefined)).toBe(true);
     expect(calls.filter((c) => (c.o?.delay ?? 0) > 0).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('our flamethrower: ignition and one roar loop while burning, stopped when it stops', () => {
+    const { sink, calls, loops } = recorder();
+    const a = new GameAudio(sink);
+    a.localFlaming(true);
+    a.localFlaming(true);
+    expect(calls.map((c) => c.id)).toEqual(['shot_flamethrower']);
+    expect(loops).toHaveLength(1);
+    expect(loops[0]).toMatchObject({ id: 'flame', pos: undefined, stopped: false });
+    a.localFlaming(false);
+    expect(loops[0]!.stopped).toBe(true);
+    a.localFlaming(true);
+    expect(loops).toHaveLength(2);
+    a.reset();
+    expect(loops[1]!.stopped).toBe(true);
+  });
+
+  it('remote flamethrowers: a positional roar that follows the player and stops with the bit', () => {
+    const { sink, calls, loops } = recorder();
+    const a = new GameAudio(sink);
+    a.remotes(1 / 60, [remote({ flaming: true })]);
+    expect(calls.find((c) => c.id === 'shot_flamethrower')?.o?.pos).toBeDefined();
+    expect(loops).toHaveLength(1);
+    a.remotes(1 / 60, [remote({ flaming: true, pos: { x: 9, y: 0, z: 0 } })]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0]!.pos!.x).toBe(9);
+    a.remotes(1 / 60, [remote({ flaming: true, alive: false })]);
+    expect(loops[0]!.stopped).toBe(true);
+    // A sink without loops still plays the ignition and never throws.
+    const plain = new GameAudio({ play: () => null });
+    plain.remotes(1 / 60, [remote({ flaming: true })]);
+    plain.localFlaming(true);
+    plain.localFlaming(false);
   });
 
   it('cancelling a local reload cancels its pending clicks', () => {

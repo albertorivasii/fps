@@ -15,7 +15,7 @@
 import {
   RECONCILE_SNAP_DISTANCE_M,
   RECONCILE_SMOOTH_MS,
-  SPECIAL_WEAPON,
+  isSpecialWeaponId,
   clonePlayerState,
   ladderAt,
   stepPlayer,
@@ -76,7 +76,7 @@ export function applyServerFields(s: PlayerState, p: SnapshotPlayer, world: Phys
   else if (s.ladder < 0) s.ladder = ladderAt(world, s.pos);
   const w = s.weapon;
   if (p.weapon === 'pistol') w.active = 'pistol';
-  else if (p.weapon === SPECIAL_WEAPON) w.active = 'special';
+  else if (isSpecialWeaponId(p.weapon)) w.active = 'special';
   else {
     w.active = 'primary';
     w.primary = p.weapon; // a hold-E drop swap changes the primary
@@ -87,7 +87,8 @@ export function applyServerFields(s: PlayerState, p: SnapshotPlayer, world: Phys
     s.shield = p.own.shield;
     w.primaryAmmo = { mag: p.own.mag, reserve: p.own.reserve };
     w.pistolAmmo = { mag: p.own.pistolMag, reserve: p.own.pistolReserve };
-    // The special slot (Super Shotgun) is given and taken by the server: pickups, drops, running dry.
+    // The special slot (Rocket Launcher or Flamethrower, v13 says which) is given and taken by the
+    // server: pickups, drops, running dry.
     w.specialAmmo = p.own.special ? { ...p.own.special } : null;
     s.slideTicks = p.own.slideTicks;
     s.slideCooldownTicks = p.own.slideCooldownTicks;

@@ -1,6 +1,6 @@
 // Weapon drops and pickups (doc 09, D24). Server-authoritative; clients see drops via snapshots.
 // A drop is a class primary (the Super Shotgun is one since s13), or the special gun (Rocket
-// Launcher) dropped by a player who died carrying one.
+// Launcher or, s15, Flamethrower) dropped by a player who died carrying one.
 import {
   DROPS,
   reserveCapRounds,
@@ -10,8 +10,8 @@ import {
   secToTicks,
   Button,
   SWAP_TICKS,
-  SPECIAL_WEAPON,
   giveSpecialAmmo,
+  isSpecialWeaponId,
 } from '@game/shared';
 import type {
   AmmoState,
@@ -57,7 +57,7 @@ function takeRounds(from: AmmoState, max: number): number {
 }
 
 type ClassDrop = Drop & { cls: ClassId };
-const isClassDrop = (d: Drop): d is ClassDrop => d.cls !== SPECIAL_WEAPON;
+const isClassDrop = (d: Drop): d is ClassDrop => !isSpecialWeaponId(d.cls);
 
 export interface PickupEvents {
   /** Player swapped primaries with a drop (hold E). */
@@ -114,8 +114,8 @@ export class DropManager {
 
   /**
    * The dead player's primary drops where they died, with the ammo it had (at least 1 mag), plus
-   * 1 pistol mag (doc 09). A Rocket Launcher with rockets left drops next to it as its own drop, with
-   * exactly the rounds it had (no pistol mag, no minimum).
+   * 1 pistol mag (doc 09). A special gun (Rocket Launcher, Flamethrower) with rounds or fuel left
+   * drops next to it as its own drop, with exactly what it had (no pistol mag, no minimum).
    */
   dropOnDeath(world: PhysicsWorld, victim: PlayerState, tick: number): Drop {
     const w = victim.weapon;
@@ -128,7 +128,7 @@ export class DropManager {
     const pos = groundBelow(world, victim.pos);
     const special = w.specialAmmo;
     if (special && special.mag + special.reserve > 0)
-      this.add(SPECIAL_WEAPON, { ...pos }, special, 0, tick);
+      this.add(special.weapon, { ...pos }, { mag: special.mag, reserve: special.reserve }, 0, tick);
     return this.add(cls, pos, ammo, pistol, tick);
   }
 
@@ -149,8 +149,9 @@ export class DropManager {
    * - walking over a same-class drop takes its ammo up to the reserve cap; it disappears when emptied;
    * - walking over any drop takes its pistol mag up to the cap;
    * - holding E (Interact) for 18 ticks on a different-class drop swaps primaries for this life;
-   * - walking over a Rocket Launcher drop takes it with the rockets it has (or tops up one already
-   *   carried, up to full); it goes into the special slot, so the primary is kept.
+   * - walking over a special drop (Rocket Launcher, Flamethrower) takes it with the rounds it has
+   *   (or tops up the same gun already carried, up to full; a different special gun carried is
+   *   replaced, s15); it goes into the special slot, so the primary is kept.
    * `buttons` is the player's latest input buttons (`state.prevButtons` after stepPlayer).
    */
   update(players: Iterable<PlayerState>, tick: number): PickupEvents {
@@ -172,7 +173,8 @@ export class DropManager {
           d.pistolRounds -= n;
         }
         if (!isClassDrop(d)) {
-          takeRounds(d.ammo, giveSpecialAmmo(p, d.ammo, tick));
+          if (isSpecialWeaponId(d.cls))
+            takeRounds(d.ammo, giveSpecialAmmo(p, { weapon: d.cls, ...d.ammo }, tick));
         } else if (d.cls === w.primary) {
           const room = reserveCap(w.primary) - w.primaryAmmo.reserve;
           if (room > 0) w.primaryAmmo.reserve += takeRounds(d.ammo, room);

@@ -11,6 +11,7 @@ import { easeAds } from './fpCamera';
 import { Viewmodel } from './viewmodel';
 import { SHOTGUN_BARRELS_NAME, SHOTGUN_OPEN_RAD, buildShotgunModel } from './shotgunModel';
 import { buildRocketModel } from './rocketModel';
+import { buildFlamethrowerModel } from './flamethrowerModel';
 import {
   VIEWMODEL_NEAR,
   VIEWMODEL_VFOV,
@@ -53,6 +54,10 @@ beforeAll(async () => {
     }
     if (id === 'rocket') {
       models.set(id, buildRocketModel()); // procedural: no GLB
+      continue;
+    }
+    if (id === 'flamethrower') {
+      models.set(id, buildFlamethrowerModel()); // procedural: no GLB
       continue;
     }
     const buf = readFileSync(

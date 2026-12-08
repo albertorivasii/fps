@@ -6,9 +6,9 @@ import {
   PICKUPS,
   PROJECTILE_KINDS,
   ROCKET,
-  SPECIAL_WEAPON,
   WEAPONS,
   WEAPON_IDS,
+  SPECIAL_WEAPON_IDS,
   secToTicks,
   weaponStats,
 } from '../config';
@@ -55,8 +55,8 @@ function armed(id = 1): PlayerState {
 describe('Rocket Launcher config', () => {
   it('is weapon 5, the special gun, drop kind 4 and projectile kind 2', () => {
     expect(WEAPON_IDS.indexOf('rocket')).toBe(5);
-    expect(SPECIAL_WEAPON).toBe('rocket');
-    expect(DROP_WEAPON_IDS).toEqual(['sniper', 'ar', 'smg', 'shotgun', 'rocket']);
+    expect(SPECIAL_WEAPON_IDS[0]).toBe('rocket');
+    expect(DROP_WEAPON_IDS).toEqual(['sniper', 'ar', 'smg', 'shotgun', 'rocket', 'flamethrower']);
     expect(PROJECTILE_KINDS).toEqual(['grenade', 'knife', 'rocket']);
   });
 
@@ -64,7 +64,7 @@ describe('Rocket Launcher config', () => {
     expect(RL.magSize).toBe(1);
     expect(RL.spareMags).toBe(2);
     expect(SPECIAL_FULL_ROUNDS).toBe(3);
-    expect(fullSpecialAmmo()).toEqual({ mag: 1, reserve: 2 });
+    expect(fullSpecialAmmo()).toEqual({ weapon: 'rocket', mag: 1, reserve: 2 });
     expect(RL.reloadSec).toBe(2.5);
     expect(RL.fireIntervalSec).toBe(1);
     expect(RL.adsZoom).toBe(1.5);
@@ -112,7 +112,7 @@ describe('special slot with the Rocket Launcher', () => {
     expect(p.weapon.reloadEndTick).toBeNull();
     expect(p.weapon.primaryAmmo).toEqual(primary);
     expect(p.weapon.pistolAmmo).toEqual(pistol);
-    expect(activeAmmo(p)).toEqual({ mag: 1, reserve: 2 });
+    expect(activeAmmo(p)).toMatchObject({ mag: 1, reserve: 2 });
     expect(step(p, 101, Button.Fire).shots).toHaveLength(0);
     p.prevButtons = 0;
     expect(step(p, 100 + SWAP_TICKS, Button.Fire).shots).toHaveLength(1);
@@ -121,9 +121,9 @@ describe('special slot with the Rocket Launcher', () => {
   it('tops a carried launcher up to 3 rockets, and takes nothing when full', () => {
     const p = armed();
     expect(giveSpecialAmmo(p, fullSpecialAmmo(), 10)).toBe(0);
-    p.weapon.specialAmmo = { mag: 1, reserve: 0 };
+    p.weapon.specialAmmo = { weapon: 'rocket', mag: 1, reserve: 0 };
     expect(giveSpecialAmmo(p, fullSpecialAmmo(), 10)).toBe(2);
-    expect(p.weapon.specialAmmo).toEqual({ mag: 1, reserve: 2 });
+    expect(p.weapon.specialAmmo).toEqual({ weapon: 'rocket', mag: 1, reserve: 2 });
   });
 
   it('fires one straight rocket shot per pull (no spread), then reloads for 2.5 s', () => {
@@ -134,13 +134,13 @@ describe('special slot with the Rocket Launcher', () => {
     expect(r.shots[0]!.weapon).toBe('rocket');
     expect(r.shots[0]!.pellets).toBeUndefined();
     expect(r.shots[0]!.dir.z).toBeCloseTo(-1, 9);
-    expect(p.weapon.specialAmmo).toEqual({ mag: 0, reserve: 2 });
+    expect(p.weapon.specialAmmo).toEqual({ weapon: 'rocket', mag: 0, reserve: 2 });
     expect(step(p, 11, 0).reloadStarted).toBe(true);
     expect(reloadTicks('rocket')).toBe(150);
     for (let t = 12; t < 11 + reloadTicks('rocket'); t++)
       expect(step(p, t, t % 2 ? Button.Fire : 0).shots).toHaveLength(0);
     expect(step(p, 11 + reloadTicks('rocket'), 0).reloadFinished).toBe(true);
-    expect(p.weapon.specialAmmo).toEqual({ mag: 1, reserve: 1 });
+    expect(p.weapon.specialAmmo).toEqual({ weapon: 'rocket', mag: 1, reserve: 1 });
   });
 
   it('three rockets in all, then the launcher is removed and the primary comes back', () => {

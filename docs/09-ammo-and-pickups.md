@@ -41,12 +41,21 @@ Arena style: one Rocket Launcher lies at a fixed, central spot on each map (`wea
 - **Death.** If you die with rockets left, the launcher drops next to your primary as its own drop, holding exactly those rockets (no pistol mag). It follows the normal drop rules: 30 s despawn, counts toward the 12-drop cap. Anyone can walk over it to take it, or to top up if they already carry one (a partly emptied drop stays with what is left). An empty launcher is not dropped. A drop has nothing to do with the map pad's timer.
 - **Two players at once.** The server checks players in join order on the tick, so the one who joined first gets it.
 
+## Flamethrower pickup (s15)
+
+Each map also has one Flamethrower pad (the second `weaponPickups` entry), placed toward the short lane where its 8 m flame is useful. Stats are in [08](08-weapons.md).
+
+- **On the map.** Same as the launcher: on its pad at match start, back **60 s** after it was taken (`PICKUPS.flamethrower.respawnSec`), walk over to take (1 m radius). A pad is at least **8 m** from every spawn and **10 m** from the other weapon pad (the validator checks both).
+- **One special at a time.** The flamethrower and the launcher share the special slot. Walking over the other special (pad or drop) **replaces** what you carry: the old one is gone, not dropped, and you switch to the new one. Walking over the same special tops it up (fuel back to 100, rockets back to 3) and takes it; if you are full it stays.
+- **Fuel.** 100 per pickup, nothing else refills it. When it reaches 0 the flamethrower is removed and you switch back to your primary.
+- **Death.** With fuel left it drops like the launcher (its own drop, holding exactly that fuel, 30 s despawn, part of the 12-drop cap); an empty one is not dropped.
+
 The client shows the pad all the time (dim ring while the launcher is away, bright ring and the launcher turning above it while it is there). Which pads are full comes from the snapshot's pickup bitmask ([04](04-protocol.md)), so joining mid-match shows the right state. `/?offline` runs the same rules locally.
 
 ## Health packs (D169)
 Health never regenerates (only the shield does), so health packs are the way to get it back before a respawn.
 
-- **Where:** `healthPacks` in the map file, at most 8 per map (`HEALTH_PACKS.maxPerMap`). Each map has three, one per lane, at least 5 m from every spawn and 10 m from the weapon pad; the validator checks surface, standing room and reachability like a weapon pickup.
+- **Where:** `healthPacks` in the map file, at most 8 per map (`HEALTH_PACKS.maxPerMap`). Each map has three, one per lane, at least 5 m from every spawn and 10 m from each weapon pad; the validator checks surface, standing room and reachability like a weapon pickup.
 
 | Map | Long | Medium | Short |
 |---|---|---|---|

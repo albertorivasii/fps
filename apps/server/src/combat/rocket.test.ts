@@ -226,7 +226,7 @@ describe('Rocket Launcher in a match', () => {
     // Aim at B's chest (1.0 m) from the eye 15 m away.
     press(a, Button.Fire, 0, Math.atan2(1.0 - EYE_Y, 15));
     run(2);
-    expect(a.state.weapon.specialAmmo).toEqual({ mag: 0, reserve: 2 });
+    expect(a.state.weapon.specialAmmo).toEqual({ weapon: 'rocket', mag: 0, reserve: 2 });
     // B sees the launch in the shot block (no hit distance) and the rocket in the projectile block.
     const shots = snaps(cb).flatMap((s) => s.shots ?? []);
     expect(shots).toEqual([

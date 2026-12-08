@@ -1,12 +1,14 @@
 // Track D: server combat. Plugs into the room only through RoomHooks (no edits to the tick loop).
 // - onWeaponStep: lag-compensated hitscan and melee, damage, hitConfirm/damaged/kill events, stats.
-// - afterTick: projectiles (grenade and rocket blasts, knife hits), shield regen, pickups, health packs,
-//   drop despawn, then record lag-comp history.
+// - afterTick: projectiles (grenade and rocket blasts, knife hits), afterburn, batched flame events,
+//   shield regen, pickups, health packs, drop despawn, then record lag-comp history.
+// - flame (s15): the Flamethrower's cone burns every tick its trigger is held (`result.flaming`).
 // - drops: snapshot entries. pickups: which map weapon pickups and health packs are on their pad.
 // - projectiles: the live thrown grenades and knives (v11) and rockets (v12).
 // Match rules (scoring, respawn timers, phases) belong to track E, reached through `onKill`.
 import {
   bodyZoneMultiplier,
+  FLAME,
   KNIFE,
   damageAtRange,
   applyDamage,
@@ -40,6 +42,8 @@ import { HitboxHistory, rewindTick } from './history';
 import { resolveHitscan, resolveMelee, yawToward } from './hitscan';
 import type { ShotHit, Target } from './hitscan';
 import { StatsBook } from './stats';
+import { FlameEvents, afterburnDue, flameDamageAt, flameHits, ignite } from './flame';
+import type { PendingFlame } from './flame';
 import type { CombatStats } from './stats';
 
 export { DropManager } from './drops';
@@ -57,6 +61,17 @@ export {
   KNIFE_STUCK_TICKS,
 } from './projectiles';
 export type { Projectile, ProjectileEvent, BlastHit } from './projectiles';
+export {
+  flameHits,
+  flameDamageAt,
+  ignite,
+  afterburnDue,
+  FlameEvents,
+  AFTERBURN_TICKS,
+  AFTERBURN_INTERVAL_TICKS,
+  FLAME_EVENT_BATCH_TICKS,
+} from './flame';
+export type { FlameHit, PendingFlame } from './flame';
 export { HitboxHistory, rewindTick, MAX_REWIND_TICKS, HISTORY_TICKS } from './history';
 export { resolveHitscan, resolveMelee, yawToward, MAX_SHOT_DISTANCE } from './hitscan';
 export type { CombatStats } from './stats';
@@ -94,6 +109,8 @@ export class Combat {
   readonly healthPacks = new HealthPacks();
   readonly projectiles = new ProjectileManager();
   private readonly book = new StatsBook();
+  /** Flamethrower damage waiting for its batched hitConfirm / damaged events (s15). */
+  private readonly flameEvents = new FlameEvents();
   readonly hooks: Required<RoomHooks>;
 
   constructor(private readonly opts: CombatOptions = {}) {
@@ -118,6 +135,7 @@ export class Combat {
     this.history.forget(id);
     this.dropManager.forget(id);
     this.projectiles.forget(id);
+    this.flameEvents.forget(id);
   }
   /**
    * Match start and end: no drops, no thrown projectiles, and every map weapon pickup back on its
@@ -126,6 +144,7 @@ export class Combat {
   clearDrops(): void {
     this.dropManager.clear();
     this.projectiles.clear();
+    this.flameEvents.clear();
     this.pickups.reset();
     this.healthPacks.reset();
   }
@@ -165,9 +184,11 @@ export class Combat {
     tick: number,
   ): void {
     if (result.thrown) this.projectiles.spawn(player.state, result.thrown, tick);
-    if (result.shots.length === 0 && !result.melee) return;
+    if (result.shots.length === 0 && !result.melee && !result.flaming) return;
     const at = rewindTick(input.renderTick, tick);
     const s = player.state;
+
+    if (result.flaming && s.alive) this.flame(room, s, at, tick);
 
     if (result.melee) {
       const origin = eyePos(s);
@@ -181,6 +202,9 @@ export class Combat {
     }
 
     for (const shot of result.shots) {
+      // A flamethrower "shot" only burns a unit of fuel; the flame itself is `result.flaming`. It
+      // doesn't count toward shots fired / accuracy.
+      if (weaponStats(shot.weapon).flame) continue;
       // A pellet blast counts as one shot fired (and one hit if any pellet lands).
       this.book.row(s.id).shotsFired += 1;
       if (!s.alive) continue;
@@ -285,7 +309,74 @@ export class Combat {
     room.recordShot(shooter.id, shot, victims[0]?.[1].dist ?? null);
   }
 
-  /** Applies one hit and sends its events. Returns HP removed. */
+  /**
+   * One tick of a Flamethrower's flame (s15): every other player in the cone (lag-compensated like
+   * a shot, blocked by the map) takes `FLAME.damagePerTick` with range falloff and is set on fire.
+   * The events are batched per victim (`FlameEvents`).
+   */
+  private flame(room: Room, s: PlayerState, at: number, tick: number): void {
+    const origin = eyePos(s);
+    const dir = viewDir(s.yaw, s.pitch);
+    for (const h of flameHits(room.world, origin, dir, this.targets(room, s.id, at, tick))) {
+      const victim = room.players.get(h.id)?.state;
+      if (!victim) continue;
+      const dealt = this.hit(
+        room,
+        s,
+        { targetId: h.id, headshot: false, dist: h.dist },
+        flameDamageAt(h.dist),
+        'flamethrower',
+        tick,
+        origin,
+        true,
+      );
+      if (dealt > 0 && victim.alive) ignite(victim, s.id, tick);
+    }
+  }
+
+  /** Afterburn damage due this tick, credited to whoever set the player on fire (s15). */
+  private afterburn(room: Room, states: readonly PlayerState[], tick: number): void {
+    for (const s of states) {
+      const ownerId = afterburnDue(s, tick);
+      if (ownerId === null) continue;
+      const owner = room.players.get(ownerId)?.state;
+      if (!owner) {
+        s.burn = null; // the one who lit it left
+        continue;
+      }
+      this.hit(
+        room,
+        owner,
+        { targetId: s.id, headshot: false, dist: 0 },
+        FLAME.afterburnDamage,
+        'flamethrower',
+        tick,
+        owner.pos,
+        true,
+      );
+    }
+  }
+
+  /** Announces batched flame damage: one hitConfirm to the attacker, one damaged to the victim. */
+  private sendFlameEvents(room: Room, p: PendingFlame, killed: boolean): void {
+    const victim = room.players.get(p.victimId)?.state;
+    if (p.attackerId !== p.victimId)
+      room.sendEvent(p.attackerId, {
+        kind: 'hitConfirm',
+        targetId: p.victimId,
+        damage: Math.round(p.damage),
+        headshot: false,
+        killed,
+      });
+    if (victim)
+      room.sendEvent(p.victimId, { kind: 'damaged', fromDir: yawToward(victim.pos, p.from) });
+  }
+
+  /**
+   * Applies one hit and sends its events. Returns HP removed. `batch` (flamethrower): the
+   * hitConfirm / damaged events are summed per victim and sent later (`FlameEvents`), or right away
+   * with the kill.
+   */
   private hit(
     room: Room,
     attacker: PlayerState,
@@ -294,6 +385,7 @@ export class Combat {
     weapon: KillWeapon,
     tick: number,
     from: { x: number; y: number; z: number },
+    batch = false,
   ): number {
     const victimPlayer = room.players.get(hit.targetId);
     if (!victimPlayer) return 0;
@@ -303,17 +395,24 @@ export class Combat {
 
     // Your own grenade: no hit marker, no damage or kill credit; the death still counts.
     const self = attacker.id === victim.id;
-    if (!self) {
-      this.book.row(attacker.id).damageDealt += r.dealt;
-      room.sendEvent(attacker.id, {
-        kind: 'hitConfirm',
-        targetId: victim.id,
-        damage: Math.round(r.dealt),
-        headshot: hit.headshot,
-        killed: r.killed,
-      });
+    if (!self) this.book.row(attacker.id).damageDealt += r.dealt;
+    if (batch) {
+      this.flameEvents.add(attacker.id, victim.id, r.dealt, from, tick);
+      if (r.killed) {
+        const p = this.flameEvents.take(attacker.id, victim.id);
+        if (p) this.sendFlameEvents(room, p, true);
+      }
+    } else {
+      if (!self)
+        room.sendEvent(attacker.id, {
+          kind: 'hitConfirm',
+          targetId: victim.id,
+          damage: Math.round(r.dealt),
+          headshot: hit.headshot,
+          killed: r.killed,
+        });
+      room.sendEvent(victim.id, { kind: 'damaged', fromDir: yawToward(victim.pos, from) });
     }
-    room.sendEvent(victim.id, { kind: 'damaged', fromDir: yawToward(victim.pos, from) });
 
     if (r.killed) {
       if (!self) this.book.row(attacker.id).kills += 1;
@@ -378,6 +477,8 @@ export class Combat {
     for (const p of room.players.values()) states.push(p.state);
     for (const ev of this.projectiles.update(room.world, states, tick, room.map))
       this.projectileEvent(room, ev, tick);
+    this.afterburn(room, states, tick);
+    for (const p of this.flameEvents.due(tick)) this.sendFlameEvents(room, p, false);
     for (const s of states) regenShield(s, tick, TICK_DT);
     this.dropManager.update(states, tick);
     this.pickups.update(room.map, states, tick);

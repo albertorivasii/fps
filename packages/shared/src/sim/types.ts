@@ -1,6 +1,6 @@
 // Simulation state. Owned by track C; shape agreed in M0 so client, server, and combat can build against it.
 // All timers are absolute server ticks (shared never reads a clock). Angles are radians.
-import type { ClassId, KillWeapon, WeaponId } from '../config/weapons';
+import type { ClassId, KillWeapon, SpecialWeaponId, WeaponId } from '../config/weapons';
 import type { ThrowableKind } from '../config/throwables';
 import type { InputCmd, PlayerId } from '../protocol/types';
 import type { V3 } from '../math/vec3';
@@ -8,12 +8,33 @@ import type { V3 } from '../math/vec3';
 export type { InputCmd };
 
 export type Stance = 'stand' | 'crouch';
-/** 'special' = the map-pickup gun (Rocket Launcher), only while `WeaponState.specialAmmo` is set. */
+/**
+ * 'special' = the map-pickup gun (Rocket Launcher or Flamethrower), only while `WeaponState.specialAmmo`
+ * is set.
+ */
 export type ActiveSlot = 'primary' | 'pistol' | 'special';
 
 export interface AmmoState {
   mag: number;
   reserve: number;
+}
+
+/** Ammo of the special-slot gun, and which gun it is (s15: the slot holds one of several). */
+export interface SpecialAmmo extends AmmoState {
+  weapon: SpecialWeaponId;
+}
+
+/**
+ * Afterburn (s15, `FLAME`): a player the flame touched keeps burning. Server-side; the snapshot only
+ * carries "burning" as a player flag.
+ */
+export interface BurnState {
+  /** Who set them on fire last (credited for an afterburn kill). */
+  ownerId: PlayerId;
+  /** The next afterburn damage tick. */
+  nextTick: number;
+  /** Burning stops after this tick (refreshed while in the flame). */
+  untilTick: number;
 }
 
 export interface MantleState {
@@ -37,10 +58,10 @@ export interface WeaponState {
   primaryAmmo: AmmoState;
   pistolAmmo: AmmoState;
   /**
-   * Ammo of the special-slot gun (`SPECIAL_WEAPON`, the Rocket Launcher), or null when the player
-   * doesn't carry one. Given by a map pickup or a rocket launcher drop; removed once it is spent.
+   * The special-slot gun (Rocket Launcher or Flamethrower) and its ammo (flamethrower: fuel), or null
+   * when the player doesn't carry one. Given by a map pickup or a special drop; removed once spent.
    */
-  specialAmmo: AmmoState | null;
+  specialAmmo: SpecialAmmo | null;
   /** Earliest tick the active gun may fire again (fire interval). */
   nextFireTick: number;
   /** Tick the current reload finishes, or null if not reloading. Applies to `active`. */
@@ -81,6 +102,11 @@ export interface WeaponState {
   knives: number;
   /** Earliest tick another throw may happen (THROW.cooldownSec). */
   nextThrowTick: number;
+  /**
+   * Flame guns (s15): the fuel unit burned last keeps the flame going until this tick (exclusive).
+   * The player is flaming at tick T when T < flameEndTick. 0 = not flaming.
+   */
+  flameEndTick: number;
 }
 
 export interface PlayerState {
@@ -120,6 +146,8 @@ export interface PlayerState {
   /** Buttons from the previous processed input, for edge detection (semi-auto, jump, swap). */
   prevButtons: number;
   weapon: WeaponState;
+  /** Afterburn (s15): set on fire by a flamethrower, or null. Cleared on spawn and death. */
+  burn: BurnState | null;
 }
 
 /** One shot produced by stepWeapon. The server resolves it with lag compensation. */
@@ -146,6 +174,8 @@ export interface WeaponStepResult {
   swapStarted: boolean;
   /** The throwable thrown this step (`stepThrow`), or null. The server spawns the projectile. */
   thrown: ThrowableKind | null;
+  /** s15: true on every tick a flame gun is burning (trigger held with fuel). The server burns the cone. */
+  flaming: boolean;
 }
 
 /** Damage about to be applied. `base` is the body damage after range falloff. */

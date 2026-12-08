@@ -24,15 +24,18 @@
 //        bits 8..15 = map healthPacks[i] on their pad (D169)
 //   v11: own extras then end with u8 grenades | u8 knives; after the shot block comes
 //        u8 projectileCount | projectileCount x ProjectileEntry, then the u16 pickup bits
+//   v13: every PlayerEntry gains u8 fx after cls (bit 0 flaming, bit 1 burning); own extras gain
+//        u8 specialWeapon (SPECIAL_WEAPON_IDS index) right after specialReserve. Weapon index 6 =
+//        flamethrower; drop cls 5 = flamethrower
 //   v12: no layout change. Weapon index 5 = rocket (special slot); class index 3 = shotgun (a class);
 //        projectile kind 2 = rocket; drop cls 4 = rocket
 //   ProjectileEntry (22 B): u16 id | u8 kind (PROJECTILE_KINDS) | u8 ownerId | u8 flags
 //                           (bit 0 stuck, bit 1 ended) | u8 stuckTo (255 = none) | f32x3 pos
 //                           | i16 yaw | i16 pitch (same quantization as shots)
-import { CLASS_IDS, DROP_WEAPON_IDS, WEAPON_IDS } from '../config/weapons';
+import { CLASS_IDS, DROP_WEAPON_IDS, SPECIAL_WEAPON_IDS, WEAPON_IDS } from '../config/weapons';
 import { PROJECTILE_KINDS } from '../config/throwables';
 import type { ProjectileKind } from '../config/throwables';
-import type { ClassId, DropWeaponId, WeaponId } from '../config/weapons';
+import type { ClassId, DropWeaponId, SpecialWeaponId, WeaponId } from '../config/weapons';
 import { INPUTS_PER_PACKET } from '../config/net';
 import { BinaryMsgType } from './types';
 import type {
@@ -64,14 +67,20 @@ export const PlayerFlag = {
   Own: 1 << 7,
 } as const;
 
+/** v13: snapshot player `fx` byte bits. */
+export const PlayerFx = {
+  Flaming: 1 << 0,
+  Burning: 1 << 1,
+} as const;
+
 export const INPUT_ENTRY_BYTES = 20;
 export const SNAPSHOT_HEADER_BYTES = 11;
-export const SNAPSHOT_PLAYER_BYTES = 36;
+export const SNAPSHOT_PLAYER_BYTES = 37; // v13: +1 fx byte
 /**
  * Own entry: +24 B for f64 pos/vel (v3), +8 B of health/ammo, +2 B of special-slot ammo (v6),
- * +2 B of slide timers (v9) and +2 B of grenade/knife counts (v11).
+ * +1 B special weapon (v13), +2 B of slide timers (v9) and +2 B of grenade/knife counts (v11).
  */
-export const SNAPSHOT_OWN_EXTRA_BYTES = 38;
+export const SNAPSHOT_OWN_EXTRA_BYTES = 39;
 /** Own extras `specialMag` value meaning "no special gun carried". */
 export const NO_SPECIAL_MAG = 255;
 export const SNAPSHOT_DROP_BYTES = 15;
@@ -120,6 +129,11 @@ function projectileKindAt(i: number): ProjectileKind {
   const k = PROJECTILE_KINDS[i];
   if (k === undefined) throw new ProtocolError(`bad projectile kind index ${i}`);
   return k;
+}
+function specialWeaponAt(i: number): SpecialWeaponId {
+  const w = SPECIAL_WEAPON_IDS[i];
+  if (w === undefined) throw new ProtocolError(`bad special weapon index ${i}`);
+  return w;
 }
 function weaponAt(i: number): WeaponId {
   const w = WEAPON_IDS[i];
@@ -346,6 +360,7 @@ export function encodeSnapshot(s: Snapshot): Bytes {
     w.f32(p.pitch);
     w.u8(weaponIndex(p.weapon));
     w.u8(classIndex(p.cls));
+    w.u8((p.flaming ? PlayerFx.Flaming : 0) | (p.burning ? PlayerFx.Burning : 0));
     if (p.own) {
       w.u8(clampInt(Math.ceil(p.own.health), 0, 255));
       w.u8(clampInt(Math.ceil(p.own.shield), 0, 255));
@@ -356,6 +371,7 @@ export function encodeSnapshot(s: Snapshot): Bytes {
       const sp = p.own.special;
       w.u8(sp ? clampInt(sp.mag, 0, NO_SPECIAL_MAG - 1) : NO_SPECIAL_MAG);
       w.u8(sp ? clampInt(sp.reserve, 0, 255) : 0);
+      w.u8(sp ? Math.max(0, SPECIAL_WEAPON_IDS.indexOf(sp.weapon)) : 0);
       w.u8(clampInt(p.own.slideTicks, 0, 255));
       w.u8(clampInt(p.own.slideCooldownTicks, 0, 255));
       w.u8(clampInt(p.own.grenades, 0, 255));
@@ -436,6 +452,7 @@ function readSnapshotBody(r: Reader): Snapshot {
     const pitch = r.f32();
     const weapon = weaponAt(r.u8());
     const cls = classAt(r.u8());
+    const fx = r.u8();
     const p: SnapshotPlayer = {
       id,
       alive: (flags & PlayerFlag.Alive) !== 0,
@@ -452,6 +469,8 @@ function readSnapshotBody(r: Reader): Snapshot {
       weapon,
       cls,
     };
+    if (fx & PlayerFx.Flaming) p.flaming = true;
+    if (fx & PlayerFx.Burning) p.burning = true;
     if (flags & PlayerFlag.Own) {
       p.own = {
         health: r.u8(),
@@ -467,8 +486,9 @@ function readSnapshotBody(r: Reader): Snapshot {
       };
       const specialMag = r.u8();
       const specialReserve = r.u8();
+      const specialWeapon = specialWeaponAt(r.u8());
       if (specialMag !== NO_SPECIAL_MAG)
-        p.own.special = { mag: specialMag, reserve: specialReserve };
+        p.own.special = { weapon: specialWeapon, mag: specialMag, reserve: specialReserve };
       p.own.slideTicks = r.u8();
       p.own.slideCooldownTicks = r.u8();
       p.own.grenades = r.u8();

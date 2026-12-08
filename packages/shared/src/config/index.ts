@@ -6,3 +6,4 @@ export * from './match';
 export * from './colors';
 export * from './chat';
 export * from './throwables';
+export * from './flame';

@@ -7,21 +7,31 @@ export const CLASS_IDS = ['sniper', 'ar', 'smg', 'shotgun'] as const; // s13: sh
 export type ClassId = (typeof CLASS_IDS)[number];
 
 /** Every gun. Wire index (`Snapshot.weapon`) = position in this array. New guns go at the end. */
-export const WEAPON_IDS = ['sniper', 'ar', 'smg', 'pistol', 'shotgun', 'rocket'] as const;
+export const WEAPON_IDS = [
+  'sniper',
+  'ar',
+  'smg',
+  'pistol',
+  'shotgun',
+  'rocket',
+  'flamethrower', // s15 (v13)
+] as const;
 export type WeaponId = (typeof WEAPON_IDS)[number];
 
 /**
  * Map-pickup weapons: carried in the extra "special" slot next to the class primary and the pistol,
- * never a spawn loadout. The Rocket Launcher (s13; the Super Shotgun until it became a class).
+ * never a spawn loadout. The Rocket Launcher (s13; the Super Shotgun until it became a class) and
+ * the Flamethrower (s15). The slot holds one of them at a time: taking another replaces it.
  */
-export const SPECIAL_WEAPON_IDS = ['rocket'] as const;
+export const SPECIAL_WEAPON_IDS = ['rocket', 'flamethrower'] as const;
 export type SpecialWeaponId = (typeof SPECIAL_WEAPON_IDS)[number];
-/** The gun the special slot holds. */
-export const SPECIAL_WEAPON: SpecialWeaponId = 'rocket';
+/** True for the special-slot (map pickup) guns. */
+export const isSpecialWeaponId = (w: string): w is SpecialWeaponId =>
+  (SPECIAL_WEAPON_IDS as readonly string[]).includes(w);
 
 /**
  * What a weapon drop can be. Wire index (`Snapshot.drops[].cls`) = position in this array:
- * sniper, ar, smg, shotgun (a class since s13, index unchanged), rocket.
+ * sniper, ar, smg, shotgun (a class since s13, index unchanged), rocket, flamethrower (v13).
  */
 export const DROP_WEAPON_IDS = [...CLASS_IDS, ...SPECIAL_WEAPON_IDS] as const;
 export type DropWeaponId = (typeof DROP_WEAPON_IDS)[number];
@@ -110,6 +120,12 @@ export interface WeaponStats {
    * instead of a hitscan ray. Absent = hitscan.
    */
   projectile?: 'rocket';
+  /**
+   * Flame guns (s15): while the trigger is held the gun burns a cone in front of it every tick
+   * (`FLAME` in `config/flame.ts`) instead of firing rays. Each "shot" (one per fire interval) only
+   * burns one unit of fuel from the magazine. Absent = not a flame gun.
+   */
+  flame?: boolean;
   /**
    * A reload may start and keep going while sprinting (SMG, D146). Default false: sprinting cancels
    * a reload and blocks starting one. Firing is blocked while sprinting either way.
@@ -270,6 +286,32 @@ export const WEAPONS = {
     recoilRecoverWhileFiringFrac: 0,
     projectile: 'rocket',
   },
+  // Flamethrower (s15): the second special-slot map pickup. The magazine is fuel: 100 units, no spare,
+  // no reload; one unit burns every fire interval (3 ticks: 20 per second, 5 s of flame per pickup).
+  // Damage comes from the flame cone (`FLAME` in `config/flame.ts`), not from `bodyDamage`.
+  flamethrower: {
+    name: 'Flamethrower',
+    role: 'power',
+    fireMode: 'auto',
+    fireIntervalSec: 0.05, // one fuel unit per 3 ticks = 20 fuel/s
+    bodyDamage: 0, // FLAME.damagePerTick in the cone instead
+    headMultiplier: 1.0,
+    falloff: null,
+    magSize: 100, // fuel
+    spareMags: 0, // no reserve, no reload: removed once empty
+    reloadSec: 1, // never used (no reserve)
+    adsSec: 0.2,
+    adsZoom: 1.1,
+    scopeOverlay: false,
+    hipSpreadDeg: 0,
+    adsSpreadDeg: 0,
+    moveSpeedMult: 0.95,
+    recoilKickDeg: 0,
+    recoilWobbleDeg: 0,
+    recoilRecoverDegPerSec: 10,
+    recoilRecoverWhileFiringFrac: 0,
+    flame: true,
+  },
 } as const satisfies Record<WeaponId, WeaponStats>;
 
 /** Melee (doc 08, D17). Usable with any weapon held. No headshot multiplier, no lunge. */
@@ -361,6 +403,7 @@ export const PICKUPS = {
   /** Snapshots carry pickup presence as a u8 bitmask, so a map can hold at most this many. */
   maxPerMap: 8,
   rocket: { respawnSec: 60 }, // s13: same pad and timer as the Super Shotgun had (D146)
+  flamethrower: { respawnSec: 60 }, // s15: its own pad on every map
 } as const satisfies { radiusM: number; heightM: number; maxPerMap: number } & Record<
   SpecialWeaponId,
   { respawnSec: number }

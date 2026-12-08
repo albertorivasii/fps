@@ -1,6 +1,6 @@
 // Factories and helpers for sim state. Implemented in M0 because every track needs them.
 import { BODY, HEALTH } from '../config/player';
-import { SPECIAL_WEAPON, WEAPONS } from '../config/weapons';
+import { WEAPONS } from '../config/weapons';
 import { GRENADE, KNIFE } from '../config/throwables';
 import type { ClassId, WeaponId } from '../config/weapons';
 import type { PlayerId } from '../protocol/types';
@@ -38,6 +38,7 @@ export function createWeaponState(primary: ClassId): WeaponState {
     grenades: GRENADE.perLife,
     knives: KNIFE.perLife,
     nextThrowTick: 0,
+    flameEndTick: 0,
   };
 }
 
@@ -65,6 +66,7 @@ export function createPlayerState(id: PlayerId, cls: ClassId): PlayerState {
     spawnProtectedUntilTick: 0,
     prevButtons: 0,
     weapon: createWeaponState(cls),
+    burn: null,
   };
 }
 
@@ -98,6 +100,7 @@ export function spawnPlayer(
   s.spawnProtectedUntilTick = spawnProtectedUntilTick;
   s.prevButtons = 0;
   s.weapon = createWeaponState(s.cls);
+  s.burn = null;
   return s;
 }
 
@@ -111,6 +114,7 @@ export function clonePlayerState(s: PlayerState): PlayerState {
     mantle: s.mantle
       ? { ...s.mantle, from: cloneV3(s.mantle.from), to: cloneV3(s.mantle.to) }
       : null,
+    burn: s.burn ? { ...s.burn } : null,
     weapon: {
       ...w,
       primaryAmmo: { ...w.primaryAmmo },
@@ -120,9 +124,19 @@ export function clonePlayerState(s: PlayerState): PlayerState {
   };
 }
 
+/** True while `s` is burning fuel at `tick` (s15 flamethrower; drives the snapshot flag). */
+export function isFlaming(s: PlayerState, tick: number): boolean {
+  return s.alive && tick < s.weapon.flameEndTick && heldWeapon(s) === 'flamethrower';
+}
+
+/** True while `s` is on fire at `tick` (s15 afterburn; drives the snapshot flag). */
+export function isBurning(s: PlayerState, tick: number): boolean {
+  return s.alive && s.burn !== null && tick <= s.burn.untilTick;
+}
+
 /** The gun currently in hand. */
 export function heldWeapon(s: PlayerState): WeaponId {
   const w = s.weapon;
-  if (w.active === 'special' && w.specialAmmo) return SPECIAL_WEAPON;
+  if (w.active === 'special' && w.specialAmmo) return w.specialAmmo.weapon;
   return w.active === 'pistol' ? 'pistol' : w.primary;
 }

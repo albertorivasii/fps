@@ -34,6 +34,10 @@ export interface InterpPlayer {
   pitch: number;
   weapon: WeaponId;
   cls: ClassId;
+  /** v13: burning flamethrower fuel (draw the stream, play the roar). */
+  flaming: boolean;
+  /** v13: on fire (afterburn). */
+  burning: boolean;
 }
 
 export interface InterpDrop {
@@ -83,6 +87,8 @@ const copyPlayer = (p: SnapshotPlayer): InterpPlayer => ({
   pitch: p.pitch,
   weapon: p.weapon,
   cls: p.cls,
+  flaming: p.flaming === true,
+  burning: p.burning === true,
 });
 
 const copyProjectile = (p: SnapshotProjectile): InterpProjectile => ({ ...p, pos: { ...p.pos } });

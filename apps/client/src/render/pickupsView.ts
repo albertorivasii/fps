@@ -5,8 +5,9 @@
 // Which pickups are present comes from the server (`Snapshot.pickups`) or, offline, from the sandbox.
 import * as THREE from 'three';
 import { HEALTH_PACK_BIT0 } from '@game/shared';
-import type { MapData } from '@game/shared';
+import type { MapData, SpecialWeaponId } from '@game/shared';
 import { buildRocketWorldModel } from './rocketModel';
+import { buildFlamethrowerWorldModel } from './flamethrowerModel';
 
 /** Pad radius in meters: about the walk-over radius, so the pad shows where to step. */
 export const PAD_RADIUS_M = 0.6;
@@ -15,10 +16,15 @@ const PAD_HEIGHT_M = 0.04;
 const FLOAT_Y_M = 0.95;
 const BOB_M = 0.07;
 /**
- * The floating gun (the Rocket Launcher since s13) is drawn larger than life (arena-shooter style), so
- * it reads from across a map.
+ * The floating gun (the Rocket Launcher since s13, or the Flamethrower since s15) is drawn larger than
+ * life (arena-shooter style), so it reads from across a map.
  */
 const ITEM_SCALE = 1.4;
+/** Recentres each gun (grip at its origin, muzzle -z) on its middle, in gun-space meters. */
+const GUN_CENTRE: Record<SpecialWeaponId, readonly [number, number, number]> = {
+  rocket: [0, -0.055, 0.16],
+  flamethrower: [0, 0, 0.17],
+};
 const SPIN_RAD_PER_SEC = 1.6;
 const GLOW = '#ff8a2a';
 /** Health packs: red ring, white med kit (D169). */
@@ -76,7 +82,10 @@ export class PickupsView {
   private readonly ringOn = new THREE.MeshBasicMaterial({ color: GLOW });
   /** Dim while it is gone: the pad still marks the spot. */
   private readonly ringOff = new THREE.MeshBasicMaterial({ color: '#5a3a1e' });
-  private readonly gun = buildRocketWorldModel();
+  private readonly guns: Record<SpecialWeaponId, THREE.Mesh> = {
+    rocket: buildRocketWorldModel(),
+    flamethrower: buildFlamethrowerWorldModel(),
+  };
   private readonly healthOn = new THREE.MeshBasicMaterial({ color: HEALTH_GLOW });
   private readonly healthOff = new THREE.MeshBasicMaterial({ color: '#5a1e1e' });
   private readonly kitGeo = new THREE.BoxGeometry(KIT_W, KIT_H, KIT_D);
@@ -93,9 +102,11 @@ export class PickupsView {
     this.group.name = 'weapon-pickups';
     // A little self-light, so it reads in dark corners of the map. Neutral: a coloured glow made the
     // dark gun read as a stick.
-    const m = this.gun.material as THREE.MeshStandardMaterial;
-    m.emissive = new THREE.Color('#ffffff');
-    m.emissiveIntensity = 0.03;
+    for (const gun of Object.values(this.guns)) {
+      const m = gun.material as THREE.MeshStandardMaterial;
+      m.emissive = new THREE.Color('#ffffff');
+      m.emissiveIntensity = 0.03;
+    }
   }
 
   /** Builds the pads for a map. Every item starts hidden until `sync` says it is there. */
@@ -112,8 +123,9 @@ export class PickupsView {
       // The gun is modelled muzzle toward -z with the grip at the origin: recentre it on its middle
       // and tip the muzzle up a little so it reads as a gun from every side.
       const item = new THREE.Group();
-      const g = this.gun.clone();
-      g.position.set(0, -0.055 * ITEM_SCALE, 0.16 * ITEM_SCALE);
+      const g = this.guns[p.weapon].clone();
+      const [cx, cy, cz] = GUN_CENTRE[p.weapon];
+      g.position.set(cx * ITEM_SCALE, cy * ITEM_SCALE, cz * ITEM_SCALE);
       g.scale.setScalar(ITEM_SCALE);
       const tilt = new THREE.Group();
       tilt.rotation.x = 0.35;
@@ -200,7 +212,9 @@ export class PickupsView {
     this.kitGeo.dispose();
     this.kitMat.dispose();
     this.kitTex?.dispose();
-    this.gun.geometry.dispose();
-    (this.gun.material as THREE.Material).dispose();
+    for (const gun of Object.values(this.guns)) {
+      gun.geometry.dispose();
+      (gun.material as THREE.Material).dispose();
+    }
   }
 }

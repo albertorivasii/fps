@@ -40,7 +40,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 12 (v12: rocket launcher, shotgun class)', () => expect(PROTOCOL_VERSION).toBe(12));
+  it('is 13 (v13: flamethrower)', () => expect(PROTOCOL_VERSION).toBe(13));
 });
 
 describe('Input', () => {
@@ -233,7 +233,7 @@ describe('Snapshot', () => {
         {
           ...snap.players[0]!,
           weapon: 'shotgun',
-          own: { ...snap.players[0]!.own!, special: { mag: 2, reserve: 2 } },
+          own: { ...snap.players[0]!.own!, special: { weapon: 'rocket', mag: 2, reserve: 2 } },
         },
         { ...snap.players[1]!, weapon: 'shotgun' },
       ],
@@ -258,7 +258,12 @@ describe('Snapshot', () => {
           ...snap.players[0]!,
           cls: 'shotgun',
           weapon: 'rocket',
-          own: { ...snap.players[0]!.own!, mag: 2, reserve: 8, special: { mag: 1, reserve: 2 } },
+          own: {
+            ...snap.players[0]!.own!,
+            mag: 2,
+            reserve: 8,
+            special: { weapon: 'rocket', mag: 1, reserve: 2 },
+          },
         },
         { ...snap.players[1]!, cls: 'shotgun', weapon: 'shotgun' },
       ],
@@ -289,13 +294,61 @@ describe('Snapshot', () => {
     expect(bytes[projKindAt]).toBe(2);
   });
 
+  it('round-trips v13: the flamethrower, its fuel, a flamethrower drop, and the flaming/burning bits', () => {
+    const s: Snapshot = {
+      ...snap,
+      players: [
+        {
+          ...snap.players[0]!,
+          weapon: 'flamethrower',
+          flaming: true,
+          own: {
+            ...snap.players[0]!.own!,
+            special: { weapon: 'flamethrower', mag: 57, reserve: 0 },
+          },
+        },
+        { ...snap.players[1]!, weapon: 'flamethrower', flaming: true, burning: true },
+      ],
+      drops: [{ id: 8, cls: 'flamethrower', pos: { x: 1, y: 0, z: f(2.5) } }],
+      pickups: 0b11,
+    };
+    const bytes = encodeSnapshot(s);
+    const back = decodeSnapshot(bytes);
+    expect(back).toEqual(s);
+    expect(back.players[0]!.burning).toBeUndefined();
+    expect('flaming' in decodeSnapshot(encodeSnapshot(snap)).players[1]!).toBe(false);
+    // Wire indices: weapon flamethrower = 6 (byte before cls, then the fx byte), drop flamethrower = 5.
+    const p1 = SNAPSHOT_HEADER_BYTES + SNAPSHOT_PLAYER_BYTES + SNAPSHOT_OWN_EXTRA_BYTES;
+    expect(bytes[p1 + SNAPSHOT_PLAYER_BYTES - 3]).toBe(6);
+    expect(bytes[p1 + SNAPSHOT_PLAYER_BYTES - 1]).toBe(0b11);
+    expect(bytes[p1 + SNAPSHOT_PLAYER_BYTES + 2]).toBe(5);
+    // A carried rocket launcher still says which gun it is.
+    const rocket: Snapshot = {
+      ...snap,
+      players: [
+        {
+          ...snap.players[0]!,
+          own: { ...snap.players[0]!.own!, special: { weapon: 'rocket', mag: 1, reserve: 2 } },
+        },
+      ],
+    };
+    expect(decodeSnapshot(encodeSnapshot(rocket)).players[0]!.own!.special).toEqual({
+      weapon: 'rocket',
+      mag: 1,
+      reserve: 2,
+    });
+  });
+
   it('tells "no special gun" from an empty one, and "no pickups present" decodes as absent', () => {
     const own = snap.players[0]!.own!;
     const withEmpty: Snapshot = {
       ...snap,
-      players: [{ ...snap.players[0]!, own: { ...own, special: { mag: 0, reserve: 0 } } }],
+      players: [
+        { ...snap.players[0]!, own: { ...own, special: { weapon: 'rocket', mag: 0, reserve: 0 } } },
+      ],
     };
     expect(decodeSnapshot(encodeSnapshot(withEmpty)).players[0]!.own!.special).toEqual({
+      weapon: 'rocket',
       mag: 0,
       reserve: 0,
     });
@@ -479,7 +532,7 @@ describe('Snapshot', () => {
       })),
       drops: Array.from({ length: 12 }, (_, i) => ({ ...snap.drops[0]!, id: i })),
     };
-    expect(encodeSnapshot(six).byteLength).toBeLessThan(450);
+    expect(encodeSnapshot(six).byteLength).toBeLessThan(460); // v13: +1 fx byte per player, +1 own
   });
 
   it('rejects bad class/weapon indexes', () => {
@@ -601,6 +654,14 @@ describe('JSON messages', () => {
         endsAtTick: 36190,
       },
       { t: 'event', kind: 'kill', killerId: 1, victimId: 2, weapon: 'melee', headshot: false },
+      {
+        t: 'event',
+        kind: 'kill',
+        killerId: 1,
+        victimId: 2,
+        weapon: 'flamethrower',
+        headshot: false,
+      },
       { t: 'event', kind: 'hitConfirm', targetId: 2, damage: 37.5, headshot: true, killed: false },
       { t: 'event', kind: 'damaged', fromDir: 1.2 },
       { t: 'event', kind: 'spawn', playerId: 3, pos: [1, 0, -2], yaw: 0.5 },

@@ -3,7 +3,7 @@
 // filters, exponential envelopes and pitch-swept sine thumps. Deterministic (seeded), pure, and
 // cheap: the whole set is about 4 s of samples.
 import type { WeaponId } from '@game/shared';
-import type { SoundId } from './logic';
+import type { LoopId, SoundId } from './logic';
 
 /** Small seeded PRNG (mulberry32), so every build of the sounds is identical. */
 export function rng(seed: number): () => number {
@@ -186,6 +186,16 @@ export const GUN_RECIPES: Record<WeaponId, GunRecipe> = {
     tail: { lp: 320, gain: 0.6, tau: 0.45 },
     drive: 2.4,
     peak: 1,
+  },
+  // Flamethrower ignition: a soft low "whump" of gas catching, no crack (the roar is a loop).
+  flamethrower: {
+    dur: 0.6,
+    crack: { hp: 600, gain: 0.15, tau: 0.01 },
+    body: { lp: 1200, gain: 0.9, tau: 0.14 },
+    thump: { f0: 85, f1: 38, gain: 0.9, tau: 0.12 },
+    tail: { lp: 300, gain: 0.35, tau: 0.18 },
+    drive: 1.6,
+    peak: 0.8,
   },
 };
 
@@ -407,6 +417,7 @@ export function synthAll(sr: number): Record<SoundId, Float32Array> {
     shot_pistol: synthGun('pistol', sr, 41),
     shot_shotgun: synthGun('shotgun', sr, 51),
     shot_rocket: synthGun('rocket', sr, 61),
+    shot_flamethrower: synthGun('flamethrower', sr, 71),
     step0: synthStep(0, sr),
     step1: synthStep(1, sr),
     step2: synthStep(2, sr),
@@ -424,4 +435,50 @@ export function synthAll(sr: number): Record<SoundId, Float32Array> {
     explosion: synthExplosion(sr),
     knifeHit: synthKnifeHit(sr),
   };
+}
+
+/**
+ * Flamethrower roar (s15), a seamless loop: a low rumble of burning gas, a softer hiss on top and
+ * sparse crackles, with a slow surge. Rendered a little longer than the loop and the overhang
+ * cross-faded into the start, so the last sample runs into the first with no click.
+ */
+export function synthFlameLoop(sr: number): Float32Array {
+  const n = Math.round(1.6 * sr);
+  const fade = Math.round(0.12 * sr);
+  const m = n + fade;
+  const raw = new Float32Array(m);
+  const rumble = lowpass(noise(m, 1100), 420, sr, 2);
+  const hiss = bandpass(noise(m, 1101), 1400, 5200, sr);
+  const r = rng(1102);
+  for (let i = 0; i < m; i++) {
+    // Surge: two slow wobbles whose periods divide the loop length, so they match at the seam.
+    const t = (i % n) / n;
+    const surge = 1 + 0.18 * Math.sin(2 * Math.PI * 3 * t) + 0.1 * Math.sin(2 * Math.PI * 7 * t);
+    raw[i] = (rumble[i]! * 9 + hiss[i]! * 0.9) * surge;
+  }
+  // Crackles: short decaying ticks of high noise.
+  const tick = highpass(noise(Math.round(0.006 * sr), 1103), 2500, sr);
+  for (let c = 0; c < 26; c++) {
+    const at = Math.floor(r() * (m - tick.length));
+    const g = 0.4 + r() * 0.6;
+    for (let k = 0; k < tick.length; k++)
+      raw[at + k] = raw[at + k]! + tick[k]! * g * Math.exp(-k / (0.0015 * sr));
+  }
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = raw[i]!;
+  for (let i = 0; i < fade; i++) {
+    const w = i / fade;
+    out[i] = raw[i]! * w + raw[n + i]! * (1 - w);
+  }
+  drive(out, 1.4);
+  let peak = 0;
+  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(out[i]!));
+  const k = peak > 0 ? 0.8 / peak : 0;
+  for (let i = 0; i < n; i++) out[i] = out[i]! * k;
+  return out;
+}
+
+/** Renders every looping sound at sample rate `sr`. */
+export function synthLoops(sr: number): Record<LoopId, Float32Array> {
+  return { flame: synthFlameLoop(sr) };
 }

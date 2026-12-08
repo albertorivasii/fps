@@ -1,6 +1,13 @@
 // The N <-> F seam (agreed with track N). N forwards server JSON messages and one LocalFrame per
 // render frame; F owns every screen and all lobby/scoreboard/kill-feed bookkeeping.
-import type { ClassId, MatchSettings, PlayerId, ServerJsonMessage, WeaponId } from '@game/shared';
+import type {
+  ClassId,
+  MatchSettings,
+  PlayerId,
+  ServerJsonMessage,
+  SpecialWeaponId,
+  WeaponId,
+} from '@game/shared';
 import type { InputSettings } from '../input/inputState';
 import type { RadarPing } from './radar';
 import type { PresetId } from '../render/presets';
@@ -39,8 +46,13 @@ export interface LocalFrame {
   reserve: number;
   pistolMag: number;
   pistolReserve: number;
-  /** Ammo of the Rocket Launcher in the special slot, or null/absent when the player has none. */
-  special?: { mag: number; reserve: number } | null;
+  /**
+   * The special-slot gun and its ammo (Rocket Launcher rockets, or the Flamethrower's fuel in `mag`),
+   * or null/absent when the player has none. `weapon` absent = the Rocket Launcher.
+   */
+  special?: { weapon?: SpecialWeaponId; mag: number; reserve: number } | null;
+  /** s15: on fire from a flamethrower (screen-edge orange tint). */
+  burning?: boolean;
   /** v11 throwables carried (absent = not known, e.g. the offline sandbox). */
   grenades?: number;
   knives?: number;

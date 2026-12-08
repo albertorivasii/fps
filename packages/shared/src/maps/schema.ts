@@ -1,5 +1,6 @@
 // Map JSON schema (doc 10). Contract shared by the map files, the validator, physics, and the renderer.
 // There is no implicit ground plane: floors are brushes.
+import type { SpecialWeaponId } from '../config/weapons';
 
 export type Vec3 = [number, number, number]; // meters, y is up
 export type Lane = 'long' | 'medium' | 'short';
@@ -35,8 +36,11 @@ export interface MapSpawn {
   lane: Lane;
 } // pos on the walking surface; yaw in degrees, 0 = facing -z
 export interface MapWeaponPickup {
-  /** The gun lying here: the Rocket Launcher (config `SPECIAL_WEAPON_IDS`; the Super Shotgun before s13). */
-  weapon: 'rocket';
+  /**
+   * The gun lying here: the Rocket Launcher or (s15) the Flamethrower (config `SPECIAL_WEAPON_IDS`;
+   * the Super Shotgun before s13).
+   */
+  weapon: SpecialWeaponId;
   pos: Vec3;
 } // pos on the walking surface. Never collides; the sim's world ignores it (server pickup logic only)
 /** A health pack (doc 09, D169). `pos` on the walking surface; never collides (server logic only). */

@@ -2,12 +2,22 @@
 // synthesized buffers, a master -> SFX bus with a limiter, and two fixed voice pools that are reused
 // for every sound: positional voices (gain -> HRTF panner) for other players and plain voices for
 // our own gun, steps and reloads. Buffer sources are one-shot by design in Web Audio, so each sound
-// makes one; the gain and panner nodes are never recreated.
+// makes one; the gain and panner nodes are never recreated. Looping sounds (s15, the flamethrower roar)
+// get their own short-lived source -> gain (-> panner) chain each, at most FLAME_AUDIO.maxLoops at once.
 import type { V3 } from '@game/shared';
 import { viewDir } from '@game/shared';
-import { MIN_AUDIBLE_GAIN, SOUND_IDS, VoiceLimiter, attenuation, busGain, distance } from './logic';
-import type { Falloff, SoundId } from './logic';
-import { synthAll } from './synth';
+import {
+  FLAME_AUDIO,
+  LOOP_IDS,
+  MIN_AUDIBLE_GAIN,
+  SOUND_IDS,
+  VoiceLimiter,
+  attenuation,
+  busGain,
+  distance,
+} from './logic';
+import type { Falloff, LoopId, SoundId } from './logic';
+import { synthAll, synthLoops } from './synth';
 
 /** Voices for positional (remote player) sounds. */
 export const POSITIONAL_VOICES = 10;
@@ -31,6 +41,17 @@ export interface SoundHandle {
   /** Stops it if it hasn't started yet; one already playing rings out. */
   cancelPending(): void;
 }
+
+/** A looping sound (s15): runs until `stop`. */
+export interface LoopHandle {
+  /** Moves a positional loop (no-op for a non-positional one). */
+  setPos(pos: V3): void;
+  /** Fades out over a few ms and frees it. Safe to call twice. */
+  stop(): void;
+}
+
+/** Loop fade in/out time (s), so starting and stopping never clicks. */
+const LOOP_FADE_SEC = 0.06;
 
 interface Voice {
   gain: GainNode;
@@ -58,6 +79,8 @@ function setParam(p: AudioParam | undefined, v: number): boolean {
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private buffers: Partial<Record<SoundId, AudioBuffer>> = {};
+  private loopBuffers: Partial<Record<LoopId, AudioBuffer>> = {};
+  private liveLoops = 0;
   private sfx: GainNode | null = null;
   private positional: Voice[] = [];
   private local: Voice[] = [];
@@ -106,6 +129,13 @@ export class AudioEngine {
       const buf = ctx.createBuffer(1, d.length, sr);
       buf.getChannelData(0).set(d);
       this.buffers[id] = buf;
+    }
+    const loops = synthLoops(sr);
+    for (const id of LOOP_IDS) {
+      const d = loops[id];
+      const buf = ctx.createBuffer(1, d.length, sr);
+      buf.getChannelData(0).set(d);
+      this.loopBuffers[id] = buf;
     }
     // Master gain -> soft limiter -> speakers, so a crowd of gunshots doesn't clip.
     const limiter = ctx.createDynamicsCompressor();
@@ -244,9 +274,84 @@ export class AudioEngine {
     };
   }
 
+  /**
+   * Starts a looping sound (s15). Positional when `o.pos` is given (an equal-power panner: cheaper
+   * than HRTF, and a roar needs no fine direction). Returns null when audio isn't running or
+   * FLAME_AUDIO.maxLoops are already playing.
+   */
+  loop(id: LoopId, o: { gain?: number; pos?: V3; falloff?: Falloff } = {}): LoopHandle | null {
+    const ctx = this.ctx;
+    const buf = this.loopBuffers[id];
+    const sfx = this.sfx;
+    if (!ctx || !buf || !sfx || ctx.state !== 'running') return null;
+    if (this.liveLoops >= FLAME_AUDIO.maxLoops) return null;
+    this.liveLoops++;
+    const now = ctx.currentTime;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(o.gain ?? 1, now + LOOP_FADE_SEC);
+    let panner: PannerNode | null = null;
+    if (o.pos) {
+      panner = ctx.createPanner();
+      panner.panningModel = 'equalpower';
+      const f: Falloff = o.falloff ?? { model: 'inverse', refM: 3 };
+      if (f.model === 'linear') {
+        panner.distanceModel = 'linear';
+        panner.refDistance = 1;
+        panner.maxDistance = f.maxM;
+      } else {
+        panner.distanceModel = 'inverse';
+        panner.refDistance = f.refM;
+        panner.maxDistance = 10000;
+      }
+      gain.connect(panner);
+      panner.connect(sfx);
+    } else gain.connect(sfx);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(gain);
+    // Start at a random point of the loop, so two flames side by side don't phase.
+    src.start(now, Math.random() * buf.duration);
+    const setPos = (p: V3) => {
+      if (!panner) return;
+      if (!setParam(panner.positionX, p.x)) panner.setPosition(p.x, p.y, p.z);
+      else {
+        setParam(panner.positionY, p.y);
+        setParam(panner.positionZ, p.z);
+      }
+    };
+    if (o.pos) setPos(o.pos);
+    let stopped = false;
+    return {
+      setPos,
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        this.liveLoops--;
+        const t = ctx.currentTime;
+        gain.gain.cancelScheduledValues(t);
+        gain.gain.setValueAtTime(gain.gain.value, t);
+        gain.gain.linearRampToValueAtTime(0, t + LOOP_FADE_SEC);
+        src.onended = () => {
+          src.disconnect();
+          gain.disconnect();
+          panner?.disconnect();
+        };
+        try {
+          src.stop(t + LOOP_FADE_SEC + 0.01);
+        } catch {
+          // already stopped
+        }
+      },
+    };
+  }
+
   dispose(): void {
     void this.ctx?.close().catch(() => {});
     this.ctx = null;
+    this.liveLoops = 0;
+    this.loopBuffers = {};
     this.buffers = {};
     this.positional = [];
     this.local = [];

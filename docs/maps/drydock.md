@@ -80,3 +80,6 @@ Render-only. Brush boxes, ladders, spawns, lanes and bounds are unchanged; `mapP
 
 ## Rocket Launcher pickup (was the Super Shotgun until D185)
 At `[-4.5, 0, 4.5]`: the yard alley beside the Yellow Stack, on the line between the crane gap and the loading door, overlooked by the stack-top platforms. The alley is 4.5 m wide, which makes this the least open of the three pickup spots; the crane gap (about `[-14, 0, 3.5]`) is more open but 14 m from the centre.
+
+## Flamethrower pickup (s15)
+At `[8.5, 0, 20.5]`: the warehouse yard by the office's back window, on the border of the medium and short lanes. It is 11 m from the nearest spawn, 21 m from the Rocket Launcher pad and 16 m from the nearest health pack, with two ways in.
