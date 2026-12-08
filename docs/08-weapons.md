@@ -11,12 +11,12 @@ Targets are 150 HP (50 shield + 100 health).
 | Role | Long | Medium | Short | Sidearm (all classes) |
 | Fire mode | Bolt (1 shot) | Full auto | Full auto | Semi auto |
 | Fire interval | 1.10 s | 100 ms (600 RPM) | 66.7 ms (900 RPM) | 150 ms max (400 RPM) |
-| Body damage | 250 | 34 (D168) | 40 (D161) | 30 |
+| Body damage | 250 | 38 (D190) | 40 (D161) | 30 |
 | Headshot multiplier | ×1.0 (already lethal) | ×1.5 | ×1.4 | ×1.5 |
 | Lower-body multiplier (below the chest) | ×0.5 (125: two shots) | ×1.0 | ×1.0 | ×1.0 |
 | Shots to kill (body / head) | 1 / 1 (below the chest 2) | 5 / 3 (5 body at every range) | 4 / 3 | 5 / 4 |
 | TTK at full damage (body / head) | instant | 400 / 200 ms | 200 / 133 ms | 600 / 450 ms |
-| Damage falloff | none | 100% to 30 m → 90% at 60 m (D168; D167 85%, was 70%) | 100% to 10 m → 50% at 22 m (D168; was 55% at 25 m) | 100% to 15 m → 60% at 35 m |
+| Damage falloff | none | 100% to 40 m → 85% at 70 m (D190; D168 30 → 60 m at 90%) | 100% to 12 m → 60% at 25 m (D190; D168 10 → 22 m at 50%) | 100% to 15 m → 60% at 35 m |
 | Magazine | 5 | 30 | 32 | 12 |
 | Spare mags at spawn | 3 (15) | 3 (90) | 3 (96) | 3 (36) |
 | Reload time | 2.8 s | 2.3 s | 1.9 s (works while sprinting) | 1.5 s |
@@ -28,7 +28,7 @@ Targets are 150 HP (50 shield + 100 health).
 | Recoil side wobble per shot (max) | 0.5° | 0.04° | 0.07° | 0.3° |
 | Move speed × | 0.92 | 1.00 | 1.05 | 1.05 |
 
-**Design check (D168):** the AR takes 5 body shots at every range (400 ms) and 3 head shots to 30 m (200 ms). The SMG kills in 4 body shots to 11 m (200 ms), 5 to 18 m (267 ms), 6 at 19 m; it ties the AR at 20 m and loses from 22 m, where it needs 8 (467 ms). The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.4 s ADS lose to anyone who closes the distance.
+**Design check (D190):** the AR takes 4 body shots (300 ms) to 42 m and 5 beyond, and 3 head shots (200 ms). The SMG kills in 4 body shots to 14 m (200 ms), 5 to 20 m (267 ms), 6 to 24 m (333 ms) and 7 beyond (400 ms): it wins inside 20 m, the AR from 21 m, and past 42 m (longer than any lane) they tie on paper while the SMG's spread loses. The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.4 s ADS lose to anyone who closes the distance.
 
 ## Melee
 - **100 damage**: it breaks a full 50 shield and takes 50 health with it. No headshot multiplier. Two hits kill a full-HP player, and one hit kills anyone who has lost 50 HP.
@@ -92,19 +92,19 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 |---|---|---|---|---|---|
 | Sniper | 5–30 m | chest / head | 1 shot | instant (after the 0.4 s ADS) | instant |
 | Sniper | 50 m | chest / head | 1 shot | instant / 1.10 (4.40) | same |
-| AR | 5 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 0.20 |
-| AR | 15 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 0.20 |
-| AR | 30 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.40 / 5.32 |
-| AR | 50 m | body / head | 0.40 / 0.30 | 0.40 / 0.30 | 0.40 (5.32) / no kill |
+| AR | 5 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 / 0.20 |
+| AR | 15 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 / 0.20 |
+| AR | 30 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 (0.40) / 5.32 |
+| AR | 50 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | 0.30 (5.32) / no kill |
 | SMG | 5 m | body / head | 0.20 / 0.13 | 0.20 / 0.13 | 0.20 / 0.13 |
-| SMG | 15 m | body / head | 0.27 / 0.20 | 0.27 / 0.20 | 0.27 / 0.20 (3.98) |
-| SMG | 30 m | body / head | 0.47 / 0.33 | 0.47 / 0.33 | 0.47 (4.05) / 7.97 (no kill) |
-| SMG | 50 m | body / head | 0.47 / 0.33 | 0.47 / 0.73 (1.27) | 4.12 (7.97) / no kill |
+| SMG | 15 m | body / head | 0.27 / 0.13 | 0.27 / 0.13 | 0.27 / 0.13 (0.20) |
+| SMG | 30 m | body / head | 0.40 / 0.27 | 0.40 / 0.27 | 0.47 (3.98) / 4.05 (8.17) |
+| SMG | 50 m | body / head | 0.40 / 0.27 | 0.40 / 0.67 (1.13) | 4.05 (4.18) / no kill |
 | Pistol | 5–15 m | body / head | 0.60 / 0.45 | 0.60 / 0.45 | same |
 | Pistol | 30 m | body / head | 1.05 / 0.60 | 1.05 / 3.17 (4.82) | same |
 | Pistol | 50 m | body / head | 1.20 / 0.75 | 3.17 (3.77) / 4.52 (no kill) | same |
 
-Re-measured after D168 (AR 34 with a 90% falloff floor, SMG 40 falling to 50% at 22 m; 2026-12-07).
+Re-measured after D190 (AR 38 falling to 85% at 70 m from 40 m, SMG 40 falling to 60% at 25 m from 12 m; 2026-12-08).
 
 **What changed with the accuracy pass (2026-12-04):** with perfect control the AR and SMG now kill at the ideal time at every range except SMG headshots at 50 m; range is limited by damage falloff, not by spread. With no control, a first body kill on a standing 150 HP target still works to about 30 m with the AR (6 shots is only 1.2° of climb) and about 15 m with the SMG; past that, and on any longer spray, the climb leaves the target.
 
@@ -189,7 +189,7 @@ The map pickup in the third **special** slot (key `3`, joins the Q cycle), repla
 **The rocket** is a server-simulated projectile (the throwables system, kind `rocket` on the wire since protocol v12): launched from the eye along the aim at **35 m/s**, no gravity and no inherited velocity, swept every 60 Hz tick against the map and the current hitboxes grown by 0.15 m (no lag compensation, like throwables; never the shooter). It explodes on the first wall, floor or player it touches, or in the air after **3 s**.
 
 - **Direct hit:** the player it touches takes **150** (a kill from a full 150 HP) **plus** the splash, as one hit.
-- **Splash:** radius **4.5 m**, **120** within 1 m, linear to **15** at 4.5 m, measured to the nearest point of the body core like the grenade. Same occlusion rule as the grenade: no damage only when both the body-centre and head lines are blocked.
+- **Splash** (D191; was 120 within 1 m → 15 at 4.5 m): radius **5 m**, **150** (a full-HP kill) within 1.5 m, linear to **60** at 5 m, measured to the nearest point of the body core like the grenade. Same occlusion rule as the grenade: no damage only when both the body-centre and head lines are blocked.
 - **Self-damage:** the shooter takes **50%** of the splash they are in (a rocket at your own feet: 60). A self-kill is a death with no credit. No knockback (no rocket jumping).
 - Kill feed `Killer [Rocket] Victim` (kill weapon `rocket`). A rocket is one shot fired, and one hit if it hurts anyone but the shooter.
 

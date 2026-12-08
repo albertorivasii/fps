@@ -84,10 +84,11 @@ export const ROCKET = {
   /** The player the rocket hits directly takes this on top of the splash (150 = a full-HP kill). */
   directDamage: 150,
   /** Splash: `maxDamage` within `innerRadiusM`, linear to `minDamage` at `radiusM`, none beyond. */
-  radiusM: 4.5,
-  innerRadiusM: 1,
-  maxDamage: 120,
-  minDamage: 15,
+  // D191 (D185: 120 within 1 m -> 15 at 4.5 m): a near miss now kills, the edge still hurts.
+  radiusM: 5,
+  innerRadiusM: 1.5,
+  maxDamage: 150,
+  minDamage: 60,
   /** The shooter takes this fraction of the splash they are caught in. */
   selfDamageMult: 0.5,
   /** Client: explosion flash length and camera-shake range (same look as the grenade). */

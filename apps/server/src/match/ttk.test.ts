@@ -195,10 +195,11 @@ describe('Q12 time-to-kill (measured)', () => {
     for (const c of checks) c();
     // The sniper is a one-shot body kill at every range (doc 08).
     for (const dist of RANGES) expect(theoreticalTtk('sniper', dist, 'body').shots).toBe(1);
-    // D168: AR 5 body at every range (400 ms), 3 head to 30 m; SMG 4 body / 3 head inside 10 m.
+    // D190: AR 4 body (300 ms) to 42 m, then 5; 3 head to 30 m; SMG 4 body / 3 head inside 14 m.
     for (const dist of RANGES) {
-      expect(theoreticalTtk('ar', dist, 'body').shots).toBe(5);
-      expect(theoreticalTtk('ar', dist, 'body').sec).toBeCloseTo(0.4, 9);
+      const ar = theoreticalTtk('ar', dist, 'body');
+      expect(ar.shots).toBe(dist <= 42 ? 4 : 5);
+      expect(ar.sec).toBeCloseTo(dist <= 42 ? 0.3 : 0.4, 9);
     }
     for (const dist of [5, 15, 30]) expect(theoreticalTtk('ar', dist, 'head').shots).toBe(3);
     expect(theoreticalTtk('smg', 5, 'body').shots).toBe(4);
@@ -209,9 +210,12 @@ describe('Q12 time-to-kill (measured)', () => {
       expect(theoreticalTtk('smg', dist, 'body').sec).toBeLessThan(
         theoreticalTtk('ar', dist, 'body').sec,
       );
-    for (const dist of [30, 50])
-      expect(theoreticalTtk('ar', dist, 'body').sec).toBeLessThan(
-        theoreticalTtk('smg', dist, 'body').sec,
-      );
+    // D190: the AR wins from 21 m; past 42 m they tie on paper (the SMG's spread loses there).
+    expect(theoreticalTtk('ar', 30, 'body').sec).toBeLessThan(
+      theoreticalTtk('smg', 30, 'body').sec,
+    );
+    expect(theoreticalTtk('ar', 50, 'body').sec).toBeLessThanOrEqual(
+      theoreticalTtk('smg', 50, 'body').sec + 1e-9,
+    );
   }, 120_000);
 });

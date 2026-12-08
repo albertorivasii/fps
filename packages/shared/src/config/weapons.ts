@@ -147,10 +147,10 @@ export const WEAPONS = {
     role: 'medium',
     fireMode: 'auto',
     fireIntervalSec: 0.1, // 600 RPM
-    wallMultiplier: 0.8, // s14: 27 through one wall
-    bodyDamage: 34, // D168 (D167 45, D161 50, D147 30): 5 body / 3 head (51) on 150 HP at any range
+    wallMultiplier: 0.8, // s14: 30 through one wall (D190)
+    bodyDamage: 38, // D190 (D168 34, D167 45, D161 50): 4 body (300 ms) to ~42 m, 3 head (57)
     headMultiplier: 1.5,
-    falloff: { startM: 30, endM: 60, minMult: 0.9 }, // D168 (D167 0.85, was 0.7): 30.6 floor keeps 5 shots
+    falloff: { startM: 40, endM: 70, minMult: 0.85 }, // D190 (D168 30 -> 60 m, 0.9): 4 body to ~42 m, 5 beyond
     magSize: 30,
     spareMags: 3,
     reloadSec: 2.3,
@@ -175,7 +175,7 @@ export const WEAPONS = {
     wallMultiplier: 0.5, // s14: 20 through one wall
     bodyDamage: 40, // S9 (was 27, D147): 4 body / 3 head (56) on 150 HP; 4 body to ~12 m
     headMultiplier: 1.4,
-    falloff: { startM: 10, endM: 22, minMult: 0.5 }, // D168 (was 10 -> 25 m, 0.55): AR wins from 22 m
+    falloff: { startM: 12, endM: 25, minMult: 0.6 }, // D190 (D168 10 -> 22 m, 0.5): 5 body to ~20 m, AR wins from ~20 m
     magSize: 32,
     spareMags: 3,
     reloadSec: 1.9,
