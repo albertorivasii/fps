@@ -105,11 +105,16 @@ describe('hitscan', () => {
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 10) });
     // AR 34 (D168): all into the shield, health untouched.
-    expect(b.p.state.shield).toBe(HEALTH.maxShield - 34);
+    expect(b.p.state.shield).toBe(HEALTH.maxShield - WEAPONS.ar.bodyDamage);
     expect(b.p.state.health).toBe(HEALTH.maxHealth);
     const hc = a.conn.events('hitConfirm');
     expect(hc).toHaveLength(1);
-    expect(hc[0]).toMatchObject({ targetId: b.p.id, damage: 34, headshot: false, killed: false });
+    expect(hc[0]).toMatchObject({
+      targetId: b.p.id,
+      damage: WEAPONS.ar.bodyDamage,
+      headshot: false,
+      killed: false,
+    });
     const dmg = b.conn.events('damaged');
     expect(dmg).toHaveLength(1);
     // Source is toward +z from the victim: yaw pi (or -pi).
@@ -117,7 +122,7 @@ describe('hitscan', () => {
     expect(h.combat.stats(a.p.id)).toMatchObject({
       shotsFired: 1,
       shotsHit: 1,
-      damageDealt: 34,
+      damageDealt: WEAPONS.ar.bodyDamage,
       headshots: 0,
     });
   });
@@ -131,7 +136,9 @@ describe('hitscan', () => {
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.62, 10) });
     // 34 x 1.5 = 51: the shield's 50 and 1 health.
     expect(b.p.state.shield).toBe(0);
-    expect(b.p.state.health).toBeCloseTo(TOTAL_HP - 51);
+    expect(b.p.state.health).toBeCloseTo(
+      TOTAL_HP - WEAPONS.ar.bodyDamage * WEAPONS.ar.headMultiplier,
+    );
     expect(a.conn.events('hitConfirm')[0]?.headshot).toBe(true);
     expect(h.combat.stats(a.p.id)?.headshots).toBe(1);
   });
@@ -207,8 +214,8 @@ describe('hitscan', () => {
     tick(h);
     aim(a.p);
     tick(h, a.p, { buttons: Button.Fire | Button.Ads, pitch: pitchTo(1.0, 34) });
-    // SMG: 100% to 10 m, 50% at 22 m and beyond (D168). 34 m minus the body radius is past 22 m.
-    expect(b.p.state.shield).toBeCloseTo(HEALTH.maxShield - 40 * 0.5);
+    // SMG: 100% to 12 m, 60% at 25 m and beyond (D190). 34 m minus the body radius is past 25 m.
+    expect(b.p.state.shield).toBeCloseTo(HEALTH.maxShield - 40 * 0.6);
   });
 });
 

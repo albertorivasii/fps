@@ -57,12 +57,12 @@ function run(m: ProjectileManager, players: PlayerState[], from: number, to: num
 }
 
 describe('rocket splash numbers', () => {
-  it('is 120 to 1 m, linear to 15 at 4.5 m, none past it', () => {
-    expect(rocketSplashDamage(0)).toBe(120);
-    expect(rocketSplashDamage(1)).toBe(120);
-    expect(rocketSplashDamage(2.75)).toBeCloseTo(67.5, 9);
-    expect(rocketSplashDamage(4.5)).toBeCloseTo(15, 9);
-    expect(rocketSplashDamage(4.51)).toBe(0);
+  it('is 150 (a kill) to 1.5 m, linear to 60 at 5 m, none past it (D191)', () => {
+    expect(rocketSplashDamage(0)).toBe(150);
+    expect(rocketSplashDamage(1.5)).toBe(150);
+    expect(rocketSplashDamage(3.25)).toBeCloseTo(105, 9);
+    expect(rocketSplashDamage(5)).toBeCloseTo(60, 9);
+    expect(rocketSplashDamage(5.01)).toBe(0);
   });
 
   it('falls off monotonically', () => {
@@ -101,10 +101,10 @@ describe('rocket flight (server)', () => {
     // 4.5 m at 35 m/s: about 8 ticks.
     expect(evs[0]!.tick).toBeGreaterThanOrEqual(7);
     expect(evs[0]!.tick).toBeLessThanOrEqual(8);
-    // The shooter, 4.45 m from the blast, is at the edge of the splash: half of about 15.
+    // The shooter, about 4.45 m from the blast, is near the edge of the splash: half of about 70 (D191).
     expect(ev.hits.map((h) => h.id)).toEqual([1]);
     expect(ev.hits[0]!.damage).toBeCloseTo(rocketSplashDamage(ev.hits[0]!.dist) / 2, 9);
-    expect(ev.hits[0]!.damage).toBeLessThan(10);
+    expect(ev.hits[0]!.damage).toBeLessThan(40);
     const snap = m.snapshot();
     expect(snap).toHaveLength(1);
     expect(snap[0]).toMatchObject({ kind: 'rocket', ended: true, stuck: false });
@@ -147,10 +147,10 @@ describe('rocket blast hits', () => {
     const far = player(5, { x: -13, y: 0, z: 1 });
     const hits = rocketBlastHits(world, center, [hidden, near, mid, far], 99, null);
     expect(hits.map((h) => h.id)).toEqual([3, 4]);
-    expect(hits[0]!.damage).toBe(120);
+    expect(hits[0]!.damage).toBe(150);
     expect(hits[1]!.damage).toBeCloseTo(rocketSplashDamage(hits[1]!.dist), 9);
-    expect(hits[1]!.damage).toBeGreaterThan(15);
-    expect(hits[1]!.damage).toBeLessThan(120);
+    expect(hits[1]!.damage).toBeGreaterThan(60);
+    expect(hits[1]!.damage).toBeLessThan(150);
   });
 
   it('a wall low enough to see the head over still lets the splash through', () => {
@@ -166,8 +166,8 @@ describe('rocket blast hits', () => {
     const other = player(2, { x: -0.5, y: 0, z: 0 });
     const hits = rocketBlastHits(world, center, [owner, other], 1, 2);
     const byId = new Map(hits.map((h) => [h.id, h.damage]));
-    expect(byId.get(1)).toBe(60);
-    expect(byId.get(2)).toBe(150 + 120);
+    expect(byId.get(1)).toBe(75);
+    expect(byId.get(2)).toBe(150 + 150);
   });
 });
 
