@@ -2,7 +2,7 @@
 // and the market can be walked both ways, and it is a dog-leg, not a window between the lanes.
 // (Spawns are covered for every registered map by sim/maps.sim.test.ts.)
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BODY } from '../config/player';
+import { BODY, HITBOX } from '../config/player';
 import { createWorld, disposePhysicsWorld, initPhysics, lineOfSight } from '../sim/physics';
 import type { PhysicsWorld } from '../sim/physics';
 import { stepPlayer } from '../sim/player';
@@ -89,5 +89,18 @@ describe('desert-outpost in the sim', () => {
     // Straight through the opening at eye height, the standing fragment stops the line.
     expect(lineOfSight(w, { x: -17, y: -0.4 + eye, z: 0 }, { x: -9, y: eye, z: 0 })).toBe(false);
     disposePhysicsWorld(w);
+  });
+});
+
+describe('desert-outpost mudbrick roof parapets (s16)', () => {
+  it('cover a standing player on the roof at least to mid-chest', () => {
+    const roofTop = 3.5;
+    const midChest = (HITBOX.stand.chestBottom + HITBOX.stand.bodyTop) / 2; // ~1.29 m
+    const parapets = maps['desert-outpost'].brushes.filter((b) => b.tags?.includes('parapet'));
+    expect(parapets.length).toBeGreaterThanOrEqual(3);
+    for (const b of parapets) {
+      expect(b.min[1]).toBe(roofTop);
+      expect(b.max[1] - roofTop).toBeGreaterThanOrEqual(midChest);
+    }
   });
 });

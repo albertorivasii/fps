@@ -104,10 +104,11 @@ describe('map dressing is render-only', () => {
   // desert-outpost history: 94438d2c as track G built it; 81b3d179 after the two deliberate gameplay
   // fixes (midfield collapsed-wall connector opened as a dog-leg; the well's solid board replaced by
   // two posts and a beam); ab234aeb after two spawns that faced a wall within 4 m were re-aimed (yaw
-  // only, positions unchanged). Downtown is as its map track left it, before any props. drydock:
+  // only, positions unchanged); 9d1fe236 after the mudbrick roof parapets were raised 0.9 -> 1.35 m
+  // to cover a standing player to mid-chest (s16). Downtown is as its map track left it, before any props. drydock:
   // 58f75e53 as track G built it; d43b69f2 after two vaultable windows were cut into the office (s12).
   it.each([
-    ['desert-outpost', 'ab234aeb'],
+    ['desert-outpost', '9d1fe236'],
     ['downtown-crossroads', '31d260ec'],
     ['drydock', 'd43b69f2'],
   ] as const)('pins the collision, ladders, spawns and lanes of %s', (id, pinned) => {
