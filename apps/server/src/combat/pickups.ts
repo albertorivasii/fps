@@ -1,4 +1,5 @@
-// Map weapon pickups (doc 09): the Rocket Launcher (s13; the Super Shotgun before) lying at a fixed point of the map, arena style.
+// Map weapon pickups (doc 09): the Rocket Launcher (s13; the Super Shotgun before) and the
+// Flamethrower (s15) lying at fixed points of the map, arena style.
 // Server-authoritative. Clients see which pickups are on their pad through `Snapshot.pickups`.
 import { PICKUPS, fullSpecialAmmo, giveSpecialAmmo, secToTicks } from '@game/shared';
 import type { MapData, MapWeaponPickup, PlayerState } from '@game/shared';
@@ -52,8 +53,9 @@ export class WeaponPickups {
 
   /**
    * One tick of walk-over pickups on `map`. A living player inside the pickup radius takes it if it
-   * does anything for them (no special gun yet, or one below full; see `giveSpecialAmmo`); a full
-   * player leaves it lying there. Taken → back exactly `respawnSec` later, counted from this tick.
+   * does anything for them (no special gun yet, a different one, which it replaces, or the same one
+   * below full; see `giveSpecialAmmo`); a player with the same gun full leaves it lying there.
+   * Taken → back exactly `respawnSec` later, counted from this tick.
    */
   update(map: MapData, players: Iterable<PlayerState>, tick: number): PickupTaken[] {
     if (map !== this.map) this.reset(map);
@@ -70,7 +72,7 @@ export class WeaponPickups {
           Math.abs(p.pos.y - y) > PICKUPS.heightM
         )
           return;
-        if (giveSpecialAmmo(p, fullSpecialAmmo(), tick) <= 0) return;
+        if (giveSpecialAmmo(p, fullSpecialAmmo(spot.weapon), tick) <= 0) return;
         this.availableAt[i] = tick + pickupRespawnTicks(spot.weapon);
         taken.push({ playerId: p.id, index: i, weapon: spot.weapon });
       });
