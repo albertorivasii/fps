@@ -128,19 +128,28 @@ export function blastHits(
   return out.sort((a, b) => a.dist - b.dist);
 }
 
-/** Blast centre to a player's core (body bottom to head centre), and whether the map hides them. */
+/**
+ * Rocket blast centre to the surface of a player's body (core segment minus the body radius, so a
+ * blast at their toes is ~0 m, not the 0.3+ m to their core), and whether the map hides them. A
+ * rocket that lands on a step or a ledge face below someone's feet must still reach them: the
+ * blast also looks from `ROCKET.losLiftM` above the impact and at their feet (D202).
+ */
 function blastReach(world: PhysicsWorld, center: V3, p: PlayerState) {
   const hb = hitboxesOf(p);
-  const dist = Math.sqrt(pointSegmentDistSq(center, hb.bodyA, hb.headCenter));
+  const core = Math.sqrt(pointSegmentDistSq(center, hb.bodyA, hb.headCenter));
+  const dist = Math.max(0, core - hb.bodyRadius);
+  const lifted = { x: center.x, y: center.y + ROCKET.losLiftM, z: center.z };
+  const feet = { x: p.pos.x, y: p.pos.y + 0.1, z: p.pos.z };
+  const targets = [mid(hb.bodyA, hb.bodyB), hb.headCenter, feet];
   const hidden = () =>
-    !lineOfSight(world, center, mid(hb.bodyA, hb.bodyB)) &&
-    !lineOfSight(world, center, hb.headCenter);
+    !targets.some((t) => lineOfSight(world, center, t)) &&
+    !(lineOfSight(world, center, lifted) && targets.some((t) => lineOfSight(world, lifted, t)));
   return { dist, hidden };
 }
 
 /**
  * Who a rocket exploding at `center` hurts. Splash: every living player whose core is within
- * ROCKET.radiusM and not hidden from the blast (same rule as the grenade), `rocketSplashDamage`;
+ * ROCKET.radiusM of their body surface and not hidden from the blast (`blastReach`), `rocketSplashDamage`;
  * the shooter takes ROCKET.selfDamageMult of it. `directId`, the player the rocket hit, takes
  * ROCKET.directDamage on top of the splash (summed into one hit).
  */

@@ -83,12 +83,18 @@ export const ROCKET = {
   maxFlightSec: 3,
   /** The player the rocket hits directly takes this on top of the splash (150 = a full-HP kill). */
   directDamage: 150,
-  /** Splash: `maxDamage` within `innerRadiusM`, linear to `minDamage` at `radiusM`, none beyond. */
-  // D191 (D185: 120 within 1 m -> 15 at 4.5 m): a near miss now kills, the edge still hurts.
-  radiusM: 5,
-  innerRadiusM: 1.5,
-  maxDamage: 150,
-  minDamage: 60,
+  /**
+   * Splash: `maxDamage` within `innerRadiusM`, linear to `minDamage` at `radiusM`, none beyond.
+   * Distances are to the victim's body surface, not its core (D202).
+   */
+  // D202 (D191: 150 within 1.5 m of the core -> 60 at 5 m): a hit at someone's feet, or a step
+  // short of them, always kills; 1.8 m of near miss still kills a full-HP player.
+  radiusM: 5.5,
+  innerRadiusM: 2,
+  maxDamage: 175,
+  minDamage: 75,
+  /** The blast also checks line of sight from this far above the impact (floor / step hits). */
+  losLiftM: 0.5,
   /** The shooter takes this fraction of the splash they are caught in. */
   selfDamageMult: 0.5,
   /** Client: explosion flash length and camera-shake range (same look as the grenade). */

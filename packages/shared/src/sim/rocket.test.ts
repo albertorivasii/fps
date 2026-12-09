@@ -78,10 +78,10 @@ describe('Rocket Launcher config', () => {
     expect(ROCKET.gravityMult).toBe(0);
     expect(ROCKET.maxFlightSec).toBe(3);
     expect(ROCKET.directDamage).toBe(150);
-    expect(ROCKET.radiusM).toBe(5);
-    expect(ROCKET.innerRadiusM).toBe(1.5);
-    expect(ROCKET.maxDamage).toBe(150);
-    expect(ROCKET.minDamage).toBe(60);
+    expect(ROCKET.radiusM).toBe(5.5);
+    expect(ROCKET.innerRadiusM).toBe(2);
+    expect(ROCKET.maxDamage).toBe(175);
+    expect(ROCKET.minDamage).toBe(75);
     expect(ROCKET.selfDamageMult).toBe(0.5);
   });
 
