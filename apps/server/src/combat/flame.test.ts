@@ -138,11 +138,11 @@ describe('flame cone (unit)', () => {
     disposePhysicsWorld(w);
   });
 
-  it('damage per tick: 4 at the muzzle, linear to 2 (50%) at 8 m', () => {
-    expect(flameDamageAt(0)).toBe(4);
-    expect(flameDamageAt(4)).toBe(3);
-    expect(flameDamageAt(8)).toBe(2);
-    expect(flameDamageAt(20)).toBe(2);
+  it('damage per tick: 6 at the muzzle, linear to 3 (50%) at 8 m (s18)', () => {
+    expect(flameDamageAt(0)).toBe(6);
+    expect(flameDamageAt(4)).toBe(4.5);
+    expect(flameDamageAt(8)).toBe(3);
+    expect(flameDamageAt(20)).toBe(3);
   });
 });
 
@@ -154,14 +154,14 @@ describe('afterburn (unit)', () => {
     return out;
   };
 
-  it('10 damage every 0.25 s for 2 s: 8 ticks after ignition, then out', () => {
-    expect(AFTERBURN_INTERVAL_TICKS).toBe(15);
-    expect(AFTERBURN_TICKS).toBe(120);
+  it('4 damage every 0.5 s for 1.5 s: 3 ticks after ignition, then out (s18)', () => {
+    expect(AFTERBURN_INTERVAL_TICKS).toBe(30);
+    expect(AFTERBURN_TICKS).toBe(90);
     const s = victim();
     ignite(s, 1, 100);
     const ticks = dueTicks(s, 100, 400);
-    expect(ticks).toEqual([115, 130, 145, 160, 175, 190, 205, 220]);
-    expect(ticks.length * FLAME.afterburnDamage).toBe(80);
+    expect(ticks).toEqual([130, 160, 190]);
+    expect(ticks.length * FLAME.afterburnDamage).toBe(12);
     expect(s.burn).toBeNull();
   });
 
@@ -173,7 +173,7 @@ describe('afterburn (unit)', () => {
     ignite(s, 3, 160); // and again on the same tick: no extra damage
     expect(s.burn!.ownerId).toBe(3);
     const ticks = dueTicks(s, 160, 400);
-    expect(ticks).toEqual([160, 175, 190, 205, 220, 235, 250, 265, 280]);
+    expect(ticks).toEqual([160, 190, 220, 250]);
   });
 
   it('a dead player stops burning', () => {
@@ -199,8 +199,8 @@ describe('flamethrower through the room', () => {
     expect(before - hp(B.p.state)).toBeCloseTo(flameDamageAt(dist), 5);
     expect(B.p.state.burn).toMatchObject({ ownerId: A.p.id });
     for (let i = 1; i < 30; i++) tick(h, A.p, Button.Fire); // 0.5 s of flame
-    // 30 flame ticks + 1 afterburn tick (at +15; the one at +30 is the next tick).
-    const expected = 30 * flameDamageAt(dist) + FLAME.afterburnDamage;
+    // 30 flame ticks and no afterburn yet (its first tick is at +30, the next tick).
+    const expected = 30 * flameDamageAt(dist);
     expect(before - hp(B.p.state)).toBeCloseTo(expected, 3);
     expect(A.p.state.weapon.specialAmmo!.mag).toBe(90);
     // Bounded events: about one per 0.1 s, not 30.
@@ -246,7 +246,7 @@ describe('flamethrower through the room', () => {
     tick(h, A.p, Button.Fire);
     expect(B.p.state.burn).not.toBeNull();
     B.p.state.shield = 0;
-    B.p.state.health = 5;
+    B.p.state.health = FLAME.afterburnDamage - 1;
     for (let i = 0; i < AFTERBURN_INTERVAL_TICKS + 1; i++) tick(h);
     expect(B.p.state.alive).toBe(false);
     expect(h.kills).toEqual([

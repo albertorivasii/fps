@@ -148,7 +148,7 @@ export interface OwnPlayerExtras {
   knives: number;
   /** v15: jetpack fuel in ticks of thrust (`PlayerState.jetFuel`, u8; full = `JET_FUEL_TICKS`). */
   jetFuel: number;
-  /** v15: ticks left of the current jetpack burst (`PlayerState.jetTicks`, u8; 0 = not thrusting). */
+  /** v15: ticks the jetpack thrust has been held (`PlayerState.jetTicks`, u8; 0 = not thrusting). */
   jetTicks: number;
   /** v15: steps before fuel starts refilling (`PlayerState.jetDelayTicks`, u8). */
   jetDelayTicks: number;

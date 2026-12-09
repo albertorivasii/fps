@@ -23,6 +23,7 @@ import {
   hasButton,
   heldWeapon,
   isFlaming,
+  isJetting,
   isVaulting,
   raycastWorld,
   secToTicks,
@@ -38,7 +39,7 @@ import { InputState, RecoilView, attachInput, createPointerLock } from '../../in
 import { setupEnvironment } from '../environment';
 import { FirstPersonCamera, zoomLookScale } from '../fpCamera';
 import { FpsCounter } from '../fpsCounter';
-import { FlameEffects } from '../flames';
+import { FlameEffects, defaultNozzle, ownStreamEmitter } from '../flames';
 import { buildMap } from '../mapBuilder';
 import { MaterialLibrary } from '../materials';
 import { PickupsView } from '../pickupsView';
@@ -263,7 +264,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         if (!weaponStats(shot.weapon).flame) audio.localShot(shot.weapon);
       if (res.reloadStarted) audio.localReloadStart(heldWeapon(player));
       if (res.melee) audio.localMelee();
-      if (player.jetTicks > prev.jetTicks) audio.localJet(); // s17 jetpack burst
+      audio.localJetting(isJetting(player)); // s18 jetpack thrust loop
       recoil.step(player, input);
       if (player.pos.y < built.aabb.min.y - 20) respawn(); // fell out of the map
       (map.weaponPickups ?? []).forEach((p, i) => {
@@ -326,22 +327,9 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
           },
     );
     if (player.weapon.reloadEndTick === null) audio.localReloadCancel();
-    // Our own flamethrower (s15): stream from just under the eye, stopped by the first wall.
+    // Our own flamethrower (s15): see below, after the viewmodel is posed.
     const flaming = !noclip && isFlaming(player, tick - 1);
     audio.localFlaming(flaming);
-    if (flaming) {
-      const dir = viewDir(look.yaw, look.pitch);
-      const eye = fp.camera.position;
-      const origin = {
-        x: eye.x + dir.x * 0.55 + Math.cos(look.yaw) * 0.12,
-        y: eye.y + dir.y * 0.55 - 0.18,
-        z: eye.z + dir.z * 0.55 - Math.sin(look.yaw) * 0.12,
-      };
-      const hit = raycastWorld(physics, origin, dir, FLAME.rangeM);
-      flames.update(dt, [
-        { key: 'me', kind: 'stream', origin, dir, maxDist: hit ? hit.dist : FLAME.rangeM },
-      ]);
-    } else flames.update(dt, []);
     input.setLookScale(
       zoomLookScale(fp.fovSetting, fp.effectiveZoom(adsT, zoom)) *
         (adsT > 0 ? 1 + (input.currentSettings.adsSensitivityMult - 1) * adsT : 1),
@@ -372,10 +360,20 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         shotIndex: player.weapon.shotIndex,
         reloading: player.weapon.reloadEndTick !== null,
         meleeReadyTick: player.weapon.meleeReadyTick,
+        flaming,
       },
       sunDirView,
       dt,
     );
+    // s18: our stream leaves the first-person nozzle and stops at the first wall (or FLAME.rangeM).
+    if (flaming) {
+      const dir = viewDir(look.yaw, look.pitch);
+      const c = fp.camera.position;
+      const eye = { x: c.x, y: c.y, z: c.z };
+      const nozzle = viewmodel.muzzleWorld(fp.camera) ?? defaultNozzle(eye, look.yaw, dir);
+      const hit = raycastWorld(physics, eye, dir, FLAME.rangeM);
+      flames.update(dt, [ownStreamEmitter('me', eye, dir, nozzle, hit ? hit.dist : FLAME.rangeM)]);
+    } else flames.update(dt, []);
 
     avatars.update(dt);
     pickups.sync(

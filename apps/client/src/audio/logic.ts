@@ -49,10 +49,11 @@ export const FOOTSTEP = {
 } as const;
 
 /**
- * Jetpack burst (s17): one thrust sound per burst (our own: each burst start or restart, from
- * prediction; others: the rising edge of their `jetting` bit), heard to about 25 m.
+ * Jetpack (s18): an ignition pop (`jet`) and the held thrust loop (`jet` loop) while thrust is on;
+ * the loop fades out when it stops. Ours from prediction, others' from their `jetting` bit
+ * (rising edge starts, falling edge stops), positional from `refM`.
  */
-export const JET_AUDIO = { localGain: 0.45, remoteGain: 0.9, refM: 4 } as const;
+export const JET_AUDIO = { localGain: 0.4, remoteGain: 0.85, refM: 4 } as const;
 
 /** Slide scrape: played once when a slide starts (no wire bit: remote slides are inferred). */
 export const SLIDE_AUDIO = {
@@ -194,11 +195,11 @@ export type SoundId = (typeof SOUND_IDS)[number];
  * Looping sounds (s15): rendered so the end runs straight into the start, played on a looping
  * source until stopped. Kept apart from SOUND_IDS (one-shots end in silence; a loop never does).
  */
-export const LOOP_IDS = ['flame'] as const;
+export const LOOP_IDS = ['flame', 'jet'] as const;
 export type LoopId = (typeof LOOP_IDS)[number];
 
-/** Flamethrower roar (s15): gain of our own loop, a remote one's loudness and audible range. */
-export const FLAME_AUDIO = { localGain: 0.5, remoteGain: 0.8, refM: 4, maxLoops: 6 } as const;
+/** Flamethrower roar (s15): gain of our own loop, a remote one's loudness and audible range. `maxLoops` caps all loops at once (flame + jet; s18: 6 -> 8). */
+export const FLAME_AUDIO = { localGain: 0.5, remoteGain: 0.8, refM: 4, maxLoops: 8 } as const;
 
 export const STEP_SOUNDS: readonly SoundId[] = ['step0', 'step1', 'step2', 'step3'];
 

@@ -287,20 +287,34 @@ describe('GameAudio', () => {
     plain.localFlaming(false);
   });
 
-  it('jetpack (s17): one positional burst per rising edge of a remote jetting bit; ours is not positional', () => {
-    const { sink, calls } = recorder();
+  it('jetpack (s18): ignition + a held thrust loop, started and stopped by the jetting edges', () => {
+    const { sink, calls, loops } = recorder();
     const a = new GameAudio(sink);
-    const jets = () => calls.filter((c) => c.id === 'jet');
-    a.remotes(1 / 60, [remote({ jetting: true, vel: { x: 0, y: 4, z: 0 } })]);
-    a.remotes(1 / 60, [remote({ jetting: true, vel: { x: 0, y: 4, z: 0 } })]);
-    expect(jets()).toHaveLength(1);
-    expect(jets()[0]!.o?.pos).toBeDefined();
+    const pops = () => calls.filter((c) => c.id === 'jet');
+    // Remote: rising edge starts a positional loop that follows; falling edge stops it.
+    a.remotes(1 / 60, [remote({ jetting: true, vel: { x: 0, y: 3, z: 0 } })]);
+    a.remotes(1 / 60, [remote({ jetting: true, pos: { x: 6, y: 2, z: 0 } })]);
+    expect(pops()).toHaveLength(1);
+    expect(pops()[0]!.o?.pos).toBeDefined();
+    expect(loops).toHaveLength(1);
+    expect(loops[0]).toMatchObject({ id: 'jet', stopped: false });
+    expect(loops[0]!.pos!.x).toBe(6);
     a.remotes(1 / 60, [remote({ jetting: false })]);
+    expect(loops[0]!.stopped).toBe(true);
     a.remotes(1 / 60, [remote({ jetting: true })]);
-    expect(jets()).toHaveLength(2);
-    a.localJet();
-    expect(jets()).toHaveLength(3);
-    expect(jets()[2]!.o?.pos).toBeUndefined();
+    expect(pops()).toHaveLength(2);
+    expect(loops).toHaveLength(2);
+    // Ours: not positional, one loop while on.
+    a.localJetting(true);
+    a.localJetting(true);
+    expect(pops()).toHaveLength(3);
+    expect(pops()[2]!.o?.pos).toBeUndefined();
+    expect(loops).toHaveLength(3);
+    expect(loops[2]!.pos).toBeUndefined();
+    a.localJetting(false);
+    expect(loops[2]!.stopped).toBe(true);
+    a.reset();
+    expect(loops[1]!.stopped).toBe(true);
   });
 
   it('cancelling a local reload cancels its pending clicks', () => {

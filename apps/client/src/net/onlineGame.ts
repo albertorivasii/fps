@@ -57,7 +57,7 @@ import { setupEnvironment } from '../render/environment';
 import type { MapLighting } from '../render/environment';
 import { FirstPersonCamera, zoomLookScale } from '../render/fpCamera';
 import { FpsCounter } from '../render/fpsCounter';
-import { FlameEffects } from '../render/flames';
+import { FlameEffects, defaultNozzle, ownStreamEmitter } from '../render/flames';
 import type { FlameEmitter } from '../render/flames';
 import { buildMap } from '../render/mapBuilder';
 import { MaterialLibrary } from '../render/materials';
@@ -456,10 +456,7 @@ export class OnlineGame {
     const tick = Math.max(this.lastPredTick + 1, Math.round(net.clock.predictedArrivalTick(now)));
     this.lastPredTick = tick;
     this.prevPos = { ...pred.state.pos };
-    const jetBefore = pred.state.jetTicks;
     const res = pred.predict(cmd, tick);
-    // A jetpack burst started (or restarted) on this step (s17).
-    if (pred.state.jetTicks > jetBefore) this.audio.localJet();
     this.recoil.step(pred.state, this.input);
     for (const shot of res.shots) {
       // A flamethrower "shot" only burns fuel: the flame is drawn per frame (`flameEmitters`).
@@ -606,16 +603,7 @@ export class OnlineGame {
     if (!alive || s.weapon.reloadEndTick === null) this.audio.localReloadCancel();
     const flaming = alive && isFlaming(s, this.lastPredTick);
     this.audio.localFlaming(flaming);
-    this.flames.update(
-      dt,
-      this.flameEmitters(
-        view.world,
-        flaming ? camPos : null,
-        look,
-        now,
-        alive && isJetting(s) ? base : null,
-      ),
-    );
+    this.audio.localJetting(alive && isJetting(s)); // s18: held thrust loop
     // Health never regenerates, so a rise while alive is a health pack (D169); respawns reset it.
     if (alive && this.healthSeen >= 0 && s.health > this.healthSeen + 0.5) this.audio.localHeal();
     this.healthSeen = alive ? s.health : -1;
@@ -643,11 +631,17 @@ export class OnlineGame {
           shotIndex: s.weapon.shotIndex,
           reloading: s.weapon.reloadEndTick !== null,
           meleeReadyTick: s.weapon.meleeReadyTick,
+          flaming,
         },
         sun,
         dt,
       );
     }
+    // After the viewmodel is posed: our own stream starts at its nozzle (s18).
+    this.flames.update(
+      dt,
+      this.flameEmitters(view.world, flaming, look, now, alive && isJetting(s) ? base : null),
+    );
     const { calls } = this.gr.renderFrame(
       view.scene,
       this.fp.camera,
@@ -770,7 +764,7 @@ export class OnlineGame {
   }
 
   /**
-   * Flame emitters for this frame (s15): our own stream from just under the camera, every remote
+   * Flame emitters for this frame (s15): our own stream out of the first-person nozzle, every remote
    * player with the `flaming` bit (from their eye along their aim), and a burning body for every
    * remote player on fire. Streams stop at the first wall (one ray each). Flaming enemies ping the
    * radar like firing ones. Jetpack plumes (s17): every remote player with the `jetting` bit, and our
@@ -779,7 +773,7 @@ export class OnlineGame {
    */
   private flameEmitters(
     world: PhysicsWorld,
-    eye: V3 | null,
+    ownFlaming: boolean,
     look: { yaw: number; pitch: number },
     now: number,
     jetFeet: V3 | null = null,
@@ -800,17 +794,21 @@ export class OnlineGame {
     const stream = (key: string, from: V3, yaw: number, pitch: number) => {
       const dir = viewDir(yaw, pitch);
       // From the nozzle: a little right of and below the eye, out in front.
-      const rx = Math.cos(yaw);
-      const rz = -Math.sin(yaw);
-      const origin = {
-        x: from.x + dir.x * 0.55 + rx * 0.12,
-        y: from.y + dir.y * 0.55 - 0.18,
-        z: from.z + dir.z * 0.55 + rz * 0.12,
-      };
+      const origin = defaultNozzle(from, yaw, dir);
       const hit = raycastWorld(world, origin, dir, FLAME.rangeM);
       out.push({ key, kind: 'stream', origin, dir, maxDist: hit ? hit.dist : FLAME.rangeM });
     };
-    if (eye) stream('stream:me', eye, look.yaw, look.pitch);
+    if (ownFlaming) {
+      // s18: from the real eye (the camera; `camPos` is the feet, which put the stream under the
+      // floor) and out of the first-person nozzle, to the wall or FLAME.rangeM from the eye.
+      const cam = this.fp.camera.position;
+      const eye = { x: cam.x, y: cam.y, z: cam.z };
+      const dir = viewDir(look.yaw, look.pitch);
+      const nozzle =
+        this.viewmodel.muzzleWorld(this.fp.camera) ?? defaultNozzle(eye, look.yaw, dir);
+      const hit = raycastWorld(world, eye, dir, FLAME.rangeM);
+      out.push(ownStreamEmitter('stream:me', eye, dir, nozzle, hit ? hit.dist : FLAME.rangeM));
+    }
     for (const p of this.interp?.players ?? []) {
       if (p.id === this.myId || !p.alive) continue;
       const stance = p.crouching ? 'crouch' : 'stand';

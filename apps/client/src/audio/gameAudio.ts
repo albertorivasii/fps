@@ -62,7 +62,7 @@ export interface RemoteAudioPlayer {
   weapon: WeaponId;
   /** v13: burning flamethrower fuel (the roar plays while set). */
   flaming?: boolean;
-  /** v15: jetpack thrust on (a burst sound on the rising edge). */
+  /** v15: jetpack thrust on (s18: ignition + thrust loop while set). */
   jetting?: boolean;
 }
 
@@ -84,8 +84,10 @@ export class GameAudio {
   /** Our own flamethrower roar: undefined = not flaming, null = flaming but no loop voice. */
   private localFlame: LoopHandle | null | undefined = undefined;
   private readonly remoteFlames = new Map<PlayerId, LoopHandle | null>();
-  /** Remote players whose `jetting` bit was set last update (s17 burst edges). */
-  private remoteJets = new Set<PlayerId>();
+  /** Our jetpack thrust loop: undefined = not thrusting, null = thrusting but no loop voice. */
+  private localJet: LoopHandle | null | undefined = undefined;
+  /** Remote jetpack thrust loops (v15 `jetting` bit), by player. */
+  private readonly remoteJets = new Map<PlayerId, LoopHandle | null>();
 
   constructor(private readonly sink: SoundSink) {}
 
@@ -113,9 +115,18 @@ export class GameAudio {
     }
   }
 
-  /** Our jetpack fired a burst (s17; a fresh burst or a restart, first prediction only). */
-  localJet(): void {
-    this.sink.play('jet', { gain: JET_AUDIO.localGain, rate: jitter(0.04) });
+  /**
+   * Our jetpack thrust is on (`on`) or not, once per frame (s18): the ignition pop and the thrust
+   * loop on the rising edge, the loop faded out on the falling edge.
+   */
+  localJetting(on: boolean): void {
+    if (on && this.localJet === undefined) {
+      this.sink.play('jet', { gain: JET_AUDIO.localGain, rate: jitter(0.04) });
+      this.localJet = this.sink.loop?.('jet', { gain: JET_AUDIO.localGain }) ?? null;
+    } else if (!on && this.localJet !== undefined) {
+      this.localJet?.stop();
+      this.localJet = undefined;
+    }
   }
 
   localReloadStart(weapon: WeaponId): void {
@@ -250,21 +261,32 @@ export class GameAudio {
     this.remoteJetting(players);
   }
 
-  /** Remote jetpack bursts (v15 `jetting` bit): one positional thrust sound per rising edge. */
+  /**
+   * Remote jetpacks (v15 `jetting` bit, s18): on the rising edge an ignition pop and a positional
+   * thrust loop that follows the player; on the falling edge the loop fades out.
+   */
   private remoteJetting(players: readonly RemoteAudioPlayer[]): void {
     const on = new Set<PlayerId>();
     for (const p of players) {
       if (!p.alive || !p.jetting) continue;
       on.add(p.id);
-      if (this.remoteJets.has(p.id)) continue;
-      this.sink.play('jet', {
-        gain: JET_AUDIO.remoteGain,
-        rate: jitter(0.04),
-        pos: { x: p.pos.x, y: p.pos.y + 1, z: p.pos.z },
-        falloff: { model: 'inverse', refM: JET_AUDIO.refM },
-      });
+      const pos = { x: p.pos.x, y: p.pos.y + 1, z: p.pos.z };
+      if (this.remoteJets.has(p.id)) {
+        this.remoteJets.get(p.id)?.setPos(pos);
+        continue;
+      }
+      const falloff = { model: 'inverse' as const, refM: JET_AUDIO.refM };
+      this.sink.play('jet', { gain: JET_AUDIO.remoteGain, rate: jitter(0.04), pos, falloff });
+      this.remoteJets.set(
+        p.id,
+        this.sink.loop?.('jet', { gain: JET_AUDIO.remoteGain, pos, falloff }) ?? null,
+      );
     }
-    this.remoteJets = on;
+    for (const [id, h] of this.remoteJets)
+      if (!on.has(id)) {
+        h?.stop();
+        this.remoteJets.delete(id);
+      }
   }
 
   /** Remote flamethrowers (v13 `flaming` bit): ignition + positional roar per player, moved along. */
@@ -314,6 +336,8 @@ export class GameAudio {
     this.localFlaming(false);
     for (const h of this.remoteFlames.values()) h?.stop();
     this.remoteFlames.clear();
+    this.localJetting(false);
+    for (const h of this.remoteJets.values()) h?.stop();
     this.remoteJets.clear();
   }
 

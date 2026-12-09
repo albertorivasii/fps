@@ -420,27 +420,50 @@ export function synthKnifeHit(sr: number): Float32Array {
 }
 
 /**
- * Jetpack burst (s17): a short gas thrust as long as one burst (0.45 s) plus a little tail. A low
- * roar under a broadband hiss, a fast ignition pop, a slight flutter, and a fade as the burst ends.
+ * Jetpack ignition (s18): the short pop and gas burst when thrust starts (0.2 s). The thrust itself
+ * is the `jet` loop, held while thrust is on.
  */
 export function synthJet(sr: number): Float32Array {
-  const dur = 0.55;
+  const dur = 0.2;
   const n = Math.round(dur * sr);
-  const roar = lowpass(noise(n, 1200), 260, sr, 2);
-  const hiss = bandpass(noise(n, 1201), 900, 4800, sr);
-  const flick = rng(1202);
   const out = new Float32Array(n);
-  let flutter = 1;
-  for (let i = 0; i < n; i++) {
-    const t = i / sr;
-    if (i % Math.round(sr * 0.018) === 0) flutter = 0.8 + 0.2 * flick();
-    const attack = Math.min(1, t / 0.015);
-    const release = t < 0.4 ? 1 : Math.exp(-(t - 0.4) / 0.04);
-    out[i] = (roar[i]! * 7 + hiss[i]! * 0.8 * flutter) * attack * release;
-  }
-  addThump(out, sr, 0.5, 120, 60, 0.004, 0.05);
+  addDecay(out, bandpass(noise(n, 1201), 900, 4800, sr), sr, 0.9, 0.06, 0, 0.004);
+  addDecay(out, lowpass(noise(n, 1200), 260, sr, 2), sr, 6, 0.07, 0, 0.004);
+  addThump(out, sr, 0.6, 130, 60, 0.004, 0.05);
   drive(out, 1.2);
   return finish(out, 0.7, sr);
+}
+
+/**
+ * Jetpack thrust (s18), a seamless 1 s loop held while thrust is on: a low roar under a broadband
+ * hiss with a fast flutter. Same seam trick as the flame loop (overhang cross-faded into the start).
+ */
+export function synthJetLoop(sr: number): Float32Array {
+  const n = Math.round(1.0 * sr);
+  const fade = Math.round(0.1 * sr);
+  const m = n + fade;
+  const roar = lowpass(noise(m, 1210), 260, sr, 2);
+  const hiss = bandpass(noise(m, 1211), 900, 4800, sr);
+  const raw = new Float32Array(m);
+  for (let i = 0; i < m; i++) {
+    // Flutter: periods that divide the loop length, so they match at the seam.
+    const t = (i % n) / n;
+    const flutter =
+      1 + 0.12 * Math.sin(2 * Math.PI * 37 * t) + 0.08 * Math.sin(2 * Math.PI * 11 * t);
+    raw[i] = (roar[i]! * 7 + hiss[i]! * 0.8) * flutter;
+  }
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = raw[i]!;
+  for (let i = 0; i < fade; i++) {
+    const w = i / fade;
+    out[i] = raw[i]! * w + raw[n + i]! * (1 - w);
+  }
+  drive(out, 1.2);
+  let peak = 0;
+  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(out[i]!));
+  const k = peak > 0 ? 0.7 / peak : 0;
+  for (let i = 0; i < n; i++) out[i] = out[i]! * k;
+  return out;
 }
 
 /** Renders every sound at sample rate `sr`. */
@@ -517,5 +540,5 @@ export function synthFlameLoop(sr: number): Float32Array {
 
 /** Renders every looping sound at sample rate `sr`. */
 export function synthLoops(sr: number): Record<LoopId, Float32Array> {
-  return { flame: synthFlameLoop(sr) };
+  return { flame: synthFlameLoop(sr), jet: synthJetLoop(sr) };
 }

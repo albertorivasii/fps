@@ -71,14 +71,14 @@ describe('Flamethrower config', () => {
     expect(FT.flame).toBe(true);
   });
 
-  it('flame numbers: 8 m, 12 degrees, 4 per tick (240/s) to 50% at 8 m, afterburn 10 per 0.25 s for 2 s', () => {
+  it('flame numbers: 8 m, 12 degrees, 6 per tick (360/s) to 50% at 8 m, afterburn 4 per 0.5 s for 1.5 s', () => {
     expect(FLAME.rangeM).toBe(8);
     expect(FLAME.coneHalfAngleDeg).toBe(12);
-    expect(FLAME.damagePerTick * TICK_RATE).toBe(240);
+    expect(FLAME.damagePerTick * TICK_RATE).toBe(360);
     expect(FLAME.falloffMinMult).toBe(0.5);
-    expect(FLAME.afterburnDamage).toBe(10);
-    expect(secToTicks(FLAME.afterburnIntervalSec)).toBe(15);
-    expect(secToTicks(FLAME.afterburnSec)).toBe(120);
+    expect(FLAME.afterburnDamage).toBe(4);
+    expect(secToTicks(FLAME.afterburnIntervalSec)).toBe(30);
+    expect(secToTicks(FLAME.afterburnSec)).toBe(90);
     expect(FLAME.maxParticles).toBeLessThanOrEqual(64);
   });
 });
