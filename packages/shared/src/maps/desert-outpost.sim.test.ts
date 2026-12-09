@@ -103,4 +103,13 @@ describe('desert-outpost mudbrick roof parapets (s16)', () => {
       expect(b.max[1] - roofTop).toBeGreaterThanOrEqual(midChest);
     }
   });
+
+  it('the back gate stands ajar: a player walks through it both ways (s17)', async () => {
+    const w = await createWorld(maps['desert-outpost']);
+    const p = spawnPlayer(createPlayerState(1, 'ar'), { x: 0.9, y: 0, z: 23 }, 0, 0);
+    const tick = { t: 0 };
+    expect(runTo(w, p, [[0.9, 29]], tick), 'out through the gate').toBe(true);
+    expect(runTo(w, p, [[0.9, 23]], tick), 'back in').toBe(true);
+    disposePhysicsWorld(w);
+  });
 });

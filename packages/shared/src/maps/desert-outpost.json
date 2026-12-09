@@ -552,7 +552,13 @@
     },
     {
       "min": [-2.6, 0, 25.5],
-      "max": [2.6, 3, 26],
+      "max": [0, 3, 26],
+      "material": "adobe_wall",
+      "tags": ["wall", "door", "lane:medium"]
+    },
+    {
+      "min": [1.85, 0, 26],
+      "max": [2, 2.9, 27.9],
       "material": "adobe_wall",
       "tags": ["wall", "door", "lane:medium"]
     },
