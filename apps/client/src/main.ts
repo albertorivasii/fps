@@ -6,7 +6,7 @@
 // maxfps=N frame cap and preset=low|medium|high override (automated runs: maxfps=15&preset=low).
 // Offline/debug flags: map=<id> (default desert-outpost if registered, else test-box),
 // preset=low|medium|high, class=sniper|ar|smg.
-import { CLASS_IDS, DEFAULT_CLASS, getMap } from '@game/shared';
+import { CLASS_IDS, DEFAULT_CLASS, getMap, isSecondaryId } from '@game/shared';
 import type { ClassId, MapData } from '@game/shared';
 import { getAudioEngine, installAudioUnlock } from './audio';
 import { GamepadDriver } from './input/gamepadDriver';
@@ -123,6 +123,7 @@ async function startOnline(): Promise<void> {
     selectClass: (cls) => net?.selectClass(cls),
     selectColor: (color) => net?.send({ t: 'selectColor', color }),
     selectTeam: (team) => net?.send({ t: 'selectTeam', team }),
+    selectSecondary: (secondary) => net?.send({ t: 'selectSecondary', secondary }),
     updateSettings: (s) => net?.send({ t: 'updateSettings', ...s }),
     startMatch: () => net?.send({ t: 'startMatch' }),
     kick: (playerId) => net?.send({ t: 'kick', playerId }),
@@ -184,6 +185,7 @@ async function main(): Promise<void> {
 
   const presetParam = params.get('preset');
   const clsParam = params.get('class');
+  const secondaryParam = params.get('secondary'); // s17: ?secondary=revolver
   // Lazy: three.js and the Rapier WASM stay out of the first-load chunk (doc 12: <= 5 MB before join).
   const [{ startSandbox }, { loadSettings }] = await Promise.all([
     import('./render/sandbox/sandbox'),
@@ -207,6 +209,7 @@ async function main(): Promise<void> {
     cls: (CLASS_IDS as readonly string[]).includes(clsParam ?? '')
       ? (clsParam as ClassId)
       : DEFAULT_CLASS,
+    ...(isSecondaryId(secondaryParam) ? { secondary: secondaryParam } : {}),
   });
 }
 

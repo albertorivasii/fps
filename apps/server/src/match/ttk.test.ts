@@ -17,6 +17,7 @@ import {
   TICK_RATE,
   WEAPONS,
   damageAtRange,
+  isSecondaryId,
   initPhysics,
 } from '@game/shared';
 import type { WeaponId } from '@game/shared';
@@ -26,7 +27,7 @@ import { FakeConn } from '../room/testing';
 
 beforeAll(() => initPhysics());
 
-const WEAPON_LIST: WeaponId[] = ['sniper', 'ar', 'smg', 'pistol'];
+const WEAPON_LIST: WeaponId[] = ['sniper', 'ar', 'smg', 'pistol', 'revolver'];
 const RANGES = [5, 15, 30, 50];
 const AIM_Y = { body: 1.1, head: 1.62 } as const; // chest; head center (config/player.ts stand)
 const EYE_Y = 1.65;
@@ -68,8 +69,15 @@ function measure(weapon: WeaponId, distM: number, zone: Zone, model: AimModel): 
   const b = room.addPlayer(new FakeConn(), 'Target')!;
   room.onJson(a.id, {
     t: 'selectClass',
-    cls: weapon === 'pistol' || weapon === 'rocket' || weapon === 'flamethrower' ? 'ar' : weapon,
+    cls:
+      weapon === 'pistol' ||
+      weapon === 'revolver' ||
+      weapon === 'rocket' ||
+      weapon === 'flamethrower'
+        ? 'ar'
+        : weapon,
   });
+  if (weapon === 'revolver') room.onJson(a.id, { t: 'selectSecondary', secondary: 'revolver' });
   let t = 0;
   let seq = 0;
   const tick = () => room.runTick(t++);
@@ -97,11 +105,11 @@ function measure(weapon: WeaponId, distM: number, zone: Zone, model: AimModel): 
       p.state.spawnProtectedUntilTick = 0;
     }
     const w = a.state.weapon;
-    w.active = weapon === 'pistol' ? 'pistol' : 'primary';
+    w.active = isSecondaryId(weapon) ? 'pistol' : 'primary';
     w.primaryAmmo.mag = WEAPONS[w.primary].magSize;
     w.primaryAmmo.reserve = WEAPONS[w.primary].magSize * WEAPONS[w.primary].spareMags;
-    w.pistolAmmo.mag = WEAPONS.pistol.magSize;
-    w.pistolAmmo.reserve = WEAPONS.pistol.magSize * WEAPONS.pistol.spareMags;
+    w.pistolAmmo.mag = WEAPONS[w.secondary].magSize;
+    w.pistolAmmo.reserve = WEAPONS[w.secondary].magSize * WEAPONS[w.secondary].spareMags;
     w.reloadEndTick = null;
     w.swapEndTick = null;
     w.recoilPitch = 0;
@@ -217,5 +225,10 @@ describe('Q12 time-to-kill (measured)', () => {
     expect(theoreticalTtk('ar', 50, 'body').sec).toBeLessThanOrEqual(
       theoreticalTtk('smg', 50, 'body').sec + 1e-9,
     );
+    // s17: the revolver is one shot (body or head) to ~38 m, two beyond.
+    for (const dist of [5, 15, 30])
+      for (const zone of ['body', 'head'] as const)
+        expect(theoreticalTtk('revolver', dist, zone).shots).toBe(1);
+    expect(theoreticalTtk('revolver', 50, 'body').shots).toBe(2);
   }, 120_000);
 });

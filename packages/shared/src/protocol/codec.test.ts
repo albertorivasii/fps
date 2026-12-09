@@ -22,8 +22,10 @@ import {
   encodePong,
   encodeSnapshot,
   sanitizeChatText,
+  snapshotSize,
 } from './index';
 import { CHAT } from '../config/chat';
+import { WEAPON_IDS } from '../config/weapons';
 import type { InputCmd, LobbyStateData, ServerJsonMessage, Snapshot } from './index';
 
 const f = Math.fround;
@@ -40,7 +42,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 14 (v14: Team Deathmatch)', () => expect(PROTOCOL_VERSION).toBe(14));
+  it('is 15 (v15: Revolver + secondary choice)', () => expect(PROTOCOL_VERSION).toBe(15));
 });
 
 describe('Input', () => {
@@ -145,6 +147,7 @@ describe('Snapshot', () => {
           slideCooldownTicks: 7,
           grenades: 1,
           knives: 0,
+          secondary: 'pistol',
         },
       },
       {
@@ -339,6 +342,45 @@ describe('Snapshot', () => {
     });
   });
 
+  it('round-trips v15: the revolver (weapon 7) held and carried as the own secondary', () => {
+    const s: Snapshot = {
+      ...snap,
+      players: [
+        {
+          ...snap.players[0]!,
+          weapon: 'revolver',
+          own: { ...snap.players[0]!.own!, pistolMag: 6, pistolReserve: 18, secondary: 'revolver' },
+        },
+        { ...snap.players[1]!, weapon: 'revolver' },
+      ],
+    };
+    const bytes = encodeSnapshot(s);
+    expect(decodeSnapshot(bytes)).toEqual(s);
+    expect(bytes.byteLength).toBe(snapshotSize(s));
+    // Weapon index 7 (appended, older indices unchanged); the own entry's last byte is the
+    // secondary index (1 = revolver).
+    expect(WEAPON_IDS.indexOf('revolver')).toBe(7);
+    expect(WEAPON_IDS.slice(0, 7)).toEqual([
+      'sniper',
+      'ar',
+      'smg',
+      'pistol',
+      'shotgun',
+      'rocket',
+      'flamethrower',
+    ]);
+    const ownEnd = SNAPSHOT_HEADER_BYTES + SNAPSHOT_PLAYER_BYTES + SNAPSHOT_OWN_EXTRA_BYTES;
+    expect(bytes[ownEnd - 1]).toBe(1);
+    expect(bytes[ownEnd + SNAPSHOT_PLAYER_BYTES - 3]).toBe(7);
+    // The pistol is secondary index 0.
+    const back = decodeSnapshot(encodeSnapshot(snap));
+    expect(back.players[0]!.own!.secondary).toBe('pistol');
+    // An unknown secondary index is a protocol error.
+    const bad = encodeSnapshot(s);
+    bad[ownEnd - 1] = 9;
+    expect(() => decodeSnapshot(bad)).toThrow(ProtocolError);
+  });
+
   it('tells "no special gun" from an empty one, and "no pickups present" decodes as absent', () => {
     const own = snap.players[0]!.own!;
     const withEmpty: Snapshot = {
@@ -381,11 +423,12 @@ describe('Snapshot', () => {
       slideTicks: 255,
       slideCooldownTicks: 0,
     });
-    // The two slide bytes come right before the v11 grenade/knife counts that end the own extras.
+    // The two slide bytes come right before the v11 grenade/knife counts; the v15 secondary ends the
+    // own extras.
     const bytes = encodeSnapshot(sliding);
     const ownEnd = SNAPSHOT_HEADER_BYTES + SNAPSHOT_PLAYER_BYTES + SNAPSHOT_OWN_EXTRA_BYTES;
-    expect([bytes[ownEnd - 4], bytes[ownEnd - 3]]).toEqual([60, 0]);
-    expect([bytes[ownEnd - 2], bytes[ownEnd - 1]]).toEqual([1, 0]);
+    expect([bytes[ownEnd - 5], bytes[ownEnd - 4]]).toEqual([60, 0]);
+    expect([bytes[ownEnd - 3], bytes[ownEnd - 2], bytes[ownEnd - 1]]).toEqual([1, 0, 0]);
   });
 
   it('round-trips the grenade and knife counts in the own entry (v11)', () => {
@@ -568,6 +611,8 @@ describe('JSON messages', () => {
     const msgs = [
       { t: 'join', protocolVersion: PROTOCOL_VERSION, nickname: 'Ace_1', inviteCode: 'abc' },
       { t: 'selectClass', cls: 'sniper' },
+      { t: 'selectSecondary', secondary: 'pistol' },
+      { t: 'selectSecondary', secondary: 'revolver' },
       { t: 'selectColor', color: 0 },
       { t: 'selectColor', color: 7 },
       { t: 'updateSettings', map: 'desert-outpost', scoreLimit: 25, timeLimitSec: 600 },
@@ -614,6 +659,11 @@ describe('JSON messages', () => {
       '{}',
       '{"t":"nope"}',
       '{"t":"selectClass","cls":"pistol"}',
+      '{"t":"selectClass","cls":"revolver"}',
+      '{"t":"selectSecondary"}',
+      '{"t":"selectSecondary","secondary":"sniper"}',
+      '{"t":"selectSecondary","secondary":1}',
+      '{"t":"selectSecondary","secondary":"Revolver"}',
       '{"t":"selectColor"}',
       '{"t":"selectColor","color":"2"}',
       '{"t":"selectColor","color":-1}',
@@ -641,8 +691,8 @@ describe('JSON messages', () => {
       phase: 'lobby',
       hostId: 1,
       players: [
-        { id: 1, nickname: 'Ace', cls: 'ar', color: 0 },
-        { id: 2, nickname: 'Bo', cls: 'smg', color: 7 },
+        { id: 1, nickname: 'Ace', cls: 'ar', secondary: 'pistol', color: 0 },
+        { id: 2, nickname: 'Bo', cls: 'smg', secondary: 'revolver', color: 7 },
       ],
       settings: { map: 'desert-outpost', scoreLimit: 20, timeLimitSec: 600 },
     };
@@ -663,8 +713,8 @@ describe('JSON messages', () => {
         t: 'lobbyState',
         ...lobby,
         players: [
-          { id: 1, nickname: 'Ace', cls: 'ar', color: 0, team: 'red' },
-          { id: 2, nickname: 'Bo', cls: 'smg', color: 7, team: 'blue' },
+          { id: 1, nickname: 'Ace', cls: 'ar', secondary: 'pistol', color: 0, team: 'red' },
+          { id: 2, nickname: 'Bo', cls: 'smg', secondary: 'revolver', color: 7, team: 'blue' },
         ],
         settings: { mode: 'tdm', map: 'drydock', scoreLimit: 40, timeLimitSec: 600 },
       },

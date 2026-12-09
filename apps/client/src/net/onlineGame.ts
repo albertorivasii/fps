@@ -3,6 +3,7 @@
 // The scene is built from the lobby's map and rebuilt if a match starts on another map.
 import * as THREE from 'three';
 import {
+  DEFAULT_SECONDARY,
   DEG2RAD,
   FLAME,
   RAD2DEG,
@@ -28,6 +29,7 @@ import {
 } from '@game/shared';
 import type {
   ClassId,
+  SecondaryId,
   InputCmd,
   MapData,
   PhysicsWorld,
@@ -146,6 +148,8 @@ export class OnlineGame {
   private effects: ShotEffects | null = null;
   private predictor: Predictor | null = null;
   private myCls: ClassId = 'ar';
+  /** v15: our selected secondary (LobbyState), used for the predicted spawn loadout. */
+  private mySecondary: SecondaryId = DEFAULT_SECONDARY;
   /** Each player's palette color from the latest lobby state (v7, unique per player). */
   private readonly colors = new Map<PlayerId, number>();
   /** v14 Team Deathmatch: teams from the latest lobby state (nameplates, markers, radar). */
@@ -280,9 +284,14 @@ export class OnlineGame {
     }
   }
 
-  private updateMyClass(players: readonly { id: PlayerId; cls: ClassId }[]): void {
+  private updateMyClass(
+    players: readonly { id: PlayerId; cls: ClassId; secondary?: SecondaryId }[],
+  ): void {
     const me = players.find((p) => p.id === this.myId);
-    if (me) this.myCls = me.cls;
+    if (me) {
+      this.myCls = me.cls;
+      this.mySecondary = me.secondary ?? DEFAULT_SECONDARY;
+    }
   }
 
   private updateColors(players: readonly { id: PlayerId; color: number }[]): void {
@@ -324,7 +333,12 @@ export class OnlineGame {
     const pred = this.predictor;
     const id = this.myId;
     if (!pred || id === null) return;
-    const s = spawnPlayer(createPlayerState(id, this.ownEntry?.cls ?? this.myCls), pos, yaw, 0);
+    const s = spawnPlayer(
+      createPlayerState(id, this.ownEntry?.cls ?? this.myCls, this.mySecondary),
+      pos,
+      yaw,
+      0,
+    );
     // Inputs sent before the spawn was processed are dropped from prediction; any difference is
     // corrected by the next snapshot.
     pred.reset(s, this.lastAck);
@@ -410,7 +424,7 @@ export class OnlineGame {
       },
     };
     // A fresh predictor on this world; the player is dead until the server spawns us.
-    const dead = createPlayerState(this.myId ?? 0, this.myCls);
+    const dead = createPlayerState(this.myId ?? 0, this.myCls, this.mySecondary);
     dead.alive = false;
     const sp = map.spawns[0];
     if (sp) dead.pos = v3(sp.pos[0], sp.pos[1], sp.pos[2]);
@@ -858,6 +872,7 @@ export class OnlineGame {
       reserve: primary.reserve,
       pistolMag: pistol.mag,
       pistolReserve: pistol.reserve,
+      secondary: s.weapon.secondary,
       special: s.weapon.specialAmmo ? { ...s.weapon.specialAmmo } : null,
       burning: s.alive && (own?.burning ?? false),
       grenades: s.weapon.grenades,

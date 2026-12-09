@@ -13,6 +13,7 @@ import type { SoldierArt } from './players';
 import { buildShotgunWorldModel } from './shotgunModel';
 import { buildRocketWorldModel } from './rocketModel';
 import { buildFlamethrowerWorldModel } from './flamethrowerModel';
+import { buildRevolverWorldModel } from './revolverModel';
 
 let art: SoldierArt;
 
@@ -32,14 +33,16 @@ beforeAll(async () => {
   for (const id of WEAPON_IDS)
     guns.set(
       id,
-      // The Super Shotgun, Rocket Launcher and Flamethrower are procedural: no GLB.
+      // The Super Shotgun, Rocket Launcher, Flamethrower and Revolver are procedural: no GLB.
       id === 'shotgun'
         ? buildShotgunWorldModel()
         : id === 'rocket'
           ? buildRocketWorldModel()
           : id === 'flamethrower'
             ? buildFlamethrowerWorldModel()
-            : (await load(`weapons/${id}.glb`)).scene,
+            : id === 'revolver'
+              ? buildRevolverWorldModel()
+              : (await load(`weapons/${id}.glb`)).scene,
     );
   art = {
     scene: soldier.scene,

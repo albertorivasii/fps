@@ -252,6 +252,9 @@ export class Room {
       case 'selectClass':
         this.match.selectClass(p, msg.cls);
         break;
+      case 'selectSecondary':
+        this.match.selectSecondary(p, msg.secondary);
+        break;
       case 'selectColor':
         this.match.selectColor(p, msg.color);
         break;
@@ -371,6 +374,7 @@ export class Room {
         id: p.id,
         nickname: p.nickname,
         cls: p.state.cls,
+        secondary: p.state.secondary,
         color: p.color,
         ...(teams ? { team: p.team } : {}),
       })),

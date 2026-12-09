@@ -163,6 +163,7 @@ export const SOUND_IDS = [
   'shot_shotgun',
   'shot_rocket',
   'shot_flamethrower',
+  'shot_revolver',
   'step0',
   'step1',
   'step2',
@@ -209,6 +210,8 @@ export const GUN_AUDIO: Record<WeaponId, { gain: number; refM: number }> = {
   rocket: { gain: 1, refM: 9 },
   // Flamethrower ignition (the roar itself is the `flame` loop).
   flamethrower: { gain: 0.75, refM: 5 },
+  // Revolver (s17): a heavy magnum crack, near the sniper, far louder than the pistol.
+  revolver: { gain: 0.95, refM: 7 },
 };
 
 /** Remote reload clicks carry this far (m). */
@@ -259,6 +262,15 @@ export function reloadCues(weapon: WeaponId, reloadSec: number): Cue[] {
         { at: 0.3 * r, sound: 'magOut', gain: 0.8, rate: 1 },
         { at: 0.62 * r, sound: 'magIn', gain: 0.9, rate: 0.95 },
         { at: Math.max(0.75 * r, end), sound: 'rack', gain: 1, rate: 0.85 },
+      ];
+    case 'revolver':
+      // s17: the cylinder swings out, the empties drop, rounds go in, the cylinder snaps shut.
+      return [
+        { at: 0.06 * r, sound: 'magOut', gain: 0.7, rate: 1.4 },
+        { at: 0.2 * r, sound: 'shell', gain: 0.6, rate: 1.3 },
+        { at: 0.45 * r, sound: 'shell', gain: 0.6, rate: 1.4 },
+        { at: 0.6 * r, sound: 'shell', gain: 0.6, rate: 1.45 },
+        { at: Math.max(0.8 * r, end), sound: 'rack', gain: 0.8, rate: 1.5 },
       ];
     case 'pistol':
       return [

@@ -6,12 +6,13 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WEAPON_IDS, WEAPONS } from '@game/shared';
-import type { WeaponId } from '@game/shared';
+import type { WeaponId, WeaponStats } from '@game/shared';
 import { easeAds } from './fpCamera';
 import { Viewmodel } from './viewmodel';
 import { SHOTGUN_BARRELS_NAME, SHOTGUN_OPEN_RAD, buildShotgunModel } from './shotgunModel';
 import { buildRocketModel } from './rocketModel';
 import { buildFlamethrowerModel } from './flamethrowerModel';
+import { buildRevolverModel } from './revolverModel';
 import {
   VIEWMODEL_NEAR,
   VIEWMODEL_VFOV,
@@ -54,6 +55,10 @@ beforeAll(async () => {
     }
     if (id === 'rocket') {
       models.set(id, buildRocketModel()); // procedural: no GLB
+      continue;
+    }
+    if (id === 'revolver') {
+      models.set(id, buildRevolverModel()); // procedural: no GLB
       continue;
     }
     if (id === 'flamethrower') {
@@ -201,11 +206,15 @@ function ndcOf(gun: THREE.Object3D, x: number, y: number, z: number): Ndc {
   return [(q.x * F) / ASPECT / -q.z, (q.y * F) / -q.z, -q.z];
 }
 
-const IRON: WeaponId[] = WEAPON_IDS.filter((id) => !WEAPONS[id].scopeOverlay);
+/** Guns that can aim (s17: the Revolver can't, so it never leaves the hip pose). */
+const AIMED: WeaponId[] = WEAPON_IDS.filter((id) => !(WEAPONS[id] as WeaponStats).noAds);
+const IRON: WeaponId[] = AIMED.filter((id) => !WEAPONS[id].scopeOverlay);
 const ADS_STEPS = [0, 0.25, 0.5, 0.75, 1];
+/** A gun that can't aim is only ever drawn at the hip. */
+const adsSteps = (id: WeaponId): number[] => (AIMED.includes(id) ? ADS_STEPS : [0]);
 
 describe('viewmodel ADS pose', () => {
-  it.each(WEAPON_IDS)('%s: the sight line is the camera axis', (id) => {
+  it.each(AIMED)('%s: the sight line is the camera axis', (id) => {
     const rig = WEAPON_RIGS[id];
     const gun = buildRig(id, 1);
     for (const z of [rig.rearZ, rig.frontZ]) {
@@ -280,12 +289,12 @@ describe('viewmodel ADS pose', () => {
     expect(Math.max(...ys)).toBeGreaterThan(0.3);
   });
 
-  it.each(WEAPON_IDS)('%s: no stock in view when aimed', (id) => {
+  it.each(AIMED)('%s: no stock in view when aimed', (id) => {
     const rig = WEAPON_RIGS[id];
     const tris = triangles(buildRig(id, 1)).filter(
       (t) => t.part === 'gun' && t.maxGunZ > rig.stockZ,
     );
-    if (id !== 'pistol') expect(tris.length).toBeGreaterThan(0);
+    if (WEAPON_RIGS[id].stockZ !== Infinity) expect(tris.length).toBeGreaterThan(0);
     for (const t of tris) expect(onScreen(project(t))).toBe(false);
   });
 
@@ -330,7 +339,7 @@ describe('viewmodel ADS pose', () => {
 
 describe('viewmodel arms', () => {
   it.each(WEAPON_IDS)('%s: nothing is cut by the near plane on screen, hip to aimed', (id) => {
-    for (const ads of ADS_STEPS) {
+    for (const ads of adsSteps(id)) {
       for (const t of triangles(buildRig(id, easeAds(ads)))) {
         expect(onScreen(nearCut(t)), `${t.part} ${t.mesh} at ads ${ads}`).toBe(false);
       }
@@ -338,7 +347,7 @@ describe('viewmodel arms', () => {
   });
 
   it.each(WEAPON_IDS)('%s: the open elbow ends of the sleeves stay out of view', (id) => {
-    for (const ads of ADS_STEPS) {
+    for (const ads of adsSteps(id)) {
       const gun = buildRig(id, easeAds(ads));
       const sleeves: THREE.Mesh[] = [];
       gun.traverse((o) => {
@@ -378,7 +387,7 @@ describe('Viewmodel.update', () => {
   const still = { speed: 0, grounded: true, sprinting: false, time: 0 };
   const sun = new THREE.Vector3(0, -1, 0);
 
-  it.each(WEAPON_IDS)('%s: fully aimed and still, the gun rests on the ADS pose', (id) => {
+  it.each(AIMED)('%s: fully aimed and still, the gun rests on the ADS pose', (id) => {
     const vm = new Viewmodel();
     vm.attachModel(id, models.get(id)!.clone());
     vm.update({ ...still, weapon: id, adsT: 1 }, sun, 1 / 60);
@@ -469,5 +478,19 @@ describe('Viewmodel.update', () => {
     vm.update(s, sun, 1 / 60);
     for (let i = 0; i < 60; i++) vm.update({ ...s, reloading: true }, sun, 1 / 60);
     expect(vm.gunGroup('ar').position.y).toBeLessThan(arRest - 0.04);
+  });
+
+  it('revolver (s17, noAds): an aimed adsT still draws it on the hip pose', () => {
+    expect(WEAPONS.revolver.noAds).toBe(true);
+    const vm = new Viewmodel();
+    vm.attachModel('revolver', models.get('revolver')!.clone());
+    const hip = new THREE.Group();
+    restPose('revolver', 0, hip);
+    vm.update({ ...still, weapon: 'revolver', adsT: 1 }, sun, 1 / 60);
+    const g = vm.gunGroup('revolver');
+    expect(g.visible).toBe(true);
+    expect(g.position.x).toBeCloseTo(hip.position.x, 6);
+    expect(g.position.y).toBeCloseTo(hip.position.y, 6);
+    expect(g.position.z).toBeCloseTo(hip.position.z, 6);
   });
 });

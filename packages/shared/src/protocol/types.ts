@@ -4,6 +4,7 @@ import type {
   ClassId,
   DropWeaponId,
   KillWeapon,
+  SecondaryId,
   SpecialWeaponId,
   WeaponId,
 } from '../config/weapons';
@@ -12,7 +13,7 @@ import type { GameModeId, TeamId } from '../config/match';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 14; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs. v11: throwables (buttons 12-13, own grenade/knife counts, snapshot projectile block, kill weapons 'grenade' / 'knife'). v12: weapon 5 = rocket (special slot, was the shotgun), class 3 = shotgun, projectile kind 2 = rocket, drop class 4 = rocket. v13: flamethrower (weapon 6, drop class 5, kill weapon 'flamethrower'), player fx byte (flaming, burning), own special weapon byte. v14: Team Deathmatch (MatchSettings.mode, LobbyPlayer.team, selectTeam, team scores in Scoreboard / MatchEnd, PlayerMatchStats.team)
+export const PROTOCOL_VERSION = 15; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs. v11: throwables (buttons 12-13, own grenade/knife counts, snapshot projectile block, kill weapons 'grenade' / 'knife'). v12: weapon 5 = rocket (special slot, was the shotgun), class 3 = shotgun, projectile kind 2 = rocket, drop class 4 = rocket. v13: flamethrower (weapon 6, drop class 5, kill weapon 'flamethrower'), player fx byte (flaming, burning), own special weapon byte. v14: Team Deathmatch (MatchSettings.mode, LobbyPlayer.team, selectTeam, team scores in Scoreboard / MatchEnd, PlayerMatchStats.team). v15: Revolver (weapon 7) + secondary choice (selectSecondary, LobbyPlayer.secondary, own entry u8 secondary)
 /** v10: `Snapshot.pickups` bit of the map's first health pack (health pack i = bit 8 + i). */
 export const HEALTH_PACK_BIT0 = 8;
 
@@ -71,6 +72,11 @@ export interface LobbyPlayer {
   cls: ClassId;
   /** v7: index into PLAYER_COLORS. Unique among connected players; the server assigns and changes it. */
   color: number;
+  /**
+   * v15: secondary selected for the next spawn (pistol or revolver). The server always sends it;
+   * absent = pistol.
+   */
+  secondary?: SecondaryId;
   /** v14: the player's team. Present only while the mode setting is 'tdm'. */
   team?: TeamId;
 }
@@ -136,6 +142,8 @@ export interface OwnPlayerExtras {
   slideCooldownTicks: number;
   /** v11: sticky grenades carried (u8). */
   grenades: number;
+  /** v15: the gun in the secondary slot this life (u8 index into SECONDARY_IDS). */
+  secondary: SecondaryId;
   /** v11: throwing knives carried (u8). */
   knives: number;
 }
@@ -244,6 +252,14 @@ export interface SelectClassMsg {
   t: 'selectClass';
   cls: ClassId;
 }
+/**
+ * v15: pick the secondary (pistol or revolver) for the next spawn, independent of the class. Same
+ * phases as SelectClass (lobby, countdown, results, dead or not yet spawned); ignored while alive.
+ */
+export interface SelectSecondaryMsg {
+  t: 'selectSecondary';
+  secondary: SecondaryId;
+}
 export interface UpdateSettingsMsg extends MatchSettings {
   t: 'updateSettings';
 }
@@ -289,6 +305,7 @@ export interface PingMsg {
 export type ClientJsonMessage =
   | JoinMsg
   | SelectClassMsg
+  | SelectSecondaryMsg
   | SelectColorMsg
   | SelectTeamMsg
   | UpdateSettingsMsg
@@ -390,6 +407,7 @@ export type ServerMessage = ServerJsonMessage | ServerBinaryMessage;
 export const CLIENT_JSON_TYPES = [
   'join',
   'selectClass',
+  'selectSecondary',
   'selectColor',
   'selectTeam',
   'updateSettings',

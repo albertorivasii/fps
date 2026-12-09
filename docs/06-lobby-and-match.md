@@ -31,7 +31,7 @@
 Switching the mode in the lobby resets the score limit to that mode's default (client side; the server checks the limit against the chosen mode's range).
 
 - **Start Match** is enabled when at least `MIN_PLAYERS_TO_START` (2) players are in the lobby.
-- Everyone picks a class in the lobby (default: AR): Sniper, Assault Rifle, SMG or Super Shotgun (a class since s13; it was a map pickup). On the death screen keys `1`–`4` pick them in that order.
+- Everyone picks a class in the lobby (default: AR): Sniper, Assault Rifle, SMG or Super Shotgun (a class since s13; it was a map pickup). On the death screen keys `1`–`4` pick them in that order. Everyone also picks a **secondary** (s17): Pistol (default) or Revolver, in the lobby, on the death screen (keys `5` / `6`) or in the Esc menu at any time; it applies at the next spawn and the client remembers it (see [08](08-weapons.md)).
 - **Everyone picks a color** from the palette (8 colors in `config/colors.ts`, D148). Colors are unique: the server gives a joiner the first free one, a color someone holds can't be picked, and leaving frees it. The last choice is remembered in the browser and requested on join if free. Taken swatches show the owner's name.
 
 ## Team Deathmatch (s16)

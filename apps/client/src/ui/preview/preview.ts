@@ -27,6 +27,11 @@ const ui = createGameUi(document.body, {
     lobby.players = lobby.players.map((p) => (p.id === 1 ? { ...p, color } : p));
     send({ t: 'lobbyState', ...lobby });
   },
+  selectSecondary: (secondary) => {
+    log('selectSecondary', secondary);
+    lobby.players = lobby.players.map((p) => (p.id === 1 ? { ...p, secondary } : p));
+    send({ t: 'lobbyState', ...lobby });
+  },
   selectTeam: (team) => {
     log('selectTeam', team);
     lobby.players = lobby.players.map((p) => (p.id === 1 ? { ...p, team } : p));

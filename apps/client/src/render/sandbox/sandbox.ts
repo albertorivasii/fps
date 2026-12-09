@@ -32,7 +32,7 @@ import {
   viewDir,
   weaponStats,
 } from '@game/shared';
-import type { ClassId, MapData, WeaponId } from '@game/shared';
+import type { ClassId, MapData, SecondaryId, WeaponId } from '@game/shared';
 import { GameAudio, getAudioEngine } from '../../audio';
 import { InputState, RecoilView, attachInput, createPointerLock } from '../../input';
 import { setupEnvironment } from '../environment';
@@ -55,6 +55,8 @@ export interface SandboxOptions {
   map: MapData;
   preset: PresetId;
   cls: ClassId;
+  /** s17: the secondary (`?secondary=revolver`); default Pistol. */
+  secondary?: SecondaryId;
   /** Extra status line (e.g. server ping) shown in the overlay. */
   status?: () => string;
 }
@@ -158,7 +160,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
 
   // Player.
   let cls: ClassId = opts.cls;
-  const player = createPlayerState(0, cls);
+  const player = createPlayerState(0, cls, opts.secondary);
   const input = new InputState();
   const respawn = () => {
     const sp = map.spawns[spawnIndex % Math.max(1, map.spawns.length)];

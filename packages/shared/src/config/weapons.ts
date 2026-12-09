@@ -15,8 +15,21 @@ export const WEAPON_IDS = [
   'shotgun',
   'rocket',
   'flamethrower', // s15 (v13)
+  'revolver', // s17 (v15): the alternative secondary
 ] as const;
 export type WeaponId = (typeof WEAPON_IDS)[number];
+
+/**
+ * Secondaries (s17): the gun in the secondary slot (the `'pistol'` slot in `WeaponState`), picked
+ * independently of the class and applied at the next spawn. Wire index (own snapshot entry
+ * `secondary`) = position in this array. New ones go at the end.
+ */
+export const SECONDARY_IDS = ['pistol', 'revolver'] as const;
+export type SecondaryId = (typeof SECONDARY_IDS)[number];
+export const DEFAULT_SECONDARY: SecondaryId = 'pistol';
+/** True for a gun that can sit in the secondary slot. */
+export const isSecondaryId = (w: unknown): w is SecondaryId =>
+  typeof w === 'string' && (SECONDARY_IDS as readonly string[]).includes(w);
 
 /**
  * Map-pickup weapons: carried in the extra "special" slot next to the class primary and the pistol,
@@ -126,6 +139,13 @@ export interface WeaponStats {
    * burns one unit of fuel from the magazine. Absent = not a flame gun.
    */
   flame?: boolean;
+  /**
+   * s17: the gun can't aim down sights (Revolver). The ADS button does nothing: `adsT` stays 0, so no
+   * zoom, no ADS spread and no ADS animation. `adsSec`/`adsZoom`/`adsSpreadDeg` are then unused.
+   */
+  noAds?: boolean;
+  /** s17: seconds to bring this gun up when swapping to it. Omitted = `HANDLING.swapSec`. */
+  swapSec?: number;
   /**
    * A reload may start and keep going while sprinting (SMG, D146). Default false: sprinting cancels
    * a reload and blocks starting one. Firing is blocked while sprinting either way.
@@ -312,6 +332,37 @@ export const WEAPONS = {
     recoilRecoverWhileFiringFrac: 0,
     flame: true,
   },
+  // Revolver (s17): the alternative secondary. One shot kills a full 150 HP player anywhere on the
+  // body (head, chest, stomach, arms, legs, feet: no zone multiplier) out to ~38 m, but it is hard to
+  // land: no ADS, a 1.5 deg first-shot cone (x1.5 moving, x2.5 in the air), a 0.9 s hammer, a big
+  // kick, 6 rounds and a long reload. Doc 08 has the reasoning and the measured hit rates.
+  revolver: {
+    name: 'Revolver',
+    role: 'sidearm',
+    fireMode: 'semi',
+    fireIntervalSec: 0.9, // a miss costs most of a second
+    bodyDamage: 160, // > 150 HP: one shot anywhere on the body, with margin before falloff bites
+    wallMultiplier: 0.5, // D187: 80 through one wall, never a one-shot
+    headMultiplier: 1.0, // already lethal
+    falloff: { startM: 35, endM: 60, minMult: 0.5 }, // one-shot to ~38 m (x0.9375); 80 at 60 m+
+    magSize: 6, // cylinder
+    spareMags: 3, // 18 reserve: 24 rounds per life
+    reloadSec: 2.6, // long: loading six chambers
+    adsSec: 0.12, // unused (noAds)
+    adsZoom: 1.0, // unused (noAds)
+    scopeOverlay: false,
+    hipSpreadDeg: 1.5, // its only cone: the first shot is not pinpoint (pistol: hip 2.0, ADS 0.6)
+    adsSpreadDeg: 1.5, // unused (noAds); same as hip
+    moveSpeedMult: 1.0,
+    recoilKickDeg: 6, // big kick; recovers in 0.6 s, before the hammer is back
+    recoilWobbleDeg: 1.0,
+    recoilRecoverDegPerSec: 10,
+    recoilRecoverWhileFiringFrac: 0,
+    // Moving x1.5 and airborne x2.5 come from the shared SPREAD defaults; no burst growth.
+    spreadPerShotGrowth: 0,
+    noAds: true,
+    swapSec: 0.6, // heavier draw than the pistol's 0.35 s
+  },
 } as const satisfies Record<WeaponId, WeaponStats>;
 
 /** Melee (doc 08, D17). Usable with any weapon held. No headshot multiplier, no lunge. */
@@ -325,7 +376,7 @@ export const MELEE = {
 
 /** Weapon handling shared by all guns (docs 07, 08). */
 export const HANDLING = {
-  /** Primary <-> pistol swap time. Reloads cancel on swap, keeping ammo. */
+  /** Swap time (a gun's `swapSec` overrides it for swaps to that gun). Reloads cancel on swap, keeping ammo. */
   swapSec: 0.35,
   /** Sprinting lowers the weapon. Firing needs this sprint-out delay first. */
   sprintOutSec: 0.2,
@@ -380,7 +431,10 @@ export const DROPS = {
   interactHoldSec: 0.3,
   /** Same as interactHoldSec in server ticks at 60 Hz (doc 09: "held for 18 ticks"). */
   interactHoldTicks: 18,
-  /** Every drop carries this many pistol mags, takeable by anyone. */
+  /**
+   * Every drop carries this many secondary mags, takeable by anyone: a mag of whichever secondary the
+   * taker carries (pistol 12 rounds, revolver 6; s17).
+   */
   pistolMagsPerDrop: 1,
   /** A primary that died with 0 total ammo still drops with this many mags. */
   minMagsWhenEmpty: 1,

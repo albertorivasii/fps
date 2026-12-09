@@ -54,6 +54,8 @@ export const HOLDS: Record<WeaponId, HoldSpec> = {
   rocket: { grip: [0.09, -0.12, -0.17], support: [0, -0.005, -0.25] },
   // Held at the hip line, the left hand on the front grip under the wand.
   flamethrower: { grip: [0.09, -0.15, -0.17], support: [0, 0.005, -0.28] },
+  // Two-handed like the pistol (s17).
+  revolver: { grip: [0.02, -0.1, -0.34], support: [-0.03, -0.04, 0.0] },
 };
 
 const X = new THREE.Vector3(1, 0, 0);

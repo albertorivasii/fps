@@ -46,6 +46,7 @@ function toEntry(s: PlayerState, own: boolean): SnapshotPlayer {
           reserve: w.primaryAmmo.reserve,
           pistolMag: w.pistolAmmo.mag,
           pistolReserve: w.pistolAmmo.reserve,
+          secondary: w.secondary,
           slideTicks: s.slideTicks,
           slideCooldownTicks: s.slideCooldownTicks,
           grenades: w.grenades,

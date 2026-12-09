@@ -2,6 +2,7 @@
 // No DOM here, so all of the screen logic is unit-tested in Node. view.ts only renders `UiView`.
 import {
   CLASS_IDS,
+  DEFAULT_SECONDARY,
   HEALTH,
   PLAYER_COLORS,
   PLAYER_COLOR_NAMES,
@@ -10,6 +11,7 @@ import {
   TICK_RATE,
   WEAPONS,
   isPlayerColor,
+  isSecondaryId,
   weaponStats,
 } from '@game/shared';
 import type {
@@ -20,6 +22,7 @@ import type {
   MatchSettings,
   PlayerId,
   PlayerMatchStats,
+  SecondaryId,
   SpecialWeaponId,
   ScoreEntry,
   ServerJsonMessage,
@@ -360,6 +363,8 @@ export interface UiView {
     /** v14: the Switch team button in TDM, null in FFA. */
     teamSwitch: TeamSwitch | null;
     myClass: ClassId;
+    /** v15 (s17): the selected secondary (pistol or revolver). */
+    mySecondary: SecondaryId;
     colors: ColorSwatch[];
     settings: MatchSettings;
   };
@@ -416,7 +421,13 @@ export interface UiView {
     mine: boolean;
     opacity: number;
   }[];
-  death: { killer: string; weapon: string; respawnText: string; myClass: ClassId } | null;
+  death: {
+    killer: string;
+    weapon: string;
+    respawnText: string;
+    myClass: ClassId;
+    mySecondary: SecondaryId;
+  } | null;
   scoreboard: ScoreRow[] | null;
   /** v14 TDM: the scoreboard grouped by team with team totals (my team first); null in FFA. */
   scoreboardTeams: TeamGroup<ScoreRow>[] | null;
@@ -435,6 +446,11 @@ export interface UiView {
    * lives in the menu, where the mouse is free. Null otherwise.
    */
   menuColors: ColorSwatch[] | null;
+  /**
+   * v15 (s17): the secondary picker in the Esc menu (applies at the next spawn, so it is offered
+   * alive or dead). Null when the menu is closed.
+   */
+  menuSecondary: SecondaryId | null;
   /** v14 TDM: Switch team in the Esc menu, when a switch is possible right now (as menuColors). */
   menuTeam: TeamSwitch | null;
   settingsOpen: boolean;
@@ -492,6 +508,16 @@ export function preferredColorRequest(s: UiState, preferred: number | null): num
   if (s.connection !== 'joined' || s.me === null || !isPlayerColor(preferred)) return null;
   const holder = s.players.find((p) => p.color === preferred);
   return holder ? null : preferred;
+}
+
+/**
+ * v15 (s17): after joining, the saved secondary (localStorage) to ask the server for, or null when
+ * nothing is saved, the value is not a secondary, or the server already has it for me.
+ */
+export function preferredSecondaryRequest(s: UiState, saved: string | null): SecondaryId | null {
+  if (s.connection !== 'joined' || s.me === null || !isSecondaryId(saved)) return null;
+  const current = s.players.find((p) => p.id === s.me)?.secondary ?? DEFAULT_SECONDARY;
+  return current === saved ? null : saved;
 }
 
 /** v14: Team Deathmatch is the mode in play (or set in the lobby). */
@@ -593,6 +619,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
   const f = s.frame;
   const meRow = s.players.find((p) => p.id === s.me);
   const myClass: ClassId = meRow?.cls ?? f?.cls ?? CLASS_IDS[1];
+  const mySecondary: SecondaryId = meRow?.secondary ?? DEFAULT_SECONDARY;
   const inMatch = s.phase === 'countdown' || s.phase === 'playing';
   const screen: Screen =
     s.connection !== 'joined'
@@ -650,7 +677,9 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
   const showScoreboard = screen === 'game' && s.scoreboardHeld && !(s.menuOpen || s.settingsOpen);
 
   const alive = !!f?.alive && s.phase === 'playing';
-  const holdingPistol = f?.weapon === 'pistol';
+  // The secondary slot holds the pistol or (s17) the revolver.
+  const secondaryName = WEAPONS[f?.secondary ?? DEFAULT_SECONDARY].name;
+  const holdingPistol = !!f && f.weapon === (f.secondary ?? DEFAULT_SECONDARY);
   // The map pickup guns live in a third slot. The Rocket Launcher's ammo reads "1 / 2" (rocket loaded
   // / spare); the Flamethrower's reads its fuel, "57%".
   const special = f?.special ?? null;
@@ -669,8 +698,9 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
             weapon: WEAPON_LABEL[s.death.weapon],
             respawnText: `Respawning in ${Math.max(0, (RESPAWN_MS - (now - s.death.at)) / 1000).toFixed(1)} s`,
             myClass,
+            mySecondary,
           }
-        : { killer: '', weapon: '', respawnText: 'Spawning…', myClass }
+        : { killer: '', weapon: '', respawnText: 'Spawning…', myClass, mySecondary }
       : null;
 
   const net: string[] = [];
@@ -687,6 +717,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
       teams: teams ? groupByTeam(lobbyRows, (r) => r.team, null, null) : null,
       teamSwitch: mySwitch,
       myClass,
+      mySecondary,
       colors,
       settings: { ...s.settings },
     },
@@ -710,10 +741,10 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
       pistolText: !f
         ? ''
         : holdingSpecial
-          ? `${WEAPONS[f.cls].name} ${f.mag} / ${f.reserve}  ·  Pistol ${f.pistolMag} / ${f.pistolReserve}`
+          ? `${WEAPONS[f.cls].name} ${f.mag} / ${f.reserve}  ·  ${secondaryName} ${f.pistolMag} / ${f.pistolReserve}`
           : (holdingPistol
               ? `${WEAPONS[f.cls].name} ${f.mag} / ${f.reserve}`
-              : `Pistol ${f.pistolMag} / ${f.pistolReserve}`) +
+              : `${secondaryName} ${f.pistolMag} / ${f.pistolReserve}`) +
             (specialText ? `  ·  ${specialText}` : ''),
       throwablesText: throwablesText(f),
       reloading: !!f?.reloading,
@@ -778,6 +809,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
     results: screen === 'results' && s.results ? buildResults(s) : null,
     menuOpen: s.menuOpen && s.connection === 'joined',
     menuColors: s.menuOpen && s.connection === 'joined' && s.me !== null && !alive ? colors : null,
+    menuSecondary: s.menuOpen && s.connection === 'joined' && s.me !== null ? mySecondary : null,
     menuTeam: s.menuOpen && s.connection === 'joined' && s.me !== null && !alive ? mySwitch : null,
     settingsOpen: s.settingsOpen,
     wantsPointerLock: screen === 'game' && !overlay,

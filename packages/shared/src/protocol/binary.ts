@@ -29,13 +29,27 @@
 //        flamethrower; drop cls 5 = flamethrower
 //   v12: no layout change. Weapon index 5 = rocket (special slot); class index 3 = shotgun (a class);
 //        projectile kind 2 = rocket; drop cls 4 = rocket
+//   v15: own extras then end with u8 secondary (SECONDARY_IDS index: 0 pistol, 1 revolver); weapon
+//        index 7 = revolver
 //   ProjectileEntry (22 B): u16 id | u8 kind (PROJECTILE_KINDS) | u8 ownerId | u8 flags
 //                           (bit 0 stuck, bit 1 ended) | u8 stuckTo (255 = none) | f32x3 pos
 //                           | i16 yaw | i16 pitch (same quantization as shots)
-import { CLASS_IDS, DROP_WEAPON_IDS, SPECIAL_WEAPON_IDS, WEAPON_IDS } from '../config/weapons';
+import {
+  CLASS_IDS,
+  DROP_WEAPON_IDS,
+  SECONDARY_IDS,
+  SPECIAL_WEAPON_IDS,
+  WEAPON_IDS,
+} from '../config/weapons';
 import { PROJECTILE_KINDS } from '../config/throwables';
 import type { ProjectileKind } from '../config/throwables';
-import type { ClassId, DropWeaponId, SpecialWeaponId, WeaponId } from '../config/weapons';
+import type {
+  ClassId,
+  DropWeaponId,
+  SecondaryId,
+  SpecialWeaponId,
+  WeaponId,
+} from '../config/weapons';
 import { INPUTS_PER_PACKET } from '../config/net';
 import { BinaryMsgType } from './types';
 import type {
@@ -78,9 +92,10 @@ export const SNAPSHOT_HEADER_BYTES = 11;
 export const SNAPSHOT_PLAYER_BYTES = 37; // v13: +1 fx byte
 /**
  * Own entry: +24 B for f64 pos/vel (v3), +8 B of health/ammo, +2 B of special-slot ammo (v6),
- * +1 B special weapon (v13), +2 B of slide timers (v9) and +2 B of grenade/knife counts (v11).
+ * +1 B special weapon (v13), +2 B of slide timers (v9), +2 B of grenade/knife counts (v11) and
+ * +1 B secondary (v15).
  */
-export const SNAPSHOT_OWN_EXTRA_BYTES = 39;
+export const SNAPSHOT_OWN_EXTRA_BYTES = 40;
 /** Own extras `specialMag` value meaning "no special gun carried". */
 export const NO_SPECIAL_MAG = 255;
 export const SNAPSHOT_DROP_BYTES = 15;
@@ -133,6 +148,11 @@ function projectileKindAt(i: number): ProjectileKind {
 function specialWeaponAt(i: number): SpecialWeaponId {
   const w = SPECIAL_WEAPON_IDS[i];
   if (w === undefined) throw new ProtocolError(`bad special weapon index ${i}`);
+  return w;
+}
+function secondaryAt(i: number): SecondaryId {
+  const w = SECONDARY_IDS[i];
+  if (w === undefined) throw new ProtocolError(`bad secondary index ${i}`);
   return w;
 }
 function weaponAt(i: number): WeaponId {
@@ -376,6 +396,7 @@ export function encodeSnapshot(s: Snapshot): Bytes {
       w.u8(clampInt(p.own.slideCooldownTicks, 0, 255));
       w.u8(clampInt(p.own.grenades, 0, 255));
       w.u8(clampInt(p.own.knives, 0, 255));
+      w.u8(Math.max(0, SECONDARY_IDS.indexOf(p.own.secondary)));
     }
   }
   for (const d of s.drops) {
@@ -483,6 +504,7 @@ function readSnapshotBody(r: Reader): Snapshot {
         slideCooldownTicks: 0,
         grenades: 0,
         knives: 0,
+        secondary: 'pistol',
       };
       const specialMag = r.u8();
       const specialReserve = r.u8();
@@ -493,6 +515,7 @@ function readSnapshotBody(r: Reader): Snapshot {
       p.own.slideCooldownTicks = r.u8();
       p.own.grenades = r.u8();
       p.own.knives = r.u8();
+      p.own.secondary = secondaryAt(r.u8());
     }
     players.push(p);
   }

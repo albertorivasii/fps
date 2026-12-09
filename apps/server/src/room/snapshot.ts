@@ -37,6 +37,7 @@ export function toSnapshotPlayer(s: PlayerState, tick: number, own: boolean): Sn
       reserve: w.primaryAmmo.reserve,
       pistolMag: w.pistolAmmo.mag,
       pistolReserve: w.pistolAmmo.reserve,
+      secondary: w.secondary,
       slideTicks: s.slideTicks,
       slideCooldownTicks: s.slideCooldownTicks,
       grenades: w.grenades,

@@ -30,7 +30,7 @@ The HUD bars fill relative to `HEALTH.maxShield` / `maxHealth`, so a full 50 shi
 | Sprint → fire delay | 0.20 s |
 | Crouch speed | 2.75 m/s |
 | ADS speed multiplier | ×0.6 |
-| Weapon speed multipliers | SMG ×1.05, Pistol ×1.05, AR ×1.00, Sniper ×0.92 |
+| Weapon speed multipliers | SMG ×1.05, Pistol ×1.05, AR ×1.00, Revolver ×1.00 (s17), Sniper ×0.92 |
 | Ground accel / friction | Reach top speed in about 0.1 s (55 m/s²), stop in about 0.08 s (68.75 m/s²) |
 | Reversal cost | Pushing against more than 2 m/s of ground velocity cuts top speed by 35%, recovering over 0.35 s |
 | Landing cost | Hitting the ground faster than 4 m/s (a drop of more than one step height) cuts horizontal speed and top speed by 35%, recovering over 0.35 s |
@@ -103,7 +103,7 @@ The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of to
 | Sprint | Shift (hold) |
 | Reload | R |
 | Melee | V or Mouse4 |
-| Swap primary ↔ pistol | 1 / 2 / Q / scroll |
+| Swap primary ↔ secondary (Pistol or Revolver, s17) | 1 / 2 / Q / scroll |
 | Rocket Launcher (while carried) | 3, and it joins the Q / scroll cycle |
 | Throw sticky grenade / knife | G / F (on press; see [08](08-weapons.md) Throwables) |
 | Interact (pick up weapon) | E (hold 0.3 s) |

@@ -4,6 +4,7 @@ import type {
   ClassId,
   MatchSettings,
   PlayerId,
+  SecondaryId,
   TeamId,
   ServerJsonMessage,
   SpecialWeaponId,
@@ -18,6 +19,11 @@ export interface UiActions {
   /** Open the socket and send Join. */
   join(nickname: string, inviteCode: string): void;
   selectClass(cls: ClassId): void;
+  /**
+   * v15 (s17): the secondary (pistol or revolver) for the next spawn. Optional until main.ts wires
+   * it (`net?.send({ t: 'selectSecondary', secondary })`).
+   */
+  selectSecondary?(secondary: SecondaryId): void;
   /** v7: ask for palette color `color` (index into PLAYER_COLORS). The server grants it only if free. */
   selectColor(color: number): void;
   /**
@@ -52,6 +58,8 @@ export interface LocalFrame {
   reserve: number;
   pistolMag: number;
   pistolReserve: number;
+  /** v15 (s17): the gun in the secondary slot this life (absent = pistol). */
+  secondary?: SecondaryId;
   /**
    * The special-slot gun and its ammo (Rocket Launcher rockets, or the Flamethrower's fuel in `mag`),
    * or null/absent when the player has none. `weapon` absent = the Rocket Launcher.

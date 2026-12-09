@@ -1,32 +1,32 @@
 # 08 — Weapons
 
-**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), SMG (short), or Super Shotgun (close; a class since s13). Everyone also carries a Pistol, can melee, and spawns with one sticky grenade and one throwing knife (see Throwables below). All guns are hitscan except the two special map pickups: the Rocket Launcher fires a server-simulated rocket, and the Flamethrower burns a short cone in front of it (s15). Headshots multiply damage, a sniper shot from the bottom of the chest up kills, and a melee hit removes 100 HP (a full shield and half the health).
+**Status: decided (D17, D19, D20, D21, D22). Numbers are proposed tuning values.** Each life you pick one primary: Sniper Rifle (long range), Assault Rifle (medium), SMG (short), or Super Shotgun (close; a class since s13). Everyone also carries a secondary, picked separately from the class: the Pistol (default) or (s17) the Revolver. Everyone can melee, and spawns with one sticky grenade and one throwing knife (see Throwables below). All guns are hitscan except the two special map pickups: the Rocket Launcher fires a server-simulated rocket, and the Flamethrower burns a short cone in front of it (s15). Headshots multiply damage, a sniper shot from the bottom of the chest up kills, and a melee hit removes 100 HP (a full shield and half the health).
 
 ## Stat table (`packages/shared/src/config/weapons.ts`)
 
 Targets are 150 HP (50 shield + 100 health).
 
-| | Sniper | Assault Rifle | SMG | Pistol |
-|---|---|---|---|---|
-| Role | Long | Medium | Short | Sidearm (all classes) |
-| Fire mode | Bolt (1 shot) | Full auto | Full auto | Semi auto |
-| Fire interval | 1.10 s | 100 ms (600 RPM) | 66.7 ms (900 RPM) | 150 ms max (400 RPM) |
-| Body damage | 250 | 38 (D190) | 40 (D161) | 30 |
-| Headshot multiplier | ×1.0 (already lethal) | ×1.5 | ×1.4 | ×1.5 |
-| Lower-body multiplier (below the chest) | ×0.5 (125: two shots) | ×1.0 | ×1.0 | ×1.0 |
-| Shots to kill (body / head) | 1 / 1 (below the chest 2) | 5 / 3 (5 body at every range) | 4 / 3 | 5 / 4 |
-| TTK at full damage (body / head) | instant | 400 / 200 ms | 200 / 133 ms | 600 / 450 ms |
-| Damage falloff | none | 100% to 40 m → 85% at 70 m (D190; D168 30 → 60 m at 90%) | 100% to 12 m → 60% at 25 m (D190; D168 10 → 22 m at 50%) | 100% to 15 m → 60% at 35 m |
-| Magazine | 5 | 30 | 32 | 12 |
-| Spare mags at spawn | 3 (15) | 3 (90) | 3 (96) | 3 (36) |
-| Reload time | 2.8 s | 2.3 s | 1.9 s (works while sprinting) | 1.5 s |
-| ADS time | 0.4 s | 0.22 s | 0.15 s | 0.12 s |
-| ADS zoom (FOV ÷) | 4× scope overlay | 1.3× | 1.15× | 1.1× |
-| Hipfire spread | 8° (useless unscoped) | 1.8° | 1.3° | 2.0° |
-| ADS spread | 0.3° | 0.1° | 0.3° | 0.6° |
-| Recoil climb per shot | 4° | 0.20° (2.0°/s) | 0.17° (2.55°/s) | 1.2° |
-| Recoil side wobble per shot (max) | 0.5° | 0.04° | 0.07° | 0.3° |
-| Move speed × | 0.92 | 1.00 | 1.05 | 1.05 |
+| | Sniper | Assault Rifle | SMG | Pistol | Revolver (s17) |
+|---|---|---|---|---|---|
+| Role | Long | Medium | Short | Sidearm (all classes) | Sidearm, alternative to the Pistol |
+| Fire mode | Bolt (1 shot) | Full auto | Full auto | Semi auto | Semi auto |
+| Fire interval | 1.10 s | 100 ms (600 RPM) | 66.7 ms (900 RPM) | 150 ms max (400 RPM) | 0.9 s |
+| Body damage | 250 | 38 (D190) | 40 (D161) | 30 | 160 |
+| Headshot multiplier | ×1.0 (already lethal) | ×1.5 | ×1.4 | ×1.5 | ×1.0 (already lethal) |
+| Lower-body multiplier (below the chest) | ×0.5 (125: two shots) | ×1.0 | ×1.0 | ×1.0 | ×1.0 (no zones: legs and feet kill too) |
+| Shots to kill (body / head) | 1 / 1 (below the chest 2) | 5 / 3 (5 body at every range) | 4 / 3 | 5 / 4 | 1 / 1 to ~38 m, 2 beyond |
+| TTK at full damage (body / head) | instant | 400 / 200 ms | 200 / 133 ms | 600 / 450 ms | instant |
+| Damage falloff | none | 100% to 40 m → 85% at 70 m (D190; D168 30 → 60 m at 90%) | 100% to 12 m → 60% at 25 m (D190; D168 10 → 22 m at 50%) | 100% to 15 m → 60% at 35 m | 100% to 35 m → 50% at 60 m (one-shot to ~38 m; 80 from 60 m) |
+| Magazine | 5 | 30 | 32 | 12 | 6 (cylinder) |
+| Spare mags at spawn | 3 (15) | 3 (90) | 3 (96) | 3 (36) | 3 (18) |
+| Reload time | 2.8 s | 2.3 s | 1.9 s (works while sprinting) | 1.5 s | 2.6 s |
+| ADS time | 0.4 s | 0.22 s | 0.15 s | 0.12 s | **no ADS** |
+| ADS zoom (FOV ÷) | 4× scope overlay | 1.3× | 1.15× | 1.1× | none |
+| Hipfire spread | 8° (useless unscoped) | 1.8° | 1.3° | 2.0° | 1.5° (its only cone) |
+| ADS spread | 0.3° | 0.1° | 0.3° | 0.6° | n/a |
+| Recoil climb per shot | 4° | 0.20° (2.0°/s) | 0.17° (2.55°/s) | 1.2° | 6° |
+| Recoil side wobble per shot (max) | 0.5° | 0.04° | 0.07° | 0.3° | 1.0° |
+| Move speed × | 0.92 | 1.00 | 1.05 | 1.05 | 1.00 |
 
 **Design check (D190):** the AR takes 4 body shots (300 ms) to 42 m and 5 beyond, and 3 head shots (200 ms). The SMG kills in 4 body shots to 14 m (200 ms), 5 to 20 m (267 ms), 6 to 24 m (333 ms) and 7 beyond (400 ms): it wins inside 20 m, the AR from 21 m, and past 42 m (longer than any lane) they tie on paper while the SMG's spread loses. The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.4 s ADS lose to anyone who closes the distance.
 
@@ -36,13 +36,13 @@ Targets are 150 HP (50 shield + 100 health).
 - Default keys **V** and mouse 4. The held gun does a quick bash (forward and across, 0.35 s) every time a melee goes off, hit or miss, so a press is always visible (D147).
 
 ## Weapon swap
-- Primary ↔ pistol takes 0.35 s. Reloads cancel on swap, keeping the ammo state.
+- Primary ↔ pistol takes 0.35 s. Bringing up the Revolver takes 0.6 s (`swapSec`, s17); swapping away from it is the normal 0.35 s. Reloads cancel on swap, keeping the ammo state.
 - Sprinting lowers the weapon. Firing needs a 0.2 s sprint-out first.
 
 ## ADS (D22: recommendation for the browser)
 
 ADS works well in the browser. It feels clunky when the transition is slow or the sensitivity jumps, not because of the browser itself. Rules:
-- **All guns can ADS.** Hold RMB by default, with a toggle option in settings.
+- **Every gun can ADS except the Revolver** (s17, `noAds`): with it the ADS button does nothing (no zoom, no ADS spread, no ADS animation, no `ads` snapshot flag). Hold RMB by default, with a toggle option in settings.
 - Short transitions (table above). Zoom changes only the FOV, with no slow camera animation.
 - **ADS sensitivity multiplier** in settings (default 1.0, scaled by zoom so 360° distance feels the same).
 - Pointer Lock with `unadjustedMovement: true` for raw mouse input. This matters more for aiming feel than anything else.
@@ -78,7 +78,7 @@ From `apps/server/src/combat/accuracy.test.ts`: the share of one held magazine t
 Before this pass the same test gave, aimed at 20 m: AR 85% standing / 80% strafing with pull-down and 18% with no control; SMG 82% / 59% and 18%. Hipfire with pull-down at 10 m was 37% (AR) and 47% (SMG). Those pull-down numbers were also out of reach in play, because the camera did not show the recoil.
 
 ## Hit detection
-- Hitscan raycast against the lag-compensated hitboxes (head sphere, body capsule) and static world collision. The nearest player along the ray takes the shot, and **every wall is penetrable** (D187, supersedes D76's no-wallbang): each wall the bullet passes through multiplies its damage by the weapon's `wallMultiplier` — Sniper ×0.85 (a chest shot through a wall still kills), AR ×0.8, SMG ×0.5, Pistol ×0.5, Super Shotgun ×0.5 per pellet. Flush brushes within 5 cm count as one wall. Rockets, grenades and knives are projectiles and never go through walls.
+- Hitscan raycast against the lag-compensated hitboxes (head sphere, body capsule) and static world collision. The nearest player along the ray takes the shot, and **every wall is penetrable** (D187, supersedes D76's no-wallbang): each wall the bullet passes through multiplies its damage by the weapon's `wallMultiplier` — Sniper ×0.85 (a chest shot through a wall still kills), AR ×0.8, SMG ×0.5, Pistol ×0.5, Revolver ×0.5 (80 through one wall: never a one-shot, s17), Super Shotgun ×0.5 per pellet. Flush brushes within 5 cm count as one wall. Rockets, grenades and knives are projectiles and never go through walls.
 - Headshot = the ray hits the head sphere first.
 
 ## Measured time-to-kill (150 HP, 2026-12-04)
@@ -103,8 +103,12 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 | Pistol | 5–15 m | body / head | 0.60 / 0.45 | 0.60 / 0.45 | same |
 | Pistol | 30 m | body / head | 1.05 / 0.60 | 1.05 / 3.17 (4.82) | same |
 | Pistol | 50 m | body / head | 1.20 / 0.75 | 3.17 (3.77) / 4.52 (no kill) | same |
+| Revolver | 5 m | body / head | instant / instant | instant / instant | same |
+| Revolver | 15 m | body / head | instant / instant | instant (0.90) / 0.90 (7.13) | same |
+| Revolver | 30 m | body / head | instant / instant | 0.90 (2.70) / 2.70 (no kill) | same |
+| Revolver | 50 m | body / head | 0.90 / 0.90 | no kill / no kill | same |
 
-Re-measured after D190 (AR 38 falling to 85% at 70 m from 40 m, SMG 40 falling to 60% at 25 m from 12 m; 2026-12-08).
+Re-measured after D190 (AR 38 falling to 85% at 70 m from 40 m, SMG 40 falling to 60% at 25 m from 12 m; 2026-12-08). The Revolver rows (s17, 2026-12-09) are hipfire: it can't aim, so the test's ADS input does nothing; its misses are spread, not recoil (6° of kick is gone 0.6 s later, before the hammer is back).
 
 **What changed with the accuracy pass (2026-12-04):** with perfect control the AR and SMG now kill at the ideal time at every range except SMG headshots at 50 m; range is limited by damage falloff, not by spread. With no control, a first body kill on a standing 150 HP target still works to about 30 m with the AR (6 shots is only 1.2° of climb) and about 15 m with the SMG; past that, and on any longer spray, the climb leaves the target.
 
@@ -171,6 +175,42 @@ A centred blast always kills to 10 m; an edge-of-body blast does at least 126 to
 The kill line is tuned against **150** total HP (shields are being cut to 50). The tests read the limit from `TOTAL_HP` and cap it at 150, so they hold before and after that change. With today's 200 HP the guaranteed kill ends at about 4 m.
 
 **Feedback.** One blast counts as one shot fired and, if any pellet lands, one hit, for accuracy stats. Each victim gets one `damaged` event and the shooter one `hitConfirm` per victim with the summed damage: never one message per pellet.
+
+## Revolver (secondary, s17)
+
+The alternative secondary: pick **Pistol** or **Revolver** independently of the class, in the lobby, on the death screen (keys 5 / 6) or in the Esc menu (any time, also while alive). The choice applies at your **next spawn** and the client remembers it (localStorage `fps.secondary`, default Pistol); the server validates it (protocol v15 `selectSecondary`, [04](04-protocol.md)). It takes the secondary slot (key 2, the old pistol slot), so a life carries either the Pistol or the Revolver, never both. `WEAPONS.revolver` holds every number.
+
+**The idea: one shot anywhere on the body, but hard to land.**
+
+| Stat | Value | Why |
+|---|---|---|
+| Damage | **160**, head ×1.0, no body zones | One hit on any hitbox kills a full 150 HP player: head, chest, arms (the body capsule), stomach, legs, feet. 160 leaves a margin so a tiny falloff doesn't save anyone |
+| Falloff | full to **35 m**, linear to ×0.5 (80) at 60 m | One-shot out to ~38 m (×0.9375); a 40 m hit does 144, 50 m 128: long range is a two-shot, not a free kill |
+| Walls (D187) | ×0.5 per wall | 80 through one wall: never a one-shot through cover |
+| Fire | semi, **0.9 s** between shots | A miss costs most of a second; against an SMG (200 ms TTK) you get one try |
+| Spread | **1.5°** hip cone, no ADS to tighten it; ×1.5 moving (2.25°), ×2.5 in the air (3.75°), ×0.75 crouched; no burst growth | The first shot is not pinpoint: certain at 10 m, a coin flip at 20–30 m, poor on the move or jumping (table below). Uses the shared `SPREAD` multipliers, no special code |
+| ADS | **none** (`noAds`) | The ADS button does nothing: no zoom, no tighter cone, no ADS move speed |
+| Recoil | 6° kick, ±1° wobble, recovers at 10°/s | A big visible flip; back on target in 0.6 s, before the hammer is ready |
+| Cylinder | **6** rounds + 18 spare (3 reloads), reserve cap 18 | Few shots per life |
+| Reload | **2.6 s** (pistol 1.5 s) | Six chambers; long enough to punish emptying it |
+| Draw | **0.6 s** to bring it up (pistol 0.35 s) | Can't be a quick finisher after the primary runs dry |
+| Move speed | ×1.00 | |
+
+**First-shot hit rate** on a standing player, aimed dead centre on the chest (1.1 m), real stand hitboxes, 2,000 spread seeds (`packages/shared/src/sim/revolver.test.ts` pins the bands):
+
+| Shooter | 10 m | 20 m | 30 m |
+|---|---|---|---|
+| Standing (1.5°) | 100% | 63% | 39% |
+| Moving (2.25°) | 84% | 39% | 21% |
+| Airborne (3.75°) | 50% | 17% | 8% |
+| Crouched (1.13°) | 100% | 84% | 56% |
+| Pistol, aimed (0.6°), for comparison | 100% | 100% | 100% |
+
+**TTK note:** a hit is an instant kill (inside ~38 m), so the revolver's TTK is "time to land one shot". Up close it beats everything that needs several hits; at 20–30 m it misses about half of its first shots standing still, and each miss costs 0.9 s, by which time the AR (300 ms) or SMG (200–270 ms) has usually killed. Measured hipfire TTKs are in the table above (median 0.90 s at 30 m: one miss on average).
+
+**Feel and look (client).** No ADS animation: the viewmodel always stays on its hip pose, and the crosshair keeps showing the hip cone (it widens when moving or jumping). Procedural model from primitives (`render/revolverModel.ts`: blued frame, six-shot cylinder, long barrel with a rib and a front blade, hammer, wooden grip; vertex colours, one mesh, about 300 triangles), held two-handed in first person and by remote players. Heavy viewmodel kick. Synthesized magnum shot (sharper crack and a deeper, longer boom than the pistol, heard further), and a reload of cylinder out, three shell clicks, cylinder shut. Kill feed `Killer [Revolver] Victim` (kill weapon `revolver`).
+
+**Drops.** Like the pistol, the revolver is never dropped. Every death drop carries one secondary mag (stored as 12 pistol rounds): a Pistol carrier takes 12 pistol rounds, a Revolver carrier one revolver mag (6 rounds), up to their reserve cap ([09](09-ammo-and-pickups.md)).
 
 ## Rocket Launcher (map pickup, s13)
 
