@@ -5,7 +5,10 @@ import {
   createWorld,
   decodeSnapshot,
   encodeSnapshot,
+  fullSpecialAmmo,
+  giveSpecialAmmo,
   heldWeapon,
+  isFlaming,
   maps,
   spawnPlayer,
   stepPlayer,
@@ -54,6 +57,7 @@ function toEntry(s: PlayerState, own: boolean): SnapshotPlayer {
           jetFuel: s.jetFuel,
           jetTicks: s.jetTicks,
           jetDelayTicks: s.jetDelayTicks,
+          special: w.specialAmmo ? { ...w.specialAmmo } : undefined,
         }
       : undefined,
   };
@@ -303,5 +307,35 @@ describe('Predictor', () => {
     expect(p.state.health).toBe(40);
     expect(p.state.weapon.primaryAmmo).toEqual({ mag: 3, reserve: 60 });
     expect(p.state.stance).toBe('crouch');
+  });
+});
+
+describe('Predictor: own flamethrower (s18)', () => {
+  it('keeps the predicted flame lit on every tick the trigger is held, across reconciles', () => {
+    const flaming: boolean[] = [];
+    const server = new FakeServer(4, 6);
+    expect(giveSpecialAmmo(server.state, fullSpecialAmmo('flamethrower'), 0)).toBe(100);
+    server.state.weapon.swapEndTick = null;
+    const predictor = new Predictor(world, server.state);
+    for (let i = 1; i <= 90; i++) {
+      const cmd: InputCmd = {
+        seq: i,
+        renderTick: 0,
+        buttons: Button.Fire,
+        yaw: 0,
+        pitch: 0,
+        moveX: 0,
+        moveZ: 0,
+      };
+      const tick = i + 4;
+      predictor.predict(cmd, tick);
+      server.send(cmd, i);
+      server.step();
+      for (const snap of server.receive(i))
+        predictor.reconcile(snap.players[0]!, snap.lastProcessedSeq);
+      flaming.push(isFlaming(predictor.state, tick));
+    }
+    expect(heldWeapon(predictor.state)).toBe('flamethrower');
+    expect(flaming.every((f) => f)).toBe(true);
   });
 });

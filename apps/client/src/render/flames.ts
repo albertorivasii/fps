@@ -50,6 +50,36 @@ export const FLAME_KINDS: Record<FlameKind, KindSpec> = {
   jet: { capacity: 16, life: 0.2, speed: 6, spread: 0.18, lift: 0, size0: 0.14, size1: 0.45 },
 };
 
+/**
+ * Our own flame stream (s18): from the nozzle as the viewmodel draws it (`nozzle`, world space),
+ * along the aim `dir`. `wallDist` = distance from the eye along `dir` to the first wall (or
+ * FLAME.rangeM), so the stream ends where the server's flame does: at the wall, or rangeM from the eye.
+ */
+export function ownStreamEmitter(
+  key: string,
+  eye: V3,
+  dir: V3,
+  nozzle: V3,
+  wallDist: number,
+): FlameEmitter {
+  const start =
+    (nozzle.x - eye.x) * dir.x + (nozzle.y - eye.y) * dir.y + (nozzle.z - eye.z) * dir.z;
+  const end = Math.min(wallDist, FLAME.rangeM);
+  return { key, kind: 'stream', origin: { ...nozzle }, dir, maxDist: Math.max(0, end - start) };
+}
+
+/**
+ * Fallback nozzle when there is no viewmodel pose (e.g. tests): a little right of and below the eye,
+ * out in front, about where the first-person flamethrower's nozzle is drawn at the hip.
+ */
+export function defaultNozzle(eye: V3, yaw: number, dir: V3): V3 {
+  return {
+    x: eye.x + dir.x * 0.55 + Math.cos(yaw) * 0.12,
+    y: eye.y + dir.y * 0.55 - 0.18,
+    z: eye.z + dir.z * 0.55 - Math.sin(yaw) * 0.12,
+  };
+}
+
 /** Jet exhaust ramp: blue-white core, then a short orange tail that fades fast. */
 export function jetColor(t: number, out: [number, number, number] = [0, 0, 0]) {
   const fade = Math.max(0, 1 - t);

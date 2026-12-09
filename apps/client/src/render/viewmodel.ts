@@ -6,6 +6,8 @@
 // barrels hinge open while it reloads. The Rocket Launcher (rocketModel.ts) and the Flamethrower
 // (flamethrowerModel.ts) are procedural too, and so is the Revolver (revolverModel.ts, s17), which
 // never aims (`noAds`): it always stays on its hip pose.
+// s18: while the flamethrower burns, a small additive glow flickers on its nozzle, and `muzzleWorld`
+// maps the nozzle to the world camera so the world-space flame stream starts where the gun is drawn.
 import * as THREE from 'three';
 import { WEAPON_IDS, WEAPONS } from '@game/shared';
 import type { WeaponId, WeaponStats } from '@game/shared';
@@ -22,7 +24,7 @@ import {
 } from './viewmodelRig';
 import { SHOTGUN_BARRELS_NAME, SHOTGUN_OPEN_RAD, buildShotgunModel } from './shotgunModel';
 import { buildRocketModel } from './rocketModel';
-import { buildFlamethrowerModel } from './flamethrowerModel';
+import { FLAMETHROWER_MUZZLE, buildFlamethrowerModel } from './flamethrowerModel';
 import { buildRevolverModel } from './revolverModel';
 
 /** Placeholder gun body size (x, y, z in meters) per weapon. */
@@ -67,7 +69,52 @@ export interface ViewmodelState {
   reloading?: boolean;
   /** `WeaponState.meleeReadyTick`. Each increase plays the melee bash (D147). */
   meleeReadyTick?: number;
+  /** s18: our flamethrower is burning (the nozzle glows). */
+  flaming?: boolean;
 }
+
+/**
+ * Maps a point in viewmodel camera space (the viewmodel camera sits at the origin looking down -z)
+ * to the world point that the world camera draws at the same pixel and the same view depth. The two
+ * cameras have different fields of view, so a plain camera-space copy would land elsewhere on screen.
+ * `worldCam.matrixWorld` must be current.
+ */
+export function viewmodelToWorld(
+  p: THREE.Vector3,
+  vmCam: THREE.PerspectiveCamera,
+  worldCam: THREE.PerspectiveCamera,
+  out = new THREE.Vector3(),
+): THREE.Vector3 {
+  const depth = Math.max(0.05, -p.z);
+  const tvm = Math.tan((vmCam.getEffectiveFOV() * Math.PI) / 360);
+  const tw = Math.tan((worldCam.getEffectiveFOV() * Math.PI) / 360);
+  // Pixel position (NDC) of p in the viewmodel camera, then the same NDC at the same depth.
+  const ndcX = p.x / (depth * tvm * vmCam.aspect);
+  const ndcY = p.y / (depth * tvm);
+  out.set(ndcX * depth * tw * worldCam.aspect, ndcY * depth * tw, -depth);
+  return out.applyMatrix4(worldCam.matrixWorld);
+}
+
+/** Nozzle glow sprite: 32x32 soft radial dot, built once. */
+function makeGlowTexture(): THREE.DataTexture {
+  const n = 32;
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const dx = (x + 0.5) / n - 0.5;
+      const dy = (y + 0.5) / n - 0.5;
+      const a = Math.max(0, 1 - Math.hypot(dx, dy) * 2);
+      const i = (y * n + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = 255;
+      data[i + 3] = Math.round(a * a * 255);
+    }
+  const tex = new THREE.DataTexture(data, n, n);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Glow size (m, gun space). */
+const NOZZLE_GLOW_SIZE = 0.09;
 
 const smoothstep = (x: number): number => {
   const t = Math.max(0, Math.min(1, x));
@@ -109,6 +156,9 @@ export class Viewmodel {
   private swayPitch = 0;
   /** The shotgun's hinged barrels (with the support arm riding on them), for the break-open reload. */
   private breakAction: THREE.Object3D | null = null;
+  /** s18: additive glow on the flamethrower nozzle while it burns. */
+  private readonly nozzleGlow: THREE.Sprite;
+  private readonly glowTex = makeGlowTexture();
 
   constructor() {
     const body = new THREE.MeshStandardMaterial({
@@ -150,6 +200,38 @@ export class Viewmodel {
     this.attachModel('rocket', buildRocketModel());
     this.attachModel('flamethrower', buildFlamethrowerModel());
     this.attachModel('revolver', buildRevolverModel());
+    this.nozzleGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.glowTex,
+        color: 0xffa040,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        toneMapped: false,
+      }),
+    );
+    this.nozzleGlow.position.set(
+      FLAMETHROWER_MUZZLE[0],
+      FLAMETHROWER_MUZZLE[1],
+      FLAMETHROWER_MUZZLE[2] - 0.02,
+    );
+    this.nozzleGlow.scale.setScalar(NOZZLE_GLOW_SIZE);
+    this.nozzleGlow.visible = false;
+    this.nozzleGlow.renderOrder = 1;
+    this.guns.get('flamethrower')!.add(this.nozzleGlow);
+  }
+
+  /**
+   * s18: the flamethrower's nozzle in world space (see `viewmodelToWorld`), or null when the held
+   * gun isn't the flamethrower. Call after `update` for this frame.
+   */
+  muzzleWorld(worldCam: THREE.PerspectiveCamera, out = new THREE.Vector3()): THREE.Vector3 | null {
+    if (this.current !== 'flamethrower') return null;
+    const gun = this.guns.get('flamethrower')!;
+    gun.updateMatrixWorld(true);
+    const p = new THREE.Vector3(...FLAMETHROWER_MUZZLE).applyMatrix4(gun.matrixWorld);
+    worldCam.updateMatrixWorld();
+    return viewmodelToWorld(p, this.camera, worldCam, out);
   }
 
   /** Replaces the box guns with the art models (plus sights and arms) when they're available. */
@@ -305,6 +387,13 @@ export class Viewmodel {
       this.breakAction.rotation.x =
         s.weapon === 'shotgun' ? -SHOTGUN_OPEN_RAD * smoothstep(this.reloadBlend) : 0;
 
+    const glow = s.flaming === true && s.weapon === 'flamethrower';
+    this.nozzleGlow.visible = glow;
+    if (glow)
+      this.nozzleGlow.scale.setScalar(
+        NOZZLE_GLOW_SIZE * (1 + 0.18 * Math.sin(s.time * 41) + 0.1 * Math.sin(s.time * 67)),
+      );
+
     this.light.position.copy(sunDirView).negate();
     this.light.target.position.set(0, 0, 0);
   }
@@ -322,5 +411,7 @@ export class Viewmodel {
       if (o instanceof THREE.Mesh) o.geometry.dispose();
     });
     for (const m of Object.values(this.rigMaterials)) (m as THREE.Material).dispose();
+    this.nozzleGlow.material.dispose();
+    this.glowTex.dispose();
   }
 }
