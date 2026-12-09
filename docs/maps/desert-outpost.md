@@ -47,6 +47,7 @@ Tower, Wadi, Rocks, Market, Well, Mudbrick, Roof, Garage, Catwalk, Pump House, N
   - an east perimeter alley with staggered crates, to keep sightlines under 15 m;
   - a South Gate arch;
   - roof parapets on the mudbrick building: three runs (west x −6…−5.7, z −6…−2.5; east x 5.7…6, z 2.5…6; north x −1.5…1.5, z −6…−5.7), **1.35 m tall** (D195, was 0.9 m) so a standing player is covered to mid-chest (~1.29 m) and can still see over them; crouched, they hide completely. Collision checksum `ab234aeb` → `9d1fe236`.
+- **Back gate ajar (s17, D203):** the plank gate in the north wall (x −2…2, z 25.5) used to be shut, which left the strip between that wall and the north perimeter (z 26…34.5) reachable only round the ends. Now the west leaf stays closed (x −2…0) and the east leaf stands swung open against its post (x 1.85…2, z 26…27.9), leaving a **1.85 m** way through at x 0…1.85. A sim test walks through it both ways. 170 brushes. Collision checksum `9d1fe236` → `7cd9aaf1`.
 - **Windows (s12):** every window is 1.2 m wide, with a 1.1 m sill, a 1.0 m opening and a 0.4 m wall, so players vault through them (doc 07, window vault). No geometry changed for this; `maps/windows.test.ts` checks each one. The mudbrick building has three: north wall (x −5…−3.8, z −5.8) and south wall (x 3.5…4.7, z 5.8), both ways, and east wall (x 5.8, z 3…4.2), inward only, because the crate just inside it is a step in but blocks the way out. The pump house's west wall (x 12.2, z −1…0.2) and the south shed's west wall (x 12.2, z 19…20.2) join the market to the short lane both ways.
 - **Ways up:** the mudbrick roof can be reached by an interior ladder through a hatch, or by an exterior crate mantle chain (0 → 1.2 → 2.4 → 3.5 m). Every platform still has a way up if any single ladder is removed.
 - **No prop collision:** all props are `collide: 'none'`, so collision comes only from brushes.
@@ -62,7 +63,7 @@ Tower, Wadi, Rocks, Market, Well, Mudbrick, Roof, Garage, Catwalk, Pump House, N
 | `floor` | ground tessellated every 2.5 m with baked large-scale tone variation; sand floors show rock on their vertical sides (the wadi bank) |
 | `wall`, `parapet`, `gate` | coping on tops that nothing sits on, a dark plinth at the ground, and casings around every door and window gap (teal doors and wood windows in adobe, rusted steel in concrete) |
 | `perimeter` | pilasters along the inside face; a rock perimeter becomes a cliff with raised strata and a broken crest |
-| `door` | a wall segment drawn as a closed plank gate (the South Gate) |
+| `door` | a wall segment drawn as a plank gate leaf (the back gate: one leaf shut, one swung open) |
 | `platform`, `roof`, `catwalk` (thin) | a darker fascia along every open edge |
 | `rocks`, `rubble` | chamfered boulders |
 | `truck`, `car`, `bus`, `van`, `taxi`, `vehicle`, `box-truck`, `delivery-truck`, `wreck` | a vehicle with wheels and windows along the box's long axis. A vehicle made of several touching brushes is drawn part by part, with wheels on its lowest part |
