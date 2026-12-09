@@ -12,7 +12,7 @@ import type { GameModeId, TeamId } from '../config/match';
 import type { Vec3 } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 
-export const PROTOCOL_VERSION = 14; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs. v11: throwables (buttons 12-13, own grenade/knife counts, snapshot projectile block, kill weapons 'grenade' / 'knife'). v12: weapon 5 = rocket (special slot, was the shotgun), class 3 = shotgun, projectile kind 2 = rocket, drop class 4 = rocket. v13: flamethrower (weapon 6, drop class 5, kill weapon 'flamethrower'), player fx byte (flaming, burning), own special weapon byte. v14: Team Deathmatch (MatchSettings.mode, LobbyPlayer.team, selectTeam, team scores in Scoreboard / MatchEnd, PlayerMatchStats.team)
+export const PROTOCOL_VERSION = 15; // v2: Kick + Kicked (Q13). v3: own snapshot entry pos/vel are f64. v4: Scoreboard (D87). v5: snapshot shots for remote tracers (D94). v6: Super Shotgun (weapon 4, drop class 3, own special ammo, pickup bits, button 11). v7: player colors (LobbyPlayer.color, SelectColor); voice chat signaling. v8: voice removed (no voiceSignal, no Welcome.iceServers); text chat (chat both ways). v9: own entry slideTicks + slideCooldownTicks (sliding). v10: pickup bits u16, bits 8..15 = health packs. v11: throwables (buttons 12-13, own grenade/knife counts, snapshot projectile block, kill weapons 'grenade' / 'knife'). v12: weapon 5 = rocket (special slot, was the shotgun), class 3 = shotgun, projectile kind 2 = rocket, drop class 4 = rocket. v13: flamethrower (weapon 6, drop class 5, kill weapon 'flamethrower'), player fx byte (flaming, burning), own special weapon byte. v14: Team Deathmatch (MatchSettings.mode, LobbyPlayer.team, selectTeam, team scores in Scoreboard / MatchEnd, PlayerMatchStats.team). v15: jetpack (fx bit 2 jetting, own jetFuel / jetTicks / jetDelayTicks)
 /** v10: `Snapshot.pickups` bit of the map's first health pack (health pack i = bit 8 + i). */
 export const HEALTH_PACK_BIT0 = 8;
 
@@ -138,6 +138,12 @@ export interface OwnPlayerExtras {
   grenades: number;
   /** v11: throwing knives carried (u8). */
   knives: number;
+  /** v15: jetpack fuel in ticks of thrust (`PlayerState.jetFuel`, u8; full = `JET_FUEL_TICKS`). */
+  jetFuel: number;
+  /** v15: ticks left of the current jetpack burst (`PlayerState.jetTicks`, u8; 0 = not thrusting). */
+  jetTicks: number;
+  /** v15: steps before fuel starts refilling (`PlayerState.jetDelayTicks`, u8). */
+  jetDelayTicks: number;
 }
 
 export interface SnapshotPlayer {
@@ -159,6 +165,8 @@ export interface SnapshotPlayer {
   flaming?: boolean;
   /** v13: on fire (afterburn, fx bit 1). Decoded as absent when false. */
   burning?: boolean;
+  /** v15: jetpack thrust on (fx bit 2). Decoded as absent when false. */
+  jetting?: boolean;
   /** Present only on your own entry. */
   own?: OwnPlayerExtras;
 }

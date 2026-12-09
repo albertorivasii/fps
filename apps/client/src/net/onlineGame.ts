@@ -16,7 +16,9 @@ import {
   heldWeapon,
   hitboxesAt,
   isFlaming,
+  isJetting,
   isSpecialWeaponId,
+  JET_FUEL_TICKS,
   isVaulting,
   pelletDirections,
   raycastHitboxes,
@@ -440,7 +442,10 @@ export class OnlineGame {
     const tick = Math.max(this.lastPredTick + 1, Math.round(net.clock.predictedArrivalTick(now)));
     this.lastPredTick = tick;
     this.prevPos = { ...pred.state.pos };
+    const jetBefore = pred.state.jetTicks;
     const res = pred.predict(cmd, tick);
+    // A jetpack burst started (or restarted) on this step (s17).
+    if (pred.state.jetTicks > jetBefore) this.audio.localJet();
     this.recoil.step(pred.state, this.input);
     for (const shot of res.shots) {
       // A flamethrower "shot" only burns fuel: the flame is drawn per frame (`flameEmitters`).
@@ -587,7 +592,16 @@ export class OnlineGame {
     if (!alive || s.weapon.reloadEndTick === null) this.audio.localReloadCancel();
     const flaming = alive && isFlaming(s, this.lastPredTick);
     this.audio.localFlaming(flaming);
-    this.flames.update(dt, this.flameEmitters(view.world, flaming ? camPos : null, look, now));
+    this.flames.update(
+      dt,
+      this.flameEmitters(
+        view.world,
+        flaming ? camPos : null,
+        look,
+        now,
+        alive && isJetting(s) ? base : null,
+      ),
+    );
     // Health never regenerates, so a rise while alive is a health pack (D169); respawns reset it.
     if (alive && this.healthSeen >= 0 && s.health > this.healthSeen + 0.5) this.audio.localHeal();
     this.healthSeen = alive ? s.health : -1;
@@ -745,15 +759,30 @@ export class OnlineGame {
    * Flame emitters for this frame (s15): our own stream from just under the camera, every remote
    * player with the `flaming` bit (from their eye along their aim), and a burning body for every
    * remote player on fire. Streams stop at the first wall (one ray each). Flaming enemies ping the
-   * radar like firing ones.
+   * radar like firing ones. Jetpack plumes (s17): every remote player with the `jetting` bit, and our
+   * own (from `jetFeet`, our feet while thrusting; it sits behind and below the camera, so we only
+   * see it looking down).
    */
   private flameEmitters(
     world: PhysicsWorld,
     eye: V3 | null,
     look: { yaw: number; pitch: number },
     now: number,
+    jetFeet: V3 | null = null,
   ): FlameEmitter[] {
     const out: FlameEmitter[] = [];
+    const jet = (key: string, feet: V3, yaw: number, crouching: boolean) => {
+      // From the small of the back: 0.25 m behind the body axis, exhaust down and a little back.
+      const bx = Math.sin(yaw) * 0.25;
+      const bz = Math.cos(yaw) * 0.25;
+      out.push({
+        key,
+        kind: 'jet',
+        origin: { x: feet.x + bx, y: feet.y + (crouching ? 0.6 : 0.95), z: feet.z + bz },
+        dir: { x: bx * 1.2, y: -0.95, z: bz * 1.2 },
+      });
+    };
+    if (jetFeet) jet('jet:me', jetFeet, look.yaw, false);
     const stream = (key: string, from: V3, yaw: number, pitch: number) => {
       const dir = viewDir(yaw, pitch);
       // From the nozzle: a little right of and below the eye, out in front.
@@ -780,6 +809,7 @@ export class OnlineGame {
         );
         if (!this.teams.isMate(p.id)) this.radarPings.record(p.id, p.pos.x, p.pos.z, now);
       }
+      if (p.jetting) jet(`jet:${p.id}`, p.pos, p.yaw, p.crouching);
       if (p.burning)
         out.push({
           key: `burn:${p.id}`,
@@ -862,6 +892,8 @@ export class OnlineGame {
       burning: s.alive && (own?.burning ?? false),
       grenades: s.weapon.grenades,
       knives: s.weapon.knives,
+      jetFuel: s.jetFuel / JET_FUEL_TICKS,
+      jetting: isJetting(s),
       adsT: s.alive ? s.weapon.adsT : 0,
       spreadDeg: currentSpreadDeg(s),
       hfovDeg: hfov,

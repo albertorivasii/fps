@@ -1,6 +1,6 @@
 # 07 — Player
 
-**Status: decided (D16, D18). Numbers are proposed tuning values.** Each player has 50 shield on top of 100 health. The shield comes back after you avoid damage for a few seconds. Health only resets when you respawn. Movement is grounded and weighty like older Call of Duty games: sprint, crouch, slide, jump, mantle, and ladders, with no drift and no free bunny hops. Sliding was added by user request (D158).
+**Status: decided (D16, D18). Numbers are proposed tuning values.** Each player has 50 shield on top of 100 health. The shield comes back after you avoid damage for a few seconds. Health only resets when you respawn. Movement is grounded and weighty like older Call of Duty games: sprint, crouch, slide, jump, mantle, and ladders, with no drift and no free bunny hops. Sliding was added by user request (D158), and a Black Ops 3-style jetpack thrust jump by user request in s17 (see Jetpack below).
 
 ## Health and shields
 
@@ -27,16 +27,18 @@ The HUD bars fill relative to `HEALTH.maxShield` / `maxHealth`, so a full 50 shi
 | Walk/run speed (default movement) | 5.5 m/s forward |
 | Strafe / backpedal speed | ×0.85 / ×0.80 of the forward speed (4.68 / 4.40 m/s walking). Diagonals blend on an ellipse (forward-diagonal ×0.93) |
 | Sprint speed | 7.5 m/s. Forward ±45° only. Unlimited duration (proposed) |
-| Sprint → fire delay | 0.20 s |
+| Sprint → fire delay | 0.20 s. Skipped once ADS is half in (s17): aiming out of a sprint fires as soon as the sights are halfway up |
 | Crouch speed | 2.75 m/s |
-| ADS speed multiplier | ×0.6 |
+| ADS speed multiplier | ×0.6 (aimed walk 3.3 m/s) |
+| Aimed sprint (s17) | Sprint held while aiming: the gun stays up and fires, at sprint speed ×0.75 at full ADS (5.6 m/s; `adsSprintSpeedMult`, blended by ADS progress) |
 | Weapon speed multipliers | SMG ×1.05, Pistol ×1.05, AR ×1.00, Sniper ×0.92 |
 | Ground accel / friction | Reach top speed in about 0.1 s (55 m/s²), stop in about 0.08 s (68.75 m/s²) |
 | Reversal cost | Pushing against more than 2 m/s of ground velocity cuts top speed by 35%, recovering over 0.35 s |
 | Landing cost | Hitting the ground faster than 4 m/s (a drop of more than one step height) cuts horizontal speed and top speed by 35%, recovering over 0.35 s |
 | Jump height | 1.0 m. Lower while a reversal or landing cost is active (×(1 − cost) on jump velocity: about 0.45 m straight off a landing) |
 | Gravity | 20 m/s² |
-| Air control | 10% of ground accel (5.5 m/s²). No air friction |
+| Air control | 10% of ground accel (5.5 m/s²), 30% while jetpack thrust is on. No air friction. It steers and brakes but never pulls you below your current speed (s17) |
+| Jetpack (s17) | In the air, each jump press fires a 0.45 s thrust burst (up to 4 m/s upward, about +2 m from the top of a jump). Fuel holds two bursts and refills on the ground. See Jetpack below |
 | Player height standing / crouched | 1.8 m / 1.15 m |
 | Eye height standing / crouched | 1.65 m / 1.0 m |
 | Capsule radius | 0.35 m |
@@ -51,6 +53,7 @@ The rules below are what the numbers above are for. `movement.test.ts` checks ea
 - **You turn when you turn.** With a key held, the change in velocity is split along the current velocity: the part that slows you down is braked at the friction rate, and the rest is added at the acceleration rate, both at once. A 90° turn (keys or mouse) sheds the old direction in 7 ticks and carries 0.19–0.22 m along it (before: 9 ticks, 0.34 m), then holds the new line with no sideways drift.
 - **Reversing costs something.** A reversal brakes to a stop first (5 ticks), then top speed is cut by 35% and recovers linearly over 0.35 s. Left-right strafe spam with 0.3 s per side averages 3.0 m/s sideways (before: 3.7 m/s).
 - **A jump is a committed arc.** Air control is 10% of ground acceleration: a standing jump with a strafe key held reaches 4.2 m/s by landing (before: the full 5.5), and holding the opposite key through a whole jump no longer reverses you.
+- **A jump keeps the speed you took off with (s17).** In the air, the speed air control steers toward is the larger of your ground top speed and your current speed, so it can turn and brake you, but never drags you back to walk speed. A sprint-jump stays at 7.5 m/s whether or not Sprint is still held, and a slide-jump keeps the slide's speed (about 10–11 m/s) all the way to the landing. Before s17 the air pulled every jump back toward walk, sprint or (with crouch still held) crouch speed at 5.5 m/s², so a slide-jump lost about 3 m/s before landing and then lost another 35% on the landing: it felt like the jump killed the slide.
 - **Landing does not carry momentum.** Horizontal speed is cut by 35% on impact and top speed recovers over 0.35 s. A jump taken during that time is lower. Bunny hopping at a sprint averages about 6.3 m/s (before: 7.5, the same as sprinting, so hops were free).
 - **Steps do not stall you.** While the capsule rides up a step edge the controller moves it up and reports less horizontal travel; that is no longer treated as hitting a wall. Steps of 0.3–0.4 m used to drop you to 0.2 m/s for about 0.2 s.
 
@@ -60,10 +63,21 @@ The two costs share one number, `PlayerState.moveSlow` (0..1, the fraction of to
 - **Start:** a crouch *press* while you were sprinting last tick, on the ground, not on a ladder, at ≥ `slideMinSpeed` 6.375 m/s (85% of sprint, so the sniper qualifies), and off cooldown.
 - **Entry:** +3.5 m/s along your velocity, capped at 11 m/s (s12; D166 2 / 9.5, D158 1.5 / 9). From a 7.5 m/s sprint that is the full 11 m/s; a sniper (6.9 m/s sprint) peaks at 10.4 m/s. Crouch capsule and hitboxes; sprint off.
 - **During:** crouch doesn't need to be held. Speed drops by 5 m/s² (s12; D166 4.5, D158 7). From a full sprint the slide runs the whole 1.6 s, 11 → 3 m/s, and covers about **11 m** (D166: 9.5 → 2.75 m/s in 1.5 s, about 9 m); it ends on the timeout just above the end speed and hands over to crouch-walk (2.75 m/s). Steering at most 40°/s. Firing works as normal (crouch + moving spread).
-- **Ends** (then a 1 s cooldown): below 2.75 m/s, after 1.6 s, leaving the ground, mantling, or jumping. A slide-jump keeps the slide speed and stands you up. When it ends on its own you stay crouched only if crouch is held.
+- **Ends** (then a 1 s cooldown): below 2.75 m/s, after 1.6 s, leaving the ground, mantling, or jumping. A slide-jump keeps the slide speed through the whole jump (s17: no air drag; it decays only through your own air control) and stands you up. From a full sprint, jumping 0.1 s into the slide covers about 6.5 m in the air against about 4.7 m for a sprint-jump. The landing cost still applies when you come down. When it ends on its own you stay crouched only if crouch is held.
 - **Slide cancel (D166):** press crouch again during the slide: you stand up (if there's room) at sprint speed. In crouch-toggle mode a crouch press while sprinting forward is sent as a one-tick press instead of flipping the toggle, so the first press slides, the second cancels, and you aren't left crouched.
 - **State:** `PlayerState.slideTicks` / `slideCooldownTicks`, sent in your own snapshot entry (protocol v9) for reconciliation. Numbers in `MOVEMENT.slide*`.
 - **Feedback:** FOV +5° and 3° camera roll, a 0.45 s synthesized scrape (heard from others to 16 m; remote slides are inferred from crouched + grounded + faster than 4.5 m/s), no footsteps while sliding. Remote avatars use the crouch pose.
+
+## Jetpack (s17)
+Everyone has it; it is a movement mechanic, not a weapon. Numbers in shared `JETPACK` (`config/player.ts`).
+- **Burst:** in the air, a jump *press* fires one burst of **0.45 s**. During it the thrust replaces gravity and drives your upward speed to **4 m/s** at 40 m/s²; a fall stops at once when the burst starts. One press = one burst: holding jump does nothing more, and another press mid-air starts a new burst while fuel lasts. It works right after a jump and after walking or sliding off a ledge. A mantle takes the press first when a ledge is in reach (and holding jump while flying at a ledge mantles you onto it).
+- **Height:** a burst from the top of a jump adds about **2.0 m** (feet at about 3 m); a burst right after the jump about 1.5 m (2.5 m in all). Air control is 30% of ground acceleration while thrusting (10% otherwise), still never adding speed past your current speed.
+- **Fuel:** in ticks of thrust, **0.9 s = two full bursts** (`PlayerState.jetFuel`). It refills only on the ground, on a ladder or while mantling: after a **0.4 s** delay from the last thrust, 2 ticks of thrust per tick (empty → full in 0.45 s). Full on spawn.
+- **Height cap:** the thrust never lifts your feet above the world's jet ceiling: **4.5 m** (`maxFeetY`, the height of a jump from the 3.5 m roofs that are every map's highest platforms, doc 10), or lower on a map whose perimeter walls are low (2 m below the lowest perimeter top, more than a mantle's reach). All three maps have 7 m perimeters, so their cap is 4.5 m; test-box (4 m walls) gets 2 m. The thrust eases off as you near the cap so the coast after it doesn't pass it, and no burst starts above it. So the jetpack reaches nothing that a jump and mantle from a roof couldn't, and nobody can clear the map edge. Two bursts from the ground reach the cap.
+- **Accuracy:** while thrust is on you shoot as if moving on the ground (no airborne spread), and you can aim (doc 08).
+- **State and wire:** `jetFuel`, `jetTicks` (burst ticks left) and `jetDelayTicks` (recharge delay) are server-authoritative and sent in your own snapshot entry (protocol v15); other players get a `jetting` fx bit. Shared sim, so prediction matches the server exactly.
+- **Feedback:** a small fuel bar under the crosshair, shown only while the tank isn't full or thrust is on (doc 11); a 0.55 s synthesized thrust sound per burst (others' heard positionally); a short blue-white exhaust plume from the back (16 additive sprites, pooled with the flamethrower particles); your own plume sits behind and below the camera, so you see it only looking down.
+- **Controller:** the jump button (A by default, or wherever it is bound).
 
 ## Crouch
 - **With sprint (D158):** holding crouch stays crouched while Sprint is held; a Sprint *press* stands you up; a crouch press, or crouch held without Sprint, crouches you.
@@ -118,7 +132,7 @@ Gamepad API, standard mapping (PlayStation: A = Cross, B = Circle, X = Square, Y
 | Action | Pad |
 |---|---|
 | Move / look | Left stick / right stick (radial deadzones 0.15 / 0.12, look curve exponent 2, 200°/s default; invert Y shared with the mouse) |
-| Sprint | L3, toggled on; ends when forward stick < 0.3, or on aim, fire or crouch |
+| Sprint | L3, toggled on; ends when forward stick < 0.3, or on fire or crouch. Aiming keeps it (s17): sprint + aim is an aimed sprint, and letting go of aim sprints again |
 | Aim / fire | LT / RT (threshold 0.3) |
 | Jump / mantle | A |
 | Crouch / slide | B (hold/toggle per setting; from a sprint it slides) |
@@ -132,7 +146,7 @@ Gamepad API, standard mapping (PlayStation: A = Cross, B = Circle, X = Square, Y
 | Primary / pistol | unbound (Y cycles) |
 
 **Custom buttons.** The table above is the default layout (`DEFAULT_PAD_BINDINGS` in `apps/client/src/input/padBindings.ts`). Every button action can be rebound in Settings → Controller buttons; the sticks stay fixed (left move, right look) and Start is always the Esc menu. Buttons are standard-mapping indexes, LT/RT included (past the 0.3 threshold), plus the D-pad, L3/R3 and Back. The special behaviours follow the action, not the button:
-- **Sprint** toggles on from whatever button it's on; aim, fire or crouch end it (from their own buttons), and crouch keeps it one tick so it slides.
+- **Sprint** toggles on from whatever button it's on; fire or crouch end it (from their own buttons), and crouch keeps it one tick so it slides. Aiming doesn't end it (s17, aimed sprint).
 - **Reload** is one tick per press; every other action is held while its button is down, like a key.
 - **Reload and interact may share a button** (the default X: press reloads, hold interacts). No other two actions share one.
 - **Conflicts swap:** binding a button already in use gives the other action your old button; if that button is still taken (the reload/interact partner), the other action is left unbound.

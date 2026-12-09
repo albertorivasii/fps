@@ -13,6 +13,7 @@ import {
   THROW_RANGE_M,
   FootstepTracker,
   GUN_AUDIO,
+  JET_AUDIO,
   MELEE_RANGE_M,
   RELOAD_RANGE_M,
   ReloadEdges,
@@ -61,6 +62,8 @@ export interface RemoteAudioPlayer {
   weapon: WeaponId;
   /** v13: burning flamethrower fuel (the roar plays while set). */
   flaming?: boolean;
+  /** v15: jetpack thrust on (a burst sound on the rising edge). */
+  jetting?: boolean;
 }
 
 /** Our own footsteps relative to a remote player's at the same state (heard from inside the head). */
@@ -81,6 +84,8 @@ export class GameAudio {
   /** Our own flamethrower roar: undefined = not flaming, null = flaming but no loop voice. */
   private localFlame: LoopHandle | null | undefined = undefined;
   private readonly remoteFlames = new Map<PlayerId, LoopHandle | null>();
+  /** Remote players whose `jetting` bit was set last update (s17 burst edges). */
+  private remoteJets = new Set<PlayerId>();
 
   constructor(private readonly sink: SoundSink) {}
 
@@ -106,6 +111,11 @@ export class GameAudio {
       this.localFlame?.stop();
       this.localFlame = undefined;
     }
+  }
+
+  /** Our jetpack fired a burst (s17; a fresh burst or a restart, first prediction only). */
+  localJet(): void {
+    this.sink.play('jet', { gain: JET_AUDIO.localGain, rate: jitter(0.04) });
   }
 
   localReloadStart(weapon: WeaponId): void {
@@ -237,6 +247,24 @@ export class GameAudio {
     }
     for (const id of this.remoteSteps.keys()) if (!seen.has(id)) this.remoteSteps.delete(id);
     this.remoteFlaming(players);
+    this.remoteJetting(players);
+  }
+
+  /** Remote jetpack bursts (v15 `jetting` bit): one positional thrust sound per rising edge. */
+  private remoteJetting(players: readonly RemoteAudioPlayer[]): void {
+    const on = new Set<PlayerId>();
+    for (const p of players) {
+      if (!p.alive || !p.jetting) continue;
+      on.add(p.id);
+      if (this.remoteJets.has(p.id)) continue;
+      this.sink.play('jet', {
+        gain: JET_AUDIO.remoteGain,
+        rate: jitter(0.04),
+        pos: { x: p.pos.x, y: p.pos.y + 1, z: p.pos.z },
+        falloff: { model: 'inverse', refM: JET_AUDIO.refM },
+      });
+    }
+    this.remoteJets = on;
   }
 
   /** Remote flamethrowers (v13 `flaming` bit): ignition + positional roar per player, moved along. */
@@ -286,6 +314,7 @@ export class GameAudio {
     this.localFlaming(false);
     for (const h of this.remoteFlames.values()) h?.stop();
     this.remoteFlames.clear();
+    this.remoteJets.clear();
   }
 
   private cues(weapon: WeaponId, gain: number, pos?: V3): SoundHandle[] {

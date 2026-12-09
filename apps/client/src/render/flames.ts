@@ -1,5 +1,5 @@
 // Flamethrower flames (s15, doc 08): the stream from a burning flamethrower and the small flames on a
-// burning player. Cheap on purpose (integrated-GPU laptops): each emitter is one THREE.Points of at
+// burning player; also (s17) the short exhaust plume of a jetpack burst. Cheap on purpose (integrated-GPU laptops): each emitter is one THREE.Points of at
 // most FLAME.maxParticles additive, soft round sprites (one draw call, a tiny shader, no texture), from
 // a pool reused across frames. Above the Low preset up to two small orange point lights follow the
 // streams; they are always in the scene (intensity 0 when idle) so shaders never recompile.
@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { FLAME } from '@game/shared';
 import type { V3 } from '@game/shared';
 
-export type FlameKind = 'stream' | 'burn';
+export type FlameKind = 'stream' | 'burn' | 'jet';
 
 /** One emitter this frame: a flamethrower's nozzle, or a burning player's body centre. */
 export interface FlameEmitter {
@@ -16,7 +16,7 @@ export interface FlameEmitter {
   key: string;
   kind: FlameKind;
   origin: V3;
-  /** Unit direction of the stream (burn: ignored, flames rise). */
+  /** Unit direction of the stream or jet exhaust (burn: ignored, flames rise). */
   dir: V3;
   /** Stream: particles die after this many meters (a wall in the way). Default FLAME.rangeM. */
   maxDist?: number;
@@ -46,7 +46,29 @@ export const FLAME_KINDS: Record<FlameKind, KindSpec> = {
     size1: 1.5,
   },
   burn: { capacity: 20, life: 0.45, speed: 1.6, spread: 0.5, lift: 2, size0: 0.3, size1: 0.6 },
+  // Jetpack exhaust (s17): a short, tight plume down and back from the pack. 16 sprites.
+  jet: { capacity: 16, life: 0.2, speed: 6, spread: 0.18, lift: 0, size0: 0.14, size1: 0.45 },
 };
+
+/** Jet exhaust ramp: blue-white core, then a short orange tail that fades fast. */
+export function jetColor(t: number, out: [number, number, number] = [0, 0, 0]) {
+  const fade = Math.max(0, 1 - t);
+  if (t < 0.25) {
+    const k = t / 0.25;
+    out[0] = 0.75 + 0.25 * k;
+    out[1] = 0.85 - 0.15 * k;
+    out[2] = 1 - 0.6 * k;
+  } else {
+    const k = Math.min(1, (t - 0.25) / 0.75);
+    out[0] = 1 - 0.4 * k;
+    out[1] = 0.7 - 0.5 * k;
+    out[2] = 0.4 - 0.35 * k;
+  }
+  out[0] *= fade * 0.8;
+  out[1] *= fade * 0.8;
+  out[2] *= fade * 0.8;
+  return out;
+}
 
 /** Small seeded PRNG (mulberry32) so tests are repeatable. */
 function rng(seed: number): () => number {
@@ -155,7 +177,7 @@ export class FlameParticles {
     let ox = src.origin.x;
     let oy = src.origin.y;
     let oz = src.origin.z;
-    if (src.kind === 'stream') {
+    if (src.kind === 'stream' || src.kind === 'jet') {
       const sp = s.speed * (0.85 + 0.3 * r());
       vx = (src.dir.x + (r() * 2 - 1) * s.spread) * sp;
       vy = (src.dir.y + (r() * 2 - 1) * s.spread) * sp;
@@ -211,8 +233,11 @@ interface Slot {
   src: FlameEmitter | null;
 }
 
-/** Most emitters drawn at once (6 players: 6 streams + 6 burning bodies, plus slack). */
-const MAX_EMITTERS = 14;
+/**
+ * Most emitters drawn at once (6 players: 6 streams + 6 burning bodies + 6 jet plumes, plus slack).
+ * Slots are created on demand, so a match without flamethrowers or jets never builds them.
+ */
+const MAX_EMITTERS = 20;
 const MAX_LIGHTS = 2;
 
 export class FlameEffects {
@@ -335,7 +360,8 @@ export class FlameEffects {
       P[k] = p.pos[k]!;
       P[k + 1] = p.pos[k + 1]!;
       P[k + 2] = p.pos[k + 2]!;
-      flameColor(t, this.color);
+      if (p.kind === 'jet') jetColor(t, this.color);
+      else flameColor(t, this.color);
       C[k] = this.color[0];
       C[k + 1] = this.color[1];
       C[k + 2] = this.color[2];

@@ -392,6 +392,8 @@ export interface UiView {
     protected: boolean;
     /** s15: on fire (afterburn): an orange tint at the screen edges. */
     burning: boolean;
+    /** s17: jetpack fuel meter under the crosshair, only while not full or thrusting; else null. */
+    jet: JetMeter | null;
     netText: string;
   };
   crosshair: { visible: boolean; gapPx: number };
@@ -722,6 +724,7 @@ export function buildView(s: UiState, now: number, opts: ViewOptions): UiView {
       interactPrompt: alive ? (f?.interactPrompt ?? null) : null,
       protected: alive && !!f?.spawnProtected,
       burning: alive && !!f?.burning,
+      jet: alive ? jetMeter(f) : null,
       netText: net.join('  '),
     },
     crosshair: {
@@ -832,6 +835,21 @@ function buildResults(s: UiState): NonNullable<UiView['results']> {
         ? groupByTeam(rows, (x) => x.team, r.teams, myTeam, r.winnerTeam ?? myTeam)
         : null,
   };
+}
+
+export interface JetMeter {
+  /** Fuel left, 0..100 percent. */
+  fill: number;
+  /** Thrust on (brighter bar). */
+  jetting: boolean;
+}
+
+/** s17 jetpack fuel meter (doc 11): shown while the tank isn't full or thrust is on. */
+export function jetMeter(f: LocalFrame | null | undefined): JetMeter | null {
+  if (!f || f.jetFuel === undefined) return null;
+  const fill = Math.round(Math.max(0, Math.min(1, f.jetFuel)) * 100);
+  const jetting = f.jetting === true;
+  return fill < 100 || jetting ? { fill, jetting } : null;
 }
 
 /** v11 throwables readout (doc 11): grenade and knife counts, '' without a frame or counts. */

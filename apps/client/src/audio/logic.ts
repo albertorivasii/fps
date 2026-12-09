@@ -48,6 +48,12 @@ export const FOOTSTEP = {
   startPhase: 0.6,
 } as const;
 
+/**
+ * Jetpack burst (s17): one thrust sound per burst (our own: each burst start or restart, from
+ * prediction; others: the rising edge of their `jetting` bit), heard to about 25 m.
+ */
+export const JET_AUDIO = { localGain: 0.45, remoteGain: 0.9, refM: 4 } as const;
+
 /** Slide scrape: played once when a slide starts (no wire bit: remote slides are inferred). */
 export const SLIDE_AUDIO = {
   gain: 0.8,
@@ -179,6 +185,7 @@ export const SOUND_IDS = [
   'stick',
   'explosion',
   'knifeHit',
+  'jet',
 ] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 

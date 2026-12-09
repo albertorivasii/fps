@@ -39,7 +39,14 @@ export const MOVEMENT = {
   /** Sprint duration is unlimited (Q3 default). */
   sprintUnlimited: true,
   crouchSpeed: 2.75,
+  /** Walking while aimed: top speed x this at full ADS (blended by `adsT`). */
   adsSpeedMult: 0.6,
+  /**
+   * Aimed sprint (s17): Sprint held while aiming keeps the gun up (you can fire, no sprint-out) and
+   * moves at sprintSpeed x this at full ADS: 7.5 x 0.75 = 5.6 m/s, about walk speed and well above
+   * an aimed walk (3.3 m/s). Blended by `adsT`, so aiming out of a sprint slows you smoothly.
+   */
+  adsSprintSpeedMult: 0.75,
   /** Sideways (strafe) top speed as a fraction of forward speed. Diagonals blend on an ellipse. */
   strafeSpeedMult: 0.85,
   /** Backpedal top speed as a fraction of forward speed. */
@@ -55,7 +62,12 @@ export const MOVEMENT = {
    * key is held - any ground velocity that is sideways to, or against, the pushed direction.
    */
   groundFriction: 5.5 / 0.08,
-  /** Air acceleration is this fraction of ground acceleration. Low: a jump is a committed arc. */
+  /**
+   * Air acceleration is this fraction of ground acceleration. Low: a jump is a committed arc. Air
+   * control steers and brakes, but never pulls you down toward your ground top speed: the target
+   * speed in the air is the larger of that top speed and your current speed (s17), so a slide-jump
+   * or a sprint-jump keeps its speed until you land.
+   */
   airControl: 0.1,
   /**
    * Move slow (`PlayerState.moveSlow`, 0..1): a short penalty that cuts top speed by that fraction and
@@ -104,6 +116,48 @@ export const MOVEMENT = {
   slideMaxSec: 1.6, // D166 (was 1.0)
   slideSteerDegPerSec: 40,
   slideCooldownSec: 1.0,
+} as const;
+
+/**
+ * Jetpack (s17, Black Ops 3-style thrust jump; everyone has it, it is not a weapon). In the air, a
+ * jump press fires one burst: for `burstSec` the thrust replaces gravity and drives your upward
+ * speed to `riseSpeed` at `thrustAccel` (a falling player stops falling at once), with
+ * `airControl` steering. One press = one burst; holding does nothing more, and another press
+ * mid-air fires another burst while fuel lasts. Fuel is counted in ticks of thrust (u8 on the
+ * wire): `fuelSec` holds two full bursts. Back on the ground (or a ladder, or mantling), after
+ * `rechargeDelaySec` it refills `rechargePerTick` ticks of thrust per tick (empty -> full in 0.45 s).
+ * One burst from the top of a jump adds about 2.0 m (0.2 m reaching rise speed, 1.4 m at it, 0.4 m
+ * coasting); a burst right after the jump about 1.5 m (2.5 m in all, against 1.0 m for the jump).
+ *
+ * Height cap: the thrust never carries your feet above the world's jet ceiling (world y; see
+ * `PhysicsWorld.jetCeilingY`): `maxFeetY`, lowered on a map whose perimeter walls are low so the feet
+ * stay `perimeterClearanceM` below the lowest perimeter top. The thrust eases off as you near the
+ * cap (upward speed limited to what coasts exactly to it) and a burst can't start above it. Every
+ * map puts its ground at y = 0 and its highest platforms at 3.5 m (doc 10), so `maxFeetY` is the
+ * height of a jump from the highest platform: nothing is reachable with the jetpack that wasn't
+ * already reachable by jumping (and mantling) from a roof. The three maps' perimeters are 7 m, so
+ * their cap is 4.5 m; test-box (4 m walls) gets 2 m.
+ */
+export const JETPACK = {
+  enabled: true,
+  burstSec: 0.45,
+  fuelSec: 0.9,
+  /** Upward speed the thrust drives you toward (m/s). */
+  riseSpeed: 4,
+  /** Upward acceleration while below `riseSpeed` (m/s^2, replaces gravity). */
+  thrustAccel: 40,
+  /** Air acceleration while thrusting, as a fraction of ground acceleration (MOVEMENT.airControl 0.1). */
+  airControl: 0.3,
+  rechargeDelaySec: 0.4,
+  /** Ticks of thrust refilled per tick once recharging. */
+  rechargePerTick: 2,
+  /** The thrust never lifts the feet above this world height (m). */
+  maxFeetY: 4.5,
+  /**
+   * ...nor closer than this below the map's lowest perimeter wall top: more than a mantle's reach
+   * (MANTLE.maxHeight 1.6 m), so nobody can mantle onto or fly over the edge of the map.
+   */
+  perimeterClearanceM: 2,
 } as const;
 
 export const BODY = {

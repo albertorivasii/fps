@@ -62,6 +62,10 @@ export interface LocalFrame {
   /** v11 throwables carried (absent = not known, e.g. the offline sandbox). */
   grenades?: number;
   knives?: number;
+  /** s17 jetpack fuel, 0..1 of a full tank (absent = not known). */
+  jetFuel?: number;
+  /** s17: jetpack thrust on this frame. */
+  jetting?: boolean;
   /** ADS progress 0..1. */
   adsT: number;
   /** Current spread cone (degrees), from shared currentSpreadDeg. */

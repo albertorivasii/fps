@@ -222,16 +222,29 @@ describe('PadMapper', () => {
     expect(hasButton(frame(m, s, pad([], fwd)).cmd.buttons, Button.Sprint)).toBe(false);
   });
 
-  it('aiming or firing ends the toggled sprint', () => {
-    for (const b of [PadButton.LT, PadButton.RT]) {
-      const m = new PadMapper();
-      const s = new InputState();
-      const fwd = stick(0, -1);
-      frame(m, s, pad([], fwd));
-      frame(m, s, pad([PadButton.L3], fwd));
-      expect(hasButton(frame(m, s, pad([b], fwd)).cmd.buttons, Button.Sprint)).toBe(false);
-      expect(m.sprinting).toBe(false);
-    }
+  it('firing ends the toggled sprint', () => {
+    const m = new PadMapper();
+    const s = new InputState();
+    const fwd = stick(0, -1);
+    frame(m, s, pad([], fwd));
+    frame(m, s, pad([PadButton.L3], fwd));
+    expect(hasButton(frame(m, s, pad([PadButton.RT], fwd)).cmd.buttons, Button.Sprint)).toBe(false);
+    expect(m.sprinting).toBe(false);
+  });
+
+  it('aiming keeps the toggled sprint (s17 aimed sprint); letting go sprints again', () => {
+    const m = new PadMapper();
+    const s = new InputState();
+    const fwd = stick(0, -1);
+    frame(m, s, pad([], fwd));
+    frame(m, s, pad([PadButton.L3], fwd));
+    const aim = frame(m, s, pad([PadButton.LT], fwd)).cmd.buttons;
+    expect(hasButton(aim, Button.Sprint)).toBe(true);
+    expect(hasButton(aim, Button.Ads)).toBe(true);
+    expect(m.sprinting).toBe(true);
+    const after = frame(m, s, pad([], fwd)).cmd.buttons;
+    expect(hasButton(after, Button.Sprint)).toBe(true);
+    expect(hasButton(after, Button.Ads)).toBe(false);
   });
 
   it('crouch while sprinting keeps sprint for that one tick (slide), then drops it', () => {
@@ -370,9 +383,9 @@ describe('PadMapper with custom bindings', () => {
     expect(hasButton(frame(m, s, pad([PadButton.RT])).cmd.buttons, Button.Fire)).toBe(false);
   });
 
-  it('sprint toggles on whatever button it is bound to, and ends on the rebound aim', () => {
+  it('sprint toggles on whatever button it is bound to, and ends on the rebound fire', () => {
     const m = new PadMapper();
-    const s = custom(['sprint', PadButton.LB], ['ads', PadButton.R3]);
+    const s = custom(['sprint', PadButton.LB], ['fire', PadButton.R3]);
     const fwd = stick(0, -1);
     frame(m, s, pad([], fwd));
     // L3 does nothing now.
@@ -380,11 +393,11 @@ describe('PadMapper with custom bindings', () => {
     frame(m, s, pad([], fwd));
     frame(m, s, pad([PadButton.LB], fwd));
     expect(hasButton(frame(m, s, pad([], fwd)).cmd.buttons, Button.Sprint)).toBe(true);
-    // LT no longer aims, so it doesn't end the sprint; the new aim button does.
-    expect(hasButton(frame(m, s, pad([PadButton.LT], fwd)).cmd.buttons, Button.Sprint)).toBe(true);
-    const aim = frame(m, s, pad([PadButton.R3], fwd)).cmd.buttons;
-    expect(hasButton(aim, Button.Sprint)).toBe(false);
-    expect(hasButton(aim, Button.Ads)).toBe(true);
+    // RT no longer fires, so it doesn't end the sprint; the new fire button does.
+    expect(hasButton(frame(m, s, pad([PadButton.RT], fwd)).cmd.buttons, Button.Sprint)).toBe(true);
+    const fire = frame(m, s, pad([PadButton.R3], fwd)).cmd.buttons;
+    expect(hasButton(fire, Button.Sprint)).toBe(false);
+    expect(hasButton(fire, Button.Fire)).toBe(true);
   });
 
   it('crouch-to-slide works from the rebound crouch button', () => {

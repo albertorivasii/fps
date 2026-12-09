@@ -37,12 +37,13 @@ Targets are 150 HP (50 shield + 100 health).
 
 ## Weapon swap
 - Primary ↔ pistol takes 0.35 s. Reloads cancel on swap, keeping the ammo state.
-- Sprinting lowers the weapon. Firing needs a 0.2 s sprint-out first.
+- Sprinting lowers the weapon. Firing needs a 0.2 s sprint-out first, unless you aim: once ADS is half in (`HANDLING.adsSkipsSprintOutAt` 0.5) the rest of the sprint-out is skipped (s17), so aiming out of a sprint fires after 0.11 s with the AR and 0.2 s with the sniper (its scope-in is as slow as the sprint-out).
 
 ## ADS (D22: recommendation for the browser)
 
 ADS works well in the browser. It feels clunky when the transition is slow or the sensitivity jumps, not because of the browser itself. Rules:
-- **All guns can ADS.** Hold RMB by default, with a toggle option in settings.
+- **All guns can ADS.** Hold RMB by default, with a toggle option in settings. A gun can opt out with `noAds: true` (none does yet); `weaponCanAds` in `sim/state.ts` is the one place both movement and the weapon step ask.
+- **Aim anywhere (s17):** ADS works in the air (jumping, falling, jetpack) and while Sprint is held. Aiming with Sprint held is an **aimed sprint**: you are not `sprinting` (the gun is up and fires), and you move at sprint speed ×0.75 at full ADS (5.6 m/s, against 3.3 m/s for an aimed walk; doc 07). Let go of aim and you are back in a full sprint. On the controller, aiming no longer ends a toggled sprint.
 - Short transitions (table above). Zoom changes only the FOV, with no slow camera animation.
 - **ADS sensitivity multiplier** in settings (default 1.0, scaled by zoom so 360° distance feels the same).
 - Pointer Lock with `unadjustedMovement: true` for raw mouse input. This matters more for aiming feel than anything else.
@@ -53,7 +54,7 @@ ADS works well in the browser. It feels clunky when the transition is slow or th
 - **Recoil:** a fixed vertical kick per shot plus a small seeded horizontal wobble. The sim adds it to the aim of every shot (`aimAngles`), and **the camera shows the same offset** (`viewRecoil`, client `input/recoilView.ts`), so the crosshair and the sights are always where the next bullet goes. Pulling the mouse down cancels it.
 - **Recovery:** once you stop firing the view comes back down at `recoilRecoverDegPerSec`, but only by the part you did not pull down against (`WeaponState.recoilComp`). The part you did cancel is folded into your look pitch (`recoilFold`: the sim drops it from the offset and the client adds it to the look input on the same tick), so the view never sinks below where you held it. A client that ignores the fold gets plain recovery to zero.
 - **AR and SMG (accuracy pass):** recoil is the only thing to control. Aimed spread is close to nil (0.1° / 0.3°), walking and strafing cost no accuracy (`spreadMovingMult: 1`), and holding the trigger does not widen the cone (`spreadPerShotGrowth: 0`). The climb is a steady 2.0°/s (AR) or 2.55°/s (SMG) with almost no side wobble; a light, even pull-down holds a whole magazine on a body at 20 m. They no longer recover while firing (`recoilRecoverWhileFiringFrac: 0`): the climb is just the kick. Hipfire is a fixed 1.8° / 1.3° cone.
-- **Other guns** (and the defaults for any new one): spread grows ×1.5 while moving and by 8% per consecutive shot up to ×1.6 (`SPREAD`). Every gun: ×2.5 in the air, ×0.75 crouched.
+- **Other guns** (and the defaults for any new one): spread grows ×1.5 while moving and by 8% per consecutive shot up to ×1.6 (`SPREAD`). Every gun: ×1.5 in the air (s17, was ×2.5: a jump shot is viable but never beats standing still), ×0.75 crouched. Jetpack thrust (doc 07) counts as moving on the ground, not as airborne: you are as accurate flying as walking.
 - The viewmodel's own muzzle rise is cosmetic and is cut by 92% when aimed, so the sights stay on the screen centre.
 
 ## Measured accuracy (AR and SMG)

@@ -128,9 +128,15 @@ export interface WeaponStats {
   flame?: boolean;
   /**
    * A reload may start and keep going while sprinting (SMG, D146). Default false: sprinting cancels
-   * a reload and blocks starting one. Firing is blocked while sprinting either way.
+   * a reload and blocks starting one. Firing is blocked while sprinting either way (an aimed sprint,
+   * Sprint held while aiming, is not sprinting: the gun is up; s17).
    */
   reloadWhileSprinting?: boolean;
+  /**
+   * The gun can't aim down sights at all (s17 hook for guns without ADS). Then the aim button does
+   * nothing: no zoom, and it doesn't turn a sprint into an aimed sprint. Absent = it can aim.
+   */
+  noAds?: boolean;
 }
 
 export const WEAPONS = {
@@ -330,6 +336,11 @@ export const HANDLING = {
   /** Sprinting lowers the weapon. Firing needs this sprint-out delay first. */
   sprintOutSec: 0.2,
   /**
+   * s17: once ADS is at least this far in (`adsT`), the sprint-out delay no longer blocks firing, so
+   * aiming out of a sprint fires as soon as the sights are half up (AR 0.11 s, sniper 0.2 s).
+   */
+  adsSkipsSprintOutAt: 0.5,
+  /**
    * Semi/bolt: a press this close before the gun is ready is kept and fires on the ready tick (D101a),
    * so a slightly early click isn't lost.
    */
@@ -347,7 +358,11 @@ export const SPREAD = {
   crouchMult: 0.75,
   /** Default; a weapon's `spreadMovingMult` overrides it (AR and SMG: 1). */
   movingMult: 1.5, // proposed
-  airborneMult: 2.5, // proposed
+  /**
+   * In the air (s17: was 2.5): a little bloom, so a jump shot is viable but never beats standing.
+   * Not while jetpack thrust is on: thrusting counts as moving on the ground (`movingMult`).
+   */
+  airborneMult: 1.5,
   /**
    * Extra spread per consecutive shot, as a fraction of base spread (proposed). Default; a weapon's
    * `spreadPerShotGrowth` overrides it (AR and SMG: 0).

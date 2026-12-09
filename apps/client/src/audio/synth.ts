@@ -408,6 +408,30 @@ export function synthKnifeHit(sr: number): Float32Array {
   return finish(out, 0.7, sr);
 }
 
+/**
+ * Jetpack burst (s17): a short gas thrust as long as one burst (0.45 s) plus a little tail. A low
+ * roar under a broadband hiss, a fast ignition pop, a slight flutter, and a fade as the burst ends.
+ */
+export function synthJet(sr: number): Float32Array {
+  const dur = 0.55;
+  const n = Math.round(dur * sr);
+  const roar = lowpass(noise(n, 1200), 260, sr, 2);
+  const hiss = bandpass(noise(n, 1201), 900, 4800, sr);
+  const flick = rng(1202);
+  const out = new Float32Array(n);
+  let flutter = 1;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    if (i % Math.round(sr * 0.018) === 0) flutter = 0.8 + 0.2 * flick();
+    const attack = Math.min(1, t / 0.015);
+    const release = t < 0.4 ? 1 : Math.exp(-(t - 0.4) / 0.04);
+    out[i] = (roar[i]! * 7 + hiss[i]! * 0.8 * flutter) * attack * release;
+  }
+  addThump(out, sr, 0.5, 120, 60, 0.004, 0.05);
+  drive(out, 1.2);
+  return finish(out, 0.7, sr);
+}
+
 /** Renders every sound at sample rate `sr`. */
 export function synthAll(sr: number): Record<SoundId, Float32Array> {
   return {
@@ -434,6 +458,7 @@ export function synthAll(sr: number): Record<SoundId, Float32Array> {
     stick: synthStick(sr),
     explosion: synthExplosion(sr),
     knifeHit: synthKnifeHit(sr),
+    jet: synthJet(sr),
   };
 }
 

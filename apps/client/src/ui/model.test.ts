@@ -369,6 +369,20 @@ describe('HUD', () => {
     expect(buildView(s, 0, opts).killFeed.at(-1)).toMatchObject({ weapon: 'Shotgun' });
   });
 
+  it('shows the jetpack fuel meter only while the tank is not full or thrust is on (s17)', () => {
+    const s = playing();
+    s.frame = frame({ jetFuel: 1, jetting: false });
+    expect(buildView(s, 0, opts).hud.jet).toBeNull();
+    s.frame = frame({ jetFuel: 0.5, jetting: true });
+    expect(buildView(s, 0, opts).hud.jet).toEqual({ fill: 50, jetting: true });
+    s.frame = frame({ jetFuel: 0.25, jetting: false });
+    expect(buildView(s, 0, opts).hud.jet).toEqual({ fill: 25, jetting: false });
+    s.frame = frame({ jetFuel: 1, jetting: true });
+    expect(buildView(s, 0, opts).hud.jet).toEqual({ fill: 100, jetting: true });
+    s.frame = frame();
+    expect(buildView(s, 0, opts).hud.jet).toBeNull();
+  });
+
   it('shows grenade and knife counts under the ammo, and grenade / knife kills in the feed', () => {
     const s = playing();
     s.frame = frame({ grenades: 1, knives: 0 });

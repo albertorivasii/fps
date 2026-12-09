@@ -27,6 +27,8 @@
 //   v13: every PlayerEntry gains u8 fx after cls (bit 0 flaming, bit 1 burning); own extras gain
 //        u8 specialWeapon (SPECIAL_WEAPON_IDS index) right after specialReserve. Weapon index 6 =
 //        flamethrower; drop cls 5 = flamethrower
+//   v15: fx bit 2 = jetting (jetpack thrust on); own extras then end with u8 jetFuel | u8 jetTicks
+//        | u8 jetDelayTicks (jetpack, s17)
 //   v12: no layout change. Weapon index 5 = rocket (special slot); class index 3 = shotgun (a class);
 //        projectile kind 2 = rocket; drop cls 4 = rocket
 //   ProjectileEntry (22 B): u16 id | u8 kind (PROJECTILE_KINDS) | u8 ownerId | u8 flags
@@ -71,6 +73,8 @@ export const PlayerFlag = {
 export const PlayerFx = {
   Flaming: 1 << 0,
   Burning: 1 << 1,
+  /** v15: jetpack thrust on (s17). */
+  Jetting: 1 << 2,
 } as const;
 
 export const INPUT_ENTRY_BYTES = 20;
@@ -78,9 +82,10 @@ export const SNAPSHOT_HEADER_BYTES = 11;
 export const SNAPSHOT_PLAYER_BYTES = 37; // v13: +1 fx byte
 /**
  * Own entry: +24 B for f64 pos/vel (v3), +8 B of health/ammo, +2 B of special-slot ammo (v6),
- * +1 B special weapon (v13), +2 B of slide timers (v9) and +2 B of grenade/knife counts (v11).
+ * +1 B special weapon (v13), +2 B of slide timers (v9), +2 B of grenade/knife counts (v11) and
+ * +3 B of jetpack state (v15).
  */
-export const SNAPSHOT_OWN_EXTRA_BYTES = 39;
+export const SNAPSHOT_OWN_EXTRA_BYTES = 42;
 /** Own extras `specialMag` value meaning "no special gun carried". */
 export const NO_SPECIAL_MAG = 255;
 export const SNAPSHOT_DROP_BYTES = 15;
@@ -360,7 +365,11 @@ export function encodeSnapshot(s: Snapshot): Bytes {
     w.f32(p.pitch);
     w.u8(weaponIndex(p.weapon));
     w.u8(classIndex(p.cls));
-    w.u8((p.flaming ? PlayerFx.Flaming : 0) | (p.burning ? PlayerFx.Burning : 0));
+    w.u8(
+      (p.flaming ? PlayerFx.Flaming : 0) |
+        (p.burning ? PlayerFx.Burning : 0) |
+        (p.jetting ? PlayerFx.Jetting : 0),
+    );
     if (p.own) {
       w.u8(clampInt(Math.ceil(p.own.health), 0, 255));
       w.u8(clampInt(Math.ceil(p.own.shield), 0, 255));
@@ -376,6 +385,9 @@ export function encodeSnapshot(s: Snapshot): Bytes {
       w.u8(clampInt(p.own.slideCooldownTicks, 0, 255));
       w.u8(clampInt(p.own.grenades, 0, 255));
       w.u8(clampInt(p.own.knives, 0, 255));
+      w.u8(clampInt(p.own.jetFuel, 0, 255));
+      w.u8(clampInt(p.own.jetTicks, 0, 255));
+      w.u8(clampInt(p.own.jetDelayTicks, 0, 255));
     }
   }
   for (const d of s.drops) {
@@ -471,6 +483,7 @@ function readSnapshotBody(r: Reader): Snapshot {
     };
     if (fx & PlayerFx.Flaming) p.flaming = true;
     if (fx & PlayerFx.Burning) p.burning = true;
+    if (fx & PlayerFx.Jetting) p.jetting = true;
     if (flags & PlayerFlag.Own) {
       p.own = {
         health: r.u8(),
@@ -483,6 +496,9 @@ function readSnapshotBody(r: Reader): Snapshot {
         slideCooldownTicks: 0,
         grenades: 0,
         knives: 0,
+        jetFuel: 0,
+        jetTicks: 0,
+        jetDelayTicks: 0,
       };
       const specialMag = r.u8();
       const specialReserve = r.u8();
@@ -493,6 +509,9 @@ function readSnapshotBody(r: Reader): Snapshot {
       p.own.slideCooldownTicks = r.u8();
       p.own.grenades = r.u8();
       p.own.knives = r.u8();
+      p.own.jetFuel = r.u8();
+      p.own.jetTicks = r.u8();
+      p.own.jetDelayTicks = r.u8();
     }
     players.push(p);
   }

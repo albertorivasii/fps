@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FLAME } from '@game/shared';
-import { FLAME_KINDS, FlameEffects, FlameParticles, flameColor } from './flames';
+import { FLAME_KINDS, FlameEffects, FlameParticles, flameColor, jetColor } from './flames';
 import type { FlameEmitter } from './flames';
 
 const DT = 1 / 60;
@@ -64,6 +64,25 @@ describe('flame particles', () => {
       }
     expect(n).toBeGreaterThan(0);
     expect(sum / n).toBeGreaterThan(0);
+  });
+
+  it('a jetpack plume (s17) is small and short: down along its direction, gone 0.2 s after it stops', () => {
+    expect(FLAME_KINDS.jet.capacity).toBeLessThanOrEqual(16);
+    const p = new FlameParticles('jet');
+    const src = stream({ kind: 'jet', key: 'jet:1', dir: { x: 0, y: -1, z: 0 } });
+    for (let i = 0; i < 30; i++) p.step(DT, src);
+    expect(p.alive).toBeGreaterThan(0);
+    for (let k = 0; k < p.spec.capacity; k++)
+      if (p.age[k]! < p.spec.life) {
+        expect(p.vel[k * 3 + 1]!).toBeLessThan(0);
+        expect(p.pos[k * 3 + 1]!).toBeGreaterThan(1.5 - 1.6); // never more than ~1.5 m long
+      }
+    for (let i = 0; i < 13; i++) p.step(DT, null);
+    expect(p.alive).toBe(0);
+    const c0 = jetColor(0);
+    const c1 = jetColor(1);
+    expect(c0[2]).toBeGreaterThan(c0[1] * 0.9); // a blue-white core
+    expect(c1[0] + c1[1] + c1[2]).toBeLessThan(0.01);
   });
 
   it('colour goes from a bright core to dark at the end of life', () => {

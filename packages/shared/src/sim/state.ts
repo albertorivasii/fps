@@ -1,12 +1,16 @@
 // Factories and helpers for sim state. Implemented in M0 because every track needs them.
-import { BODY, HEALTH } from '../config/player';
+import { BODY, HEALTH, JETPACK } from '../config/player';
+import { secToTicks } from '../config/net';
 import { WEAPONS } from '../config/weapons';
 import { GRENADE, KNIFE } from '../config/throwables';
-import type { ClassId, WeaponId } from '../config/weapons';
+import type { ClassId, WeaponId, WeaponStats } from '../config/weapons';
 import type { PlayerId } from '../protocol/types';
 import { cloneV3, v3 } from '../math/vec3';
 import type { V3 } from '../math/vec3';
 import type { PlayerState, WeaponState } from './types';
+
+/** Full jetpack fuel, in ticks of thrust (JETPACK.fuelSec). */
+export const JET_FUEL_TICKS = secToTicks(JETPACK.fuelSec);
 
 const fullAmmo = (w: WeaponId) => ({
   mag: WEAPONS[w].magSize,
@@ -58,6 +62,9 @@ export function createPlayerState(id: PlayerId, cls: ClassId): PlayerState {
     moveSlow: 0,
     slideTicks: 0,
     slideCooldownTicks: 0,
+    jetFuel: JET_FUEL_TICKS,
+    jetTicks: 0,
+    jetDelayTicks: 0,
     ladder: -1,
     mantle: null,
     health: HEALTH.maxHealth,
@@ -92,6 +99,9 @@ export function spawnPlayer(
   s.moveSlow = 0;
   s.slideTicks = 0;
   s.slideCooldownTicks = 0;
+  s.jetFuel = JET_FUEL_TICKS;
+  s.jetTicks = 0;
+  s.jetDelayTicks = 0;
   s.ladder = -1;
   s.mantle = null;
   s.health = HEALTH.maxHealth;
@@ -134,9 +144,22 @@ export function isBurning(s: PlayerState, tick: number): boolean {
   return s.alive && s.burn !== null && tick <= s.burn.untilTick;
 }
 
+/** True while `s` is burning jetpack fuel (s17; drives the snapshot `jetting` fx bit). */
+export function isJetting(s: PlayerState): boolean {
+  return s.alive && s.jetTicks > 0;
+}
+
 /** The gun currently in hand. */
 export function heldWeapon(s: PlayerState): WeaponId {
   const w = s.weapon;
   if (w.active === 'special' && w.specialAmmo) return w.specialAmmo.weapon;
   return w.active === 'pistol' ? 'pistol' : w.primary;
+}
+
+/**
+ * True when gun `id` can aim down sights (s17). The one place ADS is gated per gun: movement (aimed
+ * sprint) and the weapon step (ADS progress) both ask here.
+ */
+export function weaponCanAds(id: WeaponId): boolean {
+  return (WEAPONS[id] as WeaponStats).noAds !== true;
 }

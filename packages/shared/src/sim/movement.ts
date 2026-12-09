@@ -1,7 +1,8 @@
-// Player movement (doc 07, D18): walk, sprint, crouch, slide, jump, air control, step-up, mantle, ladders.
+// Player movement (doc 07, D18): walk, sprint, crouch, slide, jump, jetpack, air control, step-up,
+// mantle, ladders.
 // Deterministic for a given engine: fixed dt, no clocks, no Math.random. Rapier's kinematic character
 // controller resolves collisions; small cross-browser float drift is corrected by reconciliation (doc 03).
-import { BODY, LADDER, LOOK, MANTLE, MOVEMENT, WEAPONS, secToTicks } from '../config';
+import { BODY, JETPACK, LADDER, LOOK, MANTLE, MOVEMENT, WEAPONS, secToTicks } from '../config';
 import { Button, hasButton, pressed } from '../protocol/buttons';
 import { clamp, lerp } from '../math/geom';
 import { DEG2RAD, cloneV3 } from '../math/vec3';
@@ -16,7 +17,7 @@ import {
   raycastWorld,
 } from './physics';
 import type { PhysicsWorld } from './physics';
-import { heldWeapon } from './state';
+import { JET_FUEL_TICKS, heldWeapon, weaponCanAds } from './state';
 import type { InputCmd, PlayerState } from './types';
 
 /**
@@ -44,6 +45,8 @@ const SKIN = 0.02;
 export const SLIDE_TICKS = secToTicks(MOVEMENT.slideMaxSec);
 export const SLIDE_COOLDOWN_TICKS = secToTicks(MOVEMENT.slideCooldownSec);
 const SLIDE_STEER = MOVEMENT.slideSteerDegPerSec * DEG2RAD;
+export const JET_BURST_TICKS = secToTicks(JETPACK.burstSec);
+export const JET_RECHARGE_DELAY_TICKS = secToTicks(JETPACK.rechargeDelaySec);
 
 /** Horizontal forward and right unit vectors for a yaw (yaw 0 looks toward -z, +yaw turns left). */
 export function yawBasis(yaw: number): { fx: number; fz: number; rx: number; rz: number } {
@@ -75,16 +78,19 @@ export function directionalAxes(axes: { x: number; z: number }): { x: number; z:
   };
 }
 
-/** Top forward ground speed for the current state (stance, sprint, held weapon, ADS). */
-export function targetSpeed(s: PlayerState): number {
-  const base = s.sprinting
-    ? MOVEMENT.sprintSpeed
-    : s.stance === 'crouch'
-      ? MOVEMENT.crouchSpeed
-      : MOVEMENT.walkSpeed;
-  return (
-    base * WEAPONS[heldWeapon(s)].moveSpeedMult * lerp(1, MOVEMENT.adsSpeedMult, s.weapon.adsT)
-  );
+/**
+ * Top forward ground speed for the current state (stance, sprint, held weapon, ADS). `aimedSprint`:
+ * Sprint is held while aiming (s17): sprint speed with `adsSprintSpeedMult` instead of `adsSpeedMult`.
+ */
+export function targetSpeed(s: PlayerState, aimedSprint = false): number {
+  const base =
+    s.sprinting || aimedSprint
+      ? MOVEMENT.sprintSpeed
+      : s.stance === 'crouch'
+        ? MOVEMENT.crouchSpeed
+        : MOVEMENT.walkSpeed;
+  const ads = aimedSprint ? MOVEMENT.adsSprintSpeedMult : MOVEMENT.adsSpeedMult;
+  return base * WEAPONS[heldWeapon(s)].moveSpeedMult * lerp(1, ads, s.weapon.adsT);
 }
 
 /**
@@ -370,11 +376,48 @@ function slideMove(s: PlayerState, wishX: number, wishZ: number, dt: number): vo
 }
 
 /**
+ * Jetpack burst (JETPACK): needs fuel and the feet below the world's jet ceiling. A fall stops at once; the
+ * thrust itself runs in `jetThrust` for the next `JET_BURST_TICKS` steps. A press during a burst
+ * restarts it.
+ */
+function startJetBurst(s: PlayerState, ceiling: number): void {
+  if (!JETPACK.enabled || s.jetFuel <= 0 || s.pos.y >= ceiling) return;
+  s.jetTicks = JET_BURST_TICKS;
+  if (s.vel.y < 0) s.vel.y = 0;
+}
+
+/**
+ * One airborne step of jetpack thrust (instead of gravity). Upward speed is driven toward
+ * `riseSpeed` at `thrustAccel`, or toward the speed that coasts exactly up to the ceiling when that is
+ * lower; above the target (e.g. right after a jump) gravity brings it down to the target. Above the
+ * cap (or out of fuel) the burst ends. Burns one tick of fuel and restarts the recharge delay.
+ */
+function jetThrust(s: PlayerState, ceiling: number, dt: number): void {
+  const room = ceiling - s.pos.y;
+  if (room > 0 && s.jetFuel > 0) {
+    // Room left after this step's rise, so the coast after the burst never passes the cap.
+    const after = Math.max(0, room - JETPACK.riseSpeed * dt);
+    const target = Math.min(JETPACK.riseSpeed, Math.sqrt(2 * MOVEMENT.gravity * after));
+    s.vel.y =
+      s.vel.y < target
+        ? Math.min(target, s.vel.y + JETPACK.thrustAccel * dt)
+        : Math.max(target, s.vel.y - MOVEMENT.gravity * dt);
+    s.jetFuel--;
+    s.jetDelayTicks = JET_RECHARGE_DELAY_TICKS;
+    s.jetTicks = s.jetFuel > 0 ? s.jetTicks - 1 : 0;
+  } else {
+    s.vel.y -= MOVEMENT.gravity * dt;
+    s.jetTicks = 0;
+  }
+}
+
+/**
  * Starts a ledge mantle (ends standing on the ledge) or, with `over`, a window vault (crouched,
  * through the gap, onto the floor beyond).
  */
 function startMantle(s: PlayerState, to: V3, tick: number, over?: number): void {
   endSlide(s);
+  s.jetTicks = 0;
   const ticks = over === undefined ? MANTLE_TICKS : VAULT_TICKS;
   s.mantle = { startTick: tick, endTick: tick + ticks, from: cloneV3(s.pos), to };
   if (over !== undefined) s.mantle.over = over;
@@ -496,6 +539,12 @@ export function stepMovement(
   // Move slow and the slide cooldown recover every step, whatever the player is doing.
   s.moveSlow = Math.max(0, s.moveSlow - MOVEMENT.slowRecoverPerSec * dt);
   if (s.slideTicks <= 0 && s.slideCooldownTicks > 0) s.slideCooldownTicks--;
+  // Jetpack fuel refills on the ground, a ladder or a mantle (after the delay set by the last thrust).
+  if (s.grounded || s.ladder >= 0 || s.mantle) {
+    s.jetTicks = 0;
+    if (s.jetDelayTicks > 0) s.jetDelayTicks--;
+    else s.jetFuel = Math.min(JET_FUEL_TICKS, s.jetFuel + JETPACK.rechargePerTick);
+  }
   if (Number.isFinite(input.yaw)) s.yaw = input.yaw;
   if (Number.isFinite(input.pitch)) s.pitch = clamp(input.pitch, -MAX_PITCH, MAX_PITCH);
 
@@ -569,6 +618,7 @@ export function stepMovement(
     if (l && fx * l.facing.x + fz * l.facing.z >= LADDER_GRAB_COS) {
       s.ladder = li;
       s.sprinting = false;
+      s.jetTicks = 0;
       s.vel.x = s.vel.y = s.vel.z = 0;
       s.grounded = false;
       return;
@@ -590,14 +640,14 @@ export function stepMovement(
     }
   }
 
-  // Sprint: held, standing, moving forward within ±45°, not aiming.
+  // Sprint: held, standing, moving forward within ±45°. Aiming while sprint is held is an aimed
+  // sprint (s17): not `sprinting` (the gun stays up and can fire), but faster than an aimed walk.
   const moveLen = Math.hypot(axes.x, axes.z);
-  s.sprinting =
-    sprintHeld &&
-    s.stance === 'stand' &&
-    axes.z > 0 &&
-    axes.z >= SPRINT_COS * moveLen - 1e-9 &&
-    s.weapon.adsT < 0.5;
+  const sprintPose =
+    sprintHeld && s.stance === 'stand' && axes.z > 0 && axes.z >= SPRINT_COS * moveLen - 1e-9;
+  const aiming = hasButton(buttons, Button.Ads) && weaponCanAds(heldWeapon(s));
+  s.sprinting = sprintPose && !aiming;
+  const aimedSprint = sprintPose && aiming;
 
   const wishing = moveLen > 1e-6;
   const dir = directionalAxes(axes);
@@ -623,7 +673,7 @@ export function stepMovement(
       if (against > MOVEMENT.reversalMinSpeed)
         s.moveSlow = Math.max(s.moveSlow, MOVEMENT.reversalSlow);
     }
-    const speed = targetSpeed(s) * (1 - s.moveSlow);
+    const speed = targetSpeed(s, aimedSprint) * (1 - s.moveSlow);
     groundMove(
       s.vel,
       wishX * speed,
@@ -636,14 +686,23 @@ export function stepMovement(
       s.vel.y = MOVEMENT.jumpVelocity * (1 - s.moveSlow * MOVEMENT.slowJumpFactor);
       s.grounded = false;
     }
-  } else if (wishing) {
-    const speed = targetSpeed(s) * (1 - s.moveSlow);
-    accelerate(
-      s.vel,
-      wishX * speed,
-      wishZ * speed,
-      MOVEMENT.groundAccel * MOVEMENT.airControl * dt,
-    );
+  } else {
+    // In the air a jump press fires a jetpack burst (a mantle, checked above, takes it first).
+    if (jumpPressed) startJetBurst(s, world.jetCeilingY);
+    if (wishing) {
+      // Air control steers toward the wish direction at the larger of the ground top speed and the
+      // current speed: it never drags a slide-jump or sprint-jump back down to walk speed (s17).
+      const wishLen = Math.hypot(wishX, wishZ);
+      const hspeed = Math.hypot(s.vel.x, s.vel.z);
+      const speed = Math.max(targetSpeed(s, aimedSprint) * (1 - s.moveSlow) * wishLen, hspeed);
+      const control = s.jetTicks > 0 ? JETPACK.airControl : MOVEMENT.airControl;
+      accelerate(
+        s.vel,
+        (wishX / wishLen) * speed,
+        (wishZ / wishLen) * speed,
+        MOVEMENT.groundAccel * control * dt,
+      );
+    }
   }
 
   // Standing on the ground: no downward push. Snap-to-ground keeps the player on slopes and steps, and a
@@ -657,9 +716,11 @@ export function stepMovement(
     return;
   }
   const vy0 = s.vel.y;
-  s.vel.y -= MOVEMENT.gravity * dt;
+  if (s.jetTicks > 0) jetThrust(s, world.jetCeilingY, dt);
+  else s.vel.y -= MOVEMENT.gravity * dt;
   const fallSpeed = -s.vel.y;
   moveCharacter(s, world, s.vel.x * dt, ((vy0 + s.vel.y) / 2) * dt, s.vel.z * dt, dt);
+  if (s.grounded) s.jetTicks = 0;
   // Landing: momentum is not carried through. Steps, ramps and small drops are below the threshold.
   if (s.grounded && fallSpeed > MOVEMENT.landingMinFallSpeed) {
     s.vel.x *= 1 - MOVEMENT.landingSlow;

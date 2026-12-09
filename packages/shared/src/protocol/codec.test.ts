@@ -4,6 +4,7 @@ import {
   Button,
   INPUT_ENTRY_BYTES,
   PROTOCOL_VERSION,
+  PlayerFx,
   ProtocolError,
   SNAPSHOT_DROP_BYTES,
   SNAPSHOT_HEADER_BYTES,
@@ -40,7 +41,7 @@ const input = (seq: number, over: Partial<InputCmd> = {}): InputCmd => ({
 });
 
 describe('protocol version', () => {
-  it('is 14 (v14: Team Deathmatch)', () => expect(PROTOCOL_VERSION).toBe(14));
+  it('is 15 (v15: jetpack)', () => expect(PROTOCOL_VERSION).toBe(15));
 });
 
 describe('Input', () => {
@@ -145,6 +146,9 @@ describe('Snapshot', () => {
           slideCooldownTicks: 7,
           grenades: 1,
           knives: 0,
+          jetFuel: 54,
+          jetTicks: 0,
+          jetDelayTicks: 12,
         },
       },
       {
@@ -381,11 +385,46 @@ describe('Snapshot', () => {
       slideTicks: 255,
       slideCooldownTicks: 0,
     });
-    // The two slide bytes come right before the v11 grenade/knife counts that end the own extras.
+    // The two slide bytes come right before the v11 grenade/knife counts, then the v15 jet bytes.
     const bytes = encodeSnapshot(sliding);
     const ownEnd = SNAPSHOT_HEADER_BYTES + SNAPSHOT_PLAYER_BYTES + SNAPSHOT_OWN_EXTRA_BYTES;
-    expect([bytes[ownEnd - 4], bytes[ownEnd - 3]]).toEqual([60, 0]);
-    expect([bytes[ownEnd - 2], bytes[ownEnd - 1]]).toEqual([1, 0]);
+    expect([bytes[ownEnd - 7], bytes[ownEnd - 6]]).toEqual([60, 0]);
+    expect([bytes[ownEnd - 5], bytes[ownEnd - 4]]).toEqual([1, 0]);
+    expect([bytes[ownEnd - 3], bytes[ownEnd - 2], bytes[ownEnd - 1]]).toEqual([54, 0, 12]);
+  });
+
+  it('round-trips the jetpack state (v15): own fuel/burst/delay bytes and the jetting fx bit', () => {
+    const own = snap.players[0]!.own!;
+    const s: Snapshot = {
+      ...snap,
+      players: [
+        {
+          ...snap.players[0]!,
+          jetting: true,
+          own: { ...own, jetFuel: 30, jetTicks: 27, jetDelayTicks: 24 },
+        },
+        { ...snap.players[1]!, jetting: true, burning: true },
+      ],
+    };
+    const back = decodeSnapshot(encodeSnapshot(s));
+    expect(back.players[0]!.jetting).toBe(true);
+    expect(back.players[0]!.own).toMatchObject({ jetFuel: 30, jetTicks: 27, jetDelayTicks: 24 });
+    expect(back.players[1]!.jetting).toBe(true);
+    expect(back.players[1]!.burning).toBe(true);
+    expect(back.players[1]!.flaming).toBeUndefined();
+    // Absent when off; clamped to a byte.
+    expect('jetting' in decodeSnapshot(encodeSnapshot(snap)).players[1]!).toBe(false);
+    const big: Snapshot = {
+      ...snap,
+      players: [{ ...snap.players[0]!, own: { ...own, jetFuel: 999, jetTicks: -1 } }],
+    };
+    expect(decodeSnapshot(encodeSnapshot(big)).players[0]!.own).toMatchObject({
+      jetFuel: 255,
+      jetTicks: 0,
+    });
+    // fx byte: bit 2 = jetting (the byte after cls, the last byte of the remote entry).
+    const bytes = encodeSnapshot({ ...snap, players: [{ ...snap.players[1]!, jetting: true }] });
+    expect(bytes[SNAPSHOT_HEADER_BYTES + SNAPSHOT_PLAYER_BYTES - 1]).toBe(PlayerFx.Jetting);
   });
 
   it('round-trips the grenade and knife counts in the own entry (v11)', () => {

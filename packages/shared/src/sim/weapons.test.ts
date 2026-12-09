@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BODY, WEAPONS } from '../config';
+import { BODY, HANDLING, SPREAD, WEAPONS } from '../config';
 import type { ClassId } from '../config/weapons';
 import { Button } from '../protocol/buttons';
 import { DEG2RAD, viewDir } from '../math/vec3';
@@ -301,11 +301,38 @@ describe('ADS', () => {
     expect(p.weapon.adsT).toBe(0);
   });
 
-  it('cannot aim while sprinting', () => {
+  it('cannot aim while sprinting (an aimed sprint is not `sprinting`; movement decides that)', () => {
     const p = spawn('ar');
     p.sprinting = true;
     run(p, 0, 30, Button.Ads);
     expect(p.weapon.adsT).toBe(0);
+  });
+
+  it('aims in the air', () => {
+    const p = spawn('ar');
+    p.grounded = false;
+    p.vel.y = 3;
+    run(p, 0, 30, Button.Ads);
+    expect(p.weapon.adsT).toBe(1);
+  });
+
+  it('aiming out of a sprint skips the rest of the sprint-out once the sights are half up (s17)', () => {
+    const p = spawn('ar');
+    p.sprinting = true;
+    run(p, 0, 10, 0);
+    p.sprinting = false;
+    const rs = run(p, 10, 40, Button.Fire | Button.Ads);
+    const first = rs.findIndex((r) => r.shots.length > 0);
+    const half = Math.ceil(HANDLING.adsSkipsSprintOutAt * WEAPONS.ar.adsSec * 60 - 1e-9);
+    expect(first).toBe(half - 1); // adsT is raised before the fire check on the same step
+    expect(first).toBeLessThan(SPRINT_OUT_TICKS);
+    // The sniper's scope-in is slower: about the same as the sprint-out.
+    const s = spawn('sniper');
+    s.sprinting = true;
+    run(s, 0, 10, 0);
+    s.sprinting = false;
+    const ss = run(s, 10, 40, (t) => (t % 2 ? Button.Fire : 0) | Button.Ads); // bolt: presses
+    expect(ss.findIndex((r) => r.shots.length > 0)).toBeGreaterThanOrEqual(SPRINT_OUT_TICKS - 1);
   });
 });
 
@@ -324,7 +351,11 @@ describe('spread and recoil', () => {
     p.vel.x = 5;
     expect(currentSpreadDeg(p)).toBeCloseTo(3.0);
     p.grounded = false;
-    expect(currentSpreadDeg(p)).toBeCloseTo(5.0);
+    expect(currentSpreadDeg(p)).toBeCloseTo(2.0 * SPREAD.airborneMult); // s17: 3.0 (was 5.0)
+    // Jetpack thrust counts as moving on the ground, not airborne (s17).
+    p.jetTicks = 10;
+    expect(currentSpreadDeg(p)).toBeCloseTo(3.0);
+    p.jetTicks = 0;
     p.vel.x = 0;
     p.grounded = true;
     p.weapon.burstCount = 100;
@@ -342,8 +373,23 @@ describe('spread and recoil', () => {
       expect(currentSpreadDeg(p)).toBeCloseTo(WEAPONS[cls].adsSpreadDeg);
       p.weapon.adsT = 0;
       p.grounded = false;
-      expect(currentSpreadDeg(p)).toBeCloseTo(hip * 2.5);
+      expect(currentSpreadDeg(p)).toBeCloseTo(hip * SPREAD.airborneMult);
+      // Jetting: as accurate as walking (s17).
+      p.jetTicks = 5;
+      expect(currentSpreadDeg(p)).toBeCloseTo(hip);
+      p.weapon.adsT = 1;
+      expect(currentSpreadDeg(p)).toBeCloseTo(WEAPONS[cls].adsSpreadDeg);
     }
+  });
+
+  it('the air costs a little accuracy, never better than standing (s17)', () => {
+    expect(SPREAD.airborneMult).toBeGreaterThan(1);
+    expect(SPREAD.airborneMult).toBeLessThanOrEqual(1.5);
+    const p = spawn('ar');
+    p.weapon.adsT = 1;
+    const standing = currentSpreadDeg(p);
+    p.grounded = false;
+    expect(currentSpreadDeg(p)).toBeGreaterThan(standing);
   });
 
   it('shot directions are deterministic and stay inside the cone', () => {

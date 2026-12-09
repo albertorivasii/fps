@@ -287,6 +287,22 @@ describe('GameAudio', () => {
     plain.localFlaming(false);
   });
 
+  it('jetpack (s17): one positional burst per rising edge of a remote jetting bit; ours is not positional', () => {
+    const { sink, calls } = recorder();
+    const a = new GameAudio(sink);
+    const jets = () => calls.filter((c) => c.id === 'jet');
+    a.remotes(1 / 60, [remote({ jetting: true, vel: { x: 0, y: 4, z: 0 } })]);
+    a.remotes(1 / 60, [remote({ jetting: true, vel: { x: 0, y: 4, z: 0 } })]);
+    expect(jets()).toHaveLength(1);
+    expect(jets()[0]!.o?.pos).toBeDefined();
+    a.remotes(1 / 60, [remote({ jetting: false })]);
+    a.remotes(1 / 60, [remote({ jetting: true })]);
+    expect(jets()).toHaveLength(2);
+    a.localJet();
+    expect(jets()).toHaveLength(3);
+    expect(jets()[2]!.o?.pos).toBeUndefined();
+  });
+
   it('cancelling a local reload cancels its pending clicks', () => {
     const { sink, cancelled } = recorder();
     const a = new GameAudio(sink);

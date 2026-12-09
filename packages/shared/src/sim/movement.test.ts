@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { MOVEMENT } from '../config';
-import { maps } from '../maps';
+import { HANDLING, JETPACK, MANTLE, MOVEMENT, WEAPONS } from '../config';
+import { MAP_IDS, maps } from '../maps';
 import type { MapBrush, MapData } from '../maps/schema';
 import { createRng } from '../math/rng';
 import { Button } from '../protocol/buttons';
@@ -9,13 +9,21 @@ import {
   createWorld,
   disposePhysicsWorld,
   initPhysics,
+  jetCeilingY,
   lineOfSight,
+  perimeterTop,
   raycastWorld,
 } from './physics';
 import type { PhysicsWorld } from './physics';
 import { stepPlayer } from './player';
-import { MANTLE_TICKS, SLIDE_COOLDOWN_TICKS, SLIDE_TICKS } from './movement';
-import { clonePlayerState, createPlayerState, spawnPlayer } from './state';
+import {
+  JET_BURST_TICKS,
+  JET_RECHARGE_DELAY_TICKS,
+  MANTLE_TICKS,
+  SLIDE_COOLDOWN_TICKS,
+  SLIDE_TICKS,
+} from './movement';
+import { JET_FUEL_TICKS, clonePlayerState, createPlayerState, spawnPlayer } from './state';
 import type { ClassId } from '../config/weapons';
 import type { InputCmd, PlayerState } from './types';
 
@@ -782,6 +790,66 @@ describe('slide', () => {
     expect(hspeed(sim.p)).toBeGreaterThan(MOVEMENT.sprintSpeed);
   });
 
+  // s17 bug: air control pulled every jump back toward the ground top speed (walk, sprint, or crouch
+  // speed with crouch still held) at 5.5 m/s^2, so a slide-jump lost ~3 m/s before it landed.
+  it.each([
+    ['sprint + crouch held', SLIDE, SLIDE],
+    ['crouch still held, sprint let go', SLIDE, Button.Crouch],
+    ['sprint held', SPRINT, SPRINT],
+    ['nothing but forward', 0, 0],
+  ] as const)(
+    'a slide-jump keeps the slide speed through the whole jump (%s)',
+    (_n, slideButtons, airButtons) => {
+      const sim = sprinting();
+      run(sim, 1, SLIDE, 0, FWD);
+      run(sim, 6, slideButtons, 0, FWD);
+      const atJump = hspeed(sim.p);
+      expect(atJump).toBeGreaterThan(10);
+      run(sim, 1, slideButtons | Button.Jump, 0, FWD);
+      let airTicks = 0;
+      run(sim, 60, airButtons, 0, FWD, (p) => {
+        if (p.grounded) return;
+        airTicks++;
+        // No air drag: the speed at the jump moment is kept until the landing.
+        expect(hspeed(p)).toBeCloseTo(atJump, 6);
+      });
+      expect(airTicks).toBeGreaterThan(30);
+    },
+  );
+
+  it('a slide-jump covers more ground than a sprint-jump', () => {
+    const jumpDistance = (slide: boolean): number => {
+      const sim = sprinting();
+      if (slide) run(sim, 7, SLIDE, 0, FWD);
+      const z0 = sim.p.pos.z;
+      run(sim, 1, SPRINT | Button.Jump, 0, FWD);
+      let n = 0;
+      while (!sim.p.grounded && n++ < 120) run(sim, 1, SPRINT, 0, FWD);
+      return z0 - sim.p.pos.z;
+    };
+    const sprintJump = jumpDistance(false);
+    const slideJump = jumpDistance(true);
+    // Airtime ~0.63 s: sprint 7.5 m/s -> ~4.7 m; slide ~10.4 m/s -> ~6.5 m.
+    expect(sprintJump).toBeGreaterThan(4.5);
+    expect(slideJump).toBeGreaterThan(sprintJump + 1.5);
+  });
+
+  it('steering in the air turns the slide-jump without adding speed', () => {
+    const sim = sprinting();
+    run(sim, 7, SLIDE, 0, FWD);
+    const atJump = hspeed(sim.p);
+    run(sim, 1, SLIDE | Button.Jump, 0, FWD);
+    run(sim, 20, 0, FWD, FWD); // forward-right
+    expect(sim.p.grounded).toBe(false);
+    expect(sim.p.vel.x).toBeGreaterThan(0.5); // turned right
+    expect(hspeed(sim.p)).toBeLessThanOrEqual(atJump + 1e-9);
+    expect(hspeed(sim.p)).toBeGreaterThan(atJump - 1);
+    // Pulling back still brakes in the air.
+    const before = hspeed(sim.p);
+    run(sim, 10, 0, 0, -FWD);
+    expect(hspeed(sim.p)).toBeLessThan(before - 0.5);
+  });
+
   it('sliding off a ledge ends the slide in the air', async () => {
     // Raised floor ending at z = 10, 1 m above the main floor.
     const w = await createWorld(mapWith(box([-5, 0, 10], [5, 1, 30])));
@@ -845,6 +913,276 @@ describe('slide', () => {
     const a = sim.p;
     for (let i = 0; i < 90; i++) {
       const cmd = { ...input(a, script(i), i % 10 < 5 ? 60 : -60, FWD), yaw: i * 0.005 };
+      stepPlayer(a, cmd, open, 100 + i);
+      stepPlayer(snap, cmd, open, 100 + i);
+    }
+    expect(snap).toEqual(a);
+  });
+});
+
+describe('sprint-jump and aiming on the move (s17)', () => {
+  let open: PhysicsWorld;
+  beforeAll(async () => {
+    open = await createWorld(mapWith());
+  });
+  const SPRINT = Button.Sprint;
+  function sprinting(): Sim {
+    const sim = { p: spawn(0, 0, 25), w: open, tick: 0 };
+    settle(sim);
+    run(sim, 30, SPRINT, 0, FWD);
+    return sim;
+  }
+
+  it('a sprint-jump keeps sprint speed into the air, even with sprint let go', () => {
+    for (const air of [SPRINT, 0]) {
+      const sim = sprinting();
+      run(sim, 1, SPRINT | Button.Jump, 0, FWD);
+      expect(sim.p.grounded).toBe(false);
+      run(sim, 30, air, 0, FWD, (p) => {
+        if (!p.grounded) expect(hspeed(p)).toBeCloseTo(MOVEMENT.sprintSpeed, 6);
+      });
+    }
+  });
+
+  it('aiming while sprint is held is an aimed sprint: gun up, faster than an aimed walk', () => {
+    const sim = sprinting();
+    expect(sim.p.sprinting).toBe(true);
+    run(sim, 40, SPRINT | Button.Ads, 0, FWD);
+    expect(sim.p.sprinting).toBe(false);
+    expect(sim.p.weapon.adsT).toBe(1);
+    const aimedSprint = MOVEMENT.sprintSpeed * MOVEMENT.adsSprintSpeedMult;
+    expect(hspeed(sim.p)).toBeCloseTo(aimedSprint, 5);
+    expect(aimedSprint).toBeGreaterThan(MOVEMENT.walkSpeed * MOVEMENT.adsSpeedMult + 1.5);
+    // Let go of aim: back to a full sprint.
+    run(sim, 30, SPRINT, 0, FWD);
+    expect(sim.p.sprinting).toBe(true);
+    expect(hspeed(sim.p)).toBeCloseTo(MOVEMENT.sprintSpeed, 5);
+  });
+
+  it('fires from an aimed sprint without waiting out the whole sprint-out', () => {
+    const sim = sprinting();
+    let firstShot = -1;
+    for (let i = 0; i < 30 && firstShot < 0; i++) {
+      const r = stepPlayer(
+        sim.p,
+        input(sim.p, SPRINT | Button.Ads | Button.Fire, 0, FWD),
+        sim.w,
+        sim.tick++,
+      );
+      if (r.shots.length > 0) firstShot = i;
+    }
+    const sprintOut = Math.round(HANDLING.sprintOutSec * 60);
+    expect(firstShot).toBeGreaterThanOrEqual(0);
+    expect(firstShot).toBeLessThan(sprintOut);
+    expect(firstShot).toBeLessThanOrEqual(
+      Math.ceil(HANDLING.adsSkipsSprintOutAt * WEAPONS.ar.adsSec * 60),
+    );
+  });
+
+  it('aims in the air and during a sprint-jump, keeping the jump speed', () => {
+    const sim = sprinting();
+    run(sim, 1, SPRINT | Button.Jump, 0, FWD);
+    run(sim, 20, SPRINT | Button.Ads, 0, FWD);
+    expect(sim.p.grounded).toBe(false);
+    expect(sim.p.weapon.adsT).toBe(1);
+    expect(hspeed(sim.p)).toBeCloseTo(MOVEMENT.sprintSpeed, 6);
+  });
+});
+
+describe('jetpack (s17)', () => {
+  let open: PhysicsWorld;
+  let ledge: PhysicsWorld;
+  let tall: PhysicsWorld;
+  /** test-box bounds (±20) closed by perimeter walls `h` tall. */
+  const walls = (h: number): MapBrush[] => [
+    box([-20, 0, -20], [20, h, -19.5]),
+    box([-20, 0, 19.5], [20, h, 20]),
+    box([-20, 0, -20], [-19.5, h, 20]),
+    box([19.5, 0, -20], [20, h, 20]),
+  ];
+  beforeAll(async () => {
+    open = await createWorld(mapWith(...walls(10)));
+    // A 3 m platform ending at z = 10.
+    ledge = await createWorld(mapWith(...walls(10), box([-5, 0, 10], [5, 3, 19.5])));
+    // A 3.5 m roof (the highest platform height on the maps) to test the height cap from.
+    tall = await createWorld(mapWith(...walls(10), box([-5, 0, -5], [5, 3.5, 5])));
+  });
+
+  it('the jet ceiling is maxFeetY, lowered on maps with low perimeter walls', () => {
+    expect(open.jetCeilingY).toBe(JETPACK.maxFeetY);
+    expect(jetCeilingY(mapWith(...walls(5)))).toBe(5 - JETPACK.perimeterClearanceM);
+    for (const id of MAP_IDS) {
+      const top = perimeterTop(maps[id]);
+      const ceiling = jetCeilingY(maps[id]);
+      // Nobody can mantle onto (or fly over) the edge of the map.
+      expect(ceiling + MANTLE.maxHeight, id).toBeLessThan(top);
+      if (id !== 'test-box') expect(ceiling, id).toBe(JETPACK.maxFeetY);
+    }
+  });
+
+  it('respects a low perimeter: thrust stops short of it', async () => {
+    const w = await createWorld(mapWith(...walls(5)));
+    const peak = script(standing(w), 200, [0, 19, 60]);
+    expect(peak).toBeLessThanOrEqual(w.jetCeilingY + 1e-6);
+    disposePhysicsWorld(w);
+  });
+  const J = Button.Jump;
+  const standing = (w = open, x = 0, y = 0, z = 0): Sim => {
+    const sim = { p: spawn(x, y, z), w, tick: 0 };
+    settle(sim);
+    return sim;
+  };
+  /** Runs `ticks` with jump pressed on the listed steps only; returns the peak feet height. */
+  function script(sim: Sim, ticks: number, presses: number[], moveZ = 0): number {
+    let peak = sim.p.pos.y;
+    for (let i = 0; i < ticks; i++) {
+      run(sim, 1, presses.includes(i) ? J : 0, 0, moveZ);
+      peak = Math.max(peak, sim.p.pos.y);
+    }
+    return peak;
+  }
+
+  it('spawns with full fuel: two bursts', () => {
+    const p = spawn(0, 0, 0);
+    expect(p.jetFuel).toBe(JET_FUEL_TICKS);
+    expect(JET_FUEL_TICKS).toBe(2 * JET_BURST_TICKS);
+  });
+
+  it('a burst from the top of a jump adds about 2 m', () => {
+    const jump = script(standing(), 60, [0]);
+    expect(jump).toBeCloseTo(1.0, 1);
+    const sim = standing();
+    const peak = script(sim, 200, [0, 19]);
+    expect(peak - jump).toBeGreaterThan(1.8);
+    expect(peak - jump).toBeLessThan(2.2);
+    expect(sim.p.jetFuel).toBe(JET_FUEL_TICKS); // landed and refilled
+  });
+
+  it('a burst right after the jump: ~2.5 m in all', () => {
+    const peak = script(standing(), 120, [0, 2]);
+    expect(peak).toBeGreaterThan(2.3);
+    expect(peak).toBeLessThan(2.7);
+  });
+
+  it('one press = one burst: holding jump neither hovers nor fires more bursts', () => {
+    const sim = standing();
+    run(sim, 1, J);
+    run(sim, 1, 0);
+    let thrustTicks = 0;
+    let n = 0;
+    run(sim, 1, J);
+    while (!sim.p.grounded && n++ < 200) {
+      run(sim, 1, J);
+      if (sim.p.jetTicks > 0) thrustTicks++;
+    }
+    expect(thrustTicks).toBeLessThanOrEqual(JET_BURST_TICKS);
+    expect(sim.p.grounded).toBe(true);
+    expect(n).toBeLessThan(90); // came back down
+  });
+
+  it('fuel limits the bursts; it refills on the ground after a short delay', () => {
+    const sim = standing();
+    run(sim, 1, J);
+    let fuelLow = JET_FUEL_TICKS;
+    // Press every 4 ticks: each press restarts the burst until the fuel is gone.
+    for (let i = 0; i < 200 && !(i > 5 && sim.p.grounded); i++) {
+      run(sim, 1, i % 4 === 0 ? J : 0);
+      fuelLow = Math.min(fuelLow, sim.p.jetFuel);
+    }
+    expect(fuelLow).toBe(0);
+    // With no fuel a press does nothing.
+    expect(sim.p.grounded).toBe(true);
+    run(sim, 1, J);
+    run(sim, 1, 0);
+    run(sim, 1, J);
+    expect(sim.p.jetTicks).toBe(0);
+    // Landed: the delay, then a fast refill.
+    let n = 0;
+    while (!sim.p.grounded && n++ < 120) run(sim, 1, 0);
+    const before = sim.p.jetFuel;
+    run(sim, JET_RECHARGE_DELAY_TICKS - 1, 0);
+    expect(sim.p.jetFuel).toBe(before);
+    run(sim, Math.ceil(JET_FUEL_TICKS / JETPACK.rechargePerTick) + 2, 0);
+    expect(sim.p.jetFuel).toBe(JET_FUEL_TICKS);
+  });
+
+  it('works after falling off a ledge: the fall stops at once', () => {
+    const sim = standing(ledge, 0, 3, 11);
+    // Walk forward (-z) off the platform's edge at z = 10.
+    let n = 0;
+    while (sim.p.grounded && n++ < 60) run(sim, 1, 0, 0, FWD);
+    run(sim, 8, 0, 0, FWD);
+    expect(sim.p.grounded).toBe(false);
+    expect(sim.p.vel.y).toBeLessThan(-1);
+    run(sim, 1, J, 0, FWD);
+    expect(sim.p.jetTicks).toBeGreaterThan(0);
+    expect(sim.p.vel.y).toBeGreaterThanOrEqual(0);
+    const y = sim.p.pos.y;
+    run(sim, 10, J, 0, FWD);
+    expect(sim.p.pos.y).toBeGreaterThan(y);
+  });
+
+  it('never lifts the feet above JETPACK.maxFeetY', () => {
+    // From the ground: jump + two full bursts would reach ~5 m.
+    const ground = script(standing(), 200, [0, 19, 60]);
+    expect(ground).toBeLessThanOrEqual(JETPACK.maxFeetY + 1e-6);
+    expect(ground).toBeGreaterThan(JETPACK.maxFeetY - 0.1);
+    expect(open.jetCeilingY).toBe(JETPACK.maxFeetY);
+    // From a 3.5 m roof: a burst adds nothing above the cap; only the plain jump gets you higher.
+    const roof = standing(tall, 0, 3.5, 0);
+    const roofJump = script(standing(tall, 0, 3.5, 0), 100, [0]);
+    const roofJet = script(roof, 200, [0, 5, 19, 40, 60]);
+    expect(roofJet).toBeLessThanOrEqual(Math.max(roofJump, JETPACK.maxFeetY) + 1e-6);
+    expect(roof.p.jetFuel).toBe(JET_FUEL_TICKS); // above the cap no burst starts, no fuel burned
+  });
+
+  it('jump, burst and hold jump at a wall: mantles onto a 3.5 m roof', () => {
+    const sim = standing(tall, 0, 0, 5.6); // facing -z, the roof's wall right ahead
+    run(sim, 1, J);
+    run(sim, 17, 0);
+    run(sim, 1, J); // burst near the top of the jump
+    let n = 0;
+    while (!sim.p.mantle && n++ < 60) run(sim, 1, J, 0, FWD);
+    expect(sim.p.mantle).not.toBeNull();
+    expect(sim.p.jetTicks).toBe(0);
+    run(sim, MANTLE_TICKS + 5, 0);
+    expect(sim.p.pos.y).toBeGreaterThan(3.45);
+  });
+
+  it('steers more in the air while thrusting', () => {
+    const drift = (jet: boolean): number => {
+      const sim = standing();
+      run(sim, 1, J);
+      run(sim, 1, 0);
+      run(sim, 1, jet ? J : 0, FWD, 0);
+      run(sim, 20, 0, FWD, 0);
+      return sim.p.vel.x;
+    };
+    expect(drift(true)).toBeGreaterThan(drift(false) * 2);
+  });
+
+  it('ends on landing, and respawn refills it', () => {
+    const sim = standing();
+    run(sim, 1, J);
+    run(sim, 1, 0);
+    run(sim, 1, J);
+    expect(sim.p.jetTicks).toBeGreaterThan(0);
+    run(sim, 120, 0);
+    expect(sim.p.grounded).toBe(true);
+    expect(sim.p.jetTicks).toBe(0);
+    sim.p.jetFuel = 3;
+    spawnPlayer(sim.p, { x: 0, y: 0, z: 0 }, 0, 0);
+    expect(sim.p.jetFuel).toBe(JET_FUEL_TICKS);
+    expect(sim.p.jetTicks).toBe(0);
+  });
+
+  it('is deterministic: replaying the same inputs from a clone matches bit for bit', () => {
+    const sim = standing();
+    const snap = clonePlayerState(sim.p);
+    const a = sim.p;
+    for (let i = 0; i < 150; i++) {
+      const b = i === 0 || i === 15 || i === 50 || i === 51 || i === 70 ? J : 0;
+      const cmd = { ...input(a, b, i % 30 < 15 ? 60 : -60, FWD), yaw: i * 0.01 };
       stepPlayer(a, cmd, open, 100 + i);
       stepPlayer(snap, cmd, open, 100 + i);
     }
