@@ -2,8 +2,9 @@
 // polling lives in gamepadDriver.ts. Sticks are fixed (left move, right look); buttons follow the
 // player's PadBindings (padBindings.ts; default CoD-like layout in doc 07). Start is always the menu.
 // Per action, whichever button it is bound to:
-//   sprint: a press toggles it on; it ends on stick < 0.3 forward, or a press of aim, fire or crouch
-//           (crouch keeps it one more tick, so it slides) — D165
+//   sprint: a press toggles it on; it ends on stick < 0.3 forward, or a press of fire or crouch
+//           (crouch keeps it one more tick, so it slides) — D165. Aiming keeps it (s17): sprint +
+//           aim is an aimed sprint in the sim, and letting go of aim sprints again
 //   reload: one tick per press (so a button shared with interact reloads on press, interacts held)
 //   everything else: held while the button is down, like a key
 import type { Action } from './bindings';
@@ -147,16 +148,12 @@ export class PadMapper {
       }
     }
 
-    // Sprint (CoD-style): its button turns it on; it ends when you stop pushing forward, aim, fire
-    // or crouch.
+    // Sprint (CoD-style): its button turns it on; it ends when you stop pushing forward, fire or
+    // crouch. Aiming doesn't end it (s17): the sim turns sprint + aim into an aimed sprint.
     if (pressedActions.has('sprint')) this.setSprint(target, true);
     if (this.sprint) {
       if (pressedActions.has('crouch')) this.setSprint(target, false, true);
-      else if (
-        fwd < GAMEPAD.sprintReleaseForward ||
-        pressedActions.has('ads') ||
-        pressedActions.has('fire')
-      )
+      else if (fwd < GAMEPAD.sprintReleaseForward || pressedActions.has('fire'))
         this.setSprint(target, false);
     }
 

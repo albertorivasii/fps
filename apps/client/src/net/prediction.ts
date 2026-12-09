@@ -96,6 +96,10 @@ export function applyServerFields(s: PlayerState, p: SnapshotPlayer, world: Phys
     w.specialAmmo = p.own.special ? { ...p.own.special } : null;
     s.slideTicks = p.own.slideTicks;
     s.slideCooldownTicks = p.own.slideCooldownTicks;
+    // v15: jetpack fuel and burst are server-authoritative.
+    s.jetFuel = p.own.jetFuel;
+    s.jetTicks = p.own.jetTicks;
+    s.jetDelayTicks = p.own.jetDelayTicks;
     // v11: throwables carried (thrown, taken back, reset on spawn: all decided by the server).
     w.grenades = p.own.grenades;
     w.knives = p.own.knives;

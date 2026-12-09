@@ -141,14 +141,15 @@ export interface WeaponStats {
   flame?: boolean;
   /**
    * s17: the gun can't aim down sights (Revolver). The ADS button does nothing: `adsT` stays 0, so no
-   * zoom, no ADS spread and no ADS animation. `adsSec`/`adsZoom`/`adsSpreadDeg` are then unused.
+   * zoom, no ADS spread, no ADS animation, and holding it doesn't turn a sprint into an aimed sprint. `adsSec`/`adsZoom`/`adsSpreadDeg` are then unused.
    */
   noAds?: boolean;
   /** s17: seconds to bring this gun up when swapping to it. Omitted = `HANDLING.swapSec`. */
   swapSec?: number;
   /**
    * A reload may start and keep going while sprinting (SMG, D146). Default false: sprinting cancels
-   * a reload and blocks starting one. Firing is blocked while sprinting either way.
+   * a reload and blocks starting one. Firing is blocked while sprinting either way (an aimed sprint,
+   * Sprint held while aiming, is not sprinting: the gun is up; s17).
    */
   reloadWhileSprinting?: boolean;
 }
@@ -358,7 +359,7 @@ export const WEAPONS = {
     recoilWobbleDeg: 1.0,
     recoilRecoverDegPerSec: 10,
     recoilRecoverWhileFiringFrac: 0,
-    // Moving x1.5 and airborne x2.5 come from the shared SPREAD defaults; no burst growth.
+    // Moving x1.5 and airborne x1.5 (s17) come from the shared SPREAD defaults; no burst growth.
     spreadPerShotGrowth: 0,
     noAds: true,
     swapSec: 0.6, // heavier draw than the pistol's 0.35 s
@@ -381,6 +382,11 @@ export const HANDLING = {
   /** Sprinting lowers the weapon. Firing needs this sprint-out delay first. */
   sprintOutSec: 0.2,
   /**
+   * s17: once ADS is at least this far in (`adsT`), the sprint-out delay no longer blocks firing, so
+   * aiming out of a sprint fires as soon as the sights are half up (AR 0.11 s, sniper 0.2 s).
+   */
+  adsSkipsSprintOutAt: 0.5,
+  /**
    * Semi/bolt: a press this close before the gun is ready is kept and fires on the ready tick (D101a),
    * so a slightly early click isn't lost.
    */
@@ -398,7 +404,11 @@ export const SPREAD = {
   crouchMult: 0.75,
   /** Default; a weapon's `spreadMovingMult` overrides it (AR and SMG: 1). */
   movingMult: 1.5, // proposed
-  airborneMult: 2.5, // proposed
+  /**
+   * In the air (s17: was 2.5): a little bloom, so a jump shot is viable but never beats standing.
+   * Not while jetpack thrust is on: thrusting counts as moving on the ground (`movingMult`).
+   */
+  airborneMult: 1.5,
   /**
    * Extra spread per consecutive shot, as a fraction of base spread (proposed). Default; a weapon's
    * `spreadPerShotGrowth` overrides it (AR and SMG: 0).

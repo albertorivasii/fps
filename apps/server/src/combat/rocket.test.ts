@@ -170,7 +170,7 @@ describe('rocket blast hits', () => {
     expect(byId.get(2)).toBe(ROCKET.directDamage + ROCKET.maxDamage);
   });
 
-  it('a rocket into the floor at someone\'s toes, or 1.8 m short of them, kills (D202)', () => {
+  it("a rocket into the floor at someone's toes, or 1.8 m short of them, kills (D202)", () => {
     const center = { x: 0, y: 0.05, z: 0 }; // floor impact, just off the surface
     for (const x of [0.4, 1, 2.1]) {
       const target = player(2, { x, y: 0, z: 0 });

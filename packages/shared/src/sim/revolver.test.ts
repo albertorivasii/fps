@@ -242,7 +242,8 @@ describe('revolver accuracy (s17, doc 08 table)', () => {
   } as const;
 
   // Doc 08 lists the rates (10 / 20 / 30 m): standing 100 / 63 / 39%, moving 84 / 39 / 21%,
-  // airborne 50 / 17 / 8%, crouched 100 / 84 / 56%; the pistol aimed 100% at all three.
+  // airborne (×1.5 since the s17 air-accuracy change, same as moving) 84 / 39 / 21%, crouched
+  // 100 / 84 / 56%; the pistol aimed 100% at all three.
   it('first-shot hit rates on a standing body (chest aim)', () => {
     const rate: Record<string, Record<number, number>> = {};
     for (const [k, spread] of Object.entries(cases)) {
@@ -255,8 +256,8 @@ describe('revolver accuracy (s17, doc 08 table)', () => {
     expect(rate.standing![20]).toBeLessThan(0.85);
     expect(rate.standing![30]).toBeLessThan(0.6);
     expect(rate.moving![20]).toBeLessThan(rate.standing![20]!);
-    expect(rate.airborne![10]).toBeLessThan(0.75);
-    expect(rate.airborne![20]).toBeLessThan(0.3);
+    expect(rate.airborne![20]).toBeLessThan(rate.standing![20]!);
+    expect(rate.airborne![30]).toBeLessThan(0.3);
     // The pistol, aimed, is much more accurate at range.
     expect(pistolAds[2]!).toBeGreaterThan(rate.standing![30]! + 0.3);
   });

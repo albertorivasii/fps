@@ -2,7 +2,7 @@
 // Static colliders only: brushes (boxes), ramps (wedges), plus a kinematic character controller.
 // Ladders are plain volumes (math, not colliders). Hitboxes are not in this world (see hitbox.ts).
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BODY, LADDER, MOVEMENT } from '../config';
+import { BODY, JETPACK, LADDER, MOVEMENT } from '../config';
 import type { Facing, MapData, MapLadder } from '../maps/schema';
 import type { V3 } from '../math/vec3';
 import type { Stance } from './types';
@@ -45,6 +45,11 @@ export interface PhysicsWorld {
   /** Query-only capsules per stance; moved to the player before each movement query. */
   capsules: Record<Stance, RAPIER.Collider>;
   ladders: LadderVolume[];
+  /**
+   * Jetpack thrust never lifts the feet above this world height (s17): `JETPACK.maxFeetY`, or lower on
+   * a map whose perimeter walls are low (`perimeterTop - JETPACK.perimeterClearanceM`).
+   */
+  jetCeilingY: number;
 }
 
 /** The sim world handle. */
@@ -108,6 +113,43 @@ function rampDesc(r: MapData['ramps'][number]): RAPIER.ColliderDesc | null {
 }
 
 /**
+ * Height of the lowest point of the map's perimeter: along every edge of the bounds (every 1 m), the
+ * tallest brush top within 3 m inside the edge, and the lowest of those. Pure data (box brushes;
+ * ramps are ignored). -Infinity when an edge has no brush at all.
+ */
+export function perimeterTop(map: MapData): number {
+  const columnTop = (x: number, z: number): number => {
+    let top = Number.NEGATIVE_INFINITY;
+    for (const b of map.brushes)
+      if (x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2] && b.max[1] > top)
+        top = b.max[1];
+    return top;
+  };
+  const [x0, , z0] = map.bounds.min;
+  const [x1, , z1] = map.bounds.max;
+  let low = Number.POSITIVE_INFINITY;
+  const sample = (x: number, z: number, nx: number, nz: number): void => {
+    let top = Number.NEGATIVE_INFINITY;
+    for (let d = 0.1; d <= 3; d += 0.25) top = Math.max(top, columnTop(x + nx * d, z + nz * d));
+    low = Math.min(low, top);
+  };
+  for (let x = x0 + 0.5; x < x1; x += 1) {
+    sample(x, z0, 0, 1);
+    sample(x, z1, 0, -1);
+  }
+  for (let z = z0 + 0.5; z < z1; z += 1) {
+    sample(x0, z, 1, 0);
+    sample(x1, z, -1, 0);
+  }
+  return low;
+}
+
+/** Jetpack height cap for a map (`PhysicsWorld.jetCeilingY`). */
+export function jetCeilingY(map: MapData): number {
+  return Math.min(JETPACK.maxFeetY, perimeterTop(map) - JETPACK.perimeterClearanceM);
+}
+
+/**
  * Builds the Rapier world for a map. `initPhysics()` must have resolved first (or use `createWorld`).
  * Props are not collidable yet: the map schema gives them no size.
  */
@@ -163,7 +205,7 @@ export function createPhysicsWorld(map: MapData): PhysicsWorld {
     };
   });
 
-  return { map, rapier: world, controller, capsules, ladders };
+  return { map, rapier: world, controller, capsules, ladders, jetCeilingY: jetCeilingY(map) };
 }
 
 /** Loads Rapier (once) and builds the world for `map`. */

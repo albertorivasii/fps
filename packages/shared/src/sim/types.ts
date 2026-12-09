@@ -145,6 +145,15 @@ export interface PlayerState {
   slideTicks: number;
   /** Steps until another slide may start (counts down while not sliding). Own entry (v9). */
   slideCooldownTicks: number;
+  /**
+   * Jetpack fuel (s17, `JETPACK`), in ticks of thrust: full = `JET_FUEL_TICKS`. Server-authoritative;
+   * own snapshot entry (v15).
+   */
+  jetFuel: number;
+  /** Ticks left of the current jetpack burst, 0 = not thrusting. Own entry (v15). */
+  jetTicks: number;
+  /** Steps on the ground before fuel starts refilling (set by every thrust tick). Own entry (v15). */
+  jetDelayTicks: number;
   /** Index into `map.ladders`, or -1 when not on a ladder. */
   ladder: number;
   mantle: MantleState | null;

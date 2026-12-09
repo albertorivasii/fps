@@ -51,6 +51,9 @@ function toEntry(s: PlayerState, own: boolean): SnapshotPlayer {
           slideCooldownTicks: s.slideCooldownTicks,
           grenades: w.grenades,
           knives: w.knives,
+          jetFuel: s.jetFuel,
+          jetTicks: s.jetTicks,
+          jetDelayTicks: s.jetDelayTicks,
         }
       : undefined,
   };
@@ -132,6 +135,17 @@ function scriptedSlides(seq: number): InputCmd {
   if (phase % 20 < 3) buttons |= Button.Fire;
   const yaw = lap * 2.1 + (phase >= 40 ? (phase - 40) * 0.004 : 0);
   return { seq, renderTick: 0, buttons, yaw, pitch: 0, moveX: phase > 70 ? 60 : 0, moveZ: 127 };
+}
+
+/** Jump, then jetpack bursts mid-air (one or two presses), aiming and firing; sometimes sprinting. */
+function scriptedJets(seq: number): InputCmd {
+  const phase = seq % 150;
+  const lap = Math.floor(seq / 150);
+  let buttons = lap % 2 === 0 ? Button.Sprint : Button.Ads;
+  if (phase === 10 || phase === 40 || (lap % 2 === 1 && phase === 75)) buttons |= Button.Jump;
+  if (phase > 30 && phase % 12 < 2) buttons |= Button.Fire;
+  const yaw = lap * 1.7 + phase * 0.003;
+  return { seq, renderTick: 0, buttons, yaw, pitch: 0, moveX: phase > 60 ? -50 : 0, moveZ: 127 };
 }
 
 function runSession(opts: {
@@ -231,6 +245,24 @@ describe('Predictor', () => {
     drain(721, 760);
     expect(predictor.state.slideTicks).toBe(server.state.slideTicks);
     expect(predictor.state.slideCooldownTicks).toBe(server.state.slideCooldownTicks);
+  });
+
+  it('predicts jetpack bursts exactly: no corrections, same fuel as the server', () => {
+    let jetted = 0;
+    const { errors, predictor, server, drain } = runSession({
+      up: 5,
+      down: 6,
+      ticks: 900,
+      script: scriptedJets,
+      onStep: (s) => {
+        if (s.jetTicks > 0) jetted++;
+      },
+    });
+    expect(jetted).toBeGreaterThan(100); // the script really flies
+    expect(Math.max(...errors)).toBe(0);
+    drain(901, 940);
+    expect(predictor.state.jetFuel).toBe(server.state.jetFuel);
+    expect(predictor.state.jetTicks).toBe(server.state.jetTicks);
   });
 
   it('takes the slide timers from the server', () => {

@@ -75,6 +75,10 @@ export const UI_CSS = `
   background: rgba(0,0,0,0.55); border-radius: 4px; }
 .ui .burning { position: absolute; inset: 0; pointer-events: none;
   box-shadow: inset 0 0 120px 30px rgba(255,110,20,0.55); animation: burnflicker 0.22s ease-in-out infinite alternate; }
+.ui .jet { position: absolute; left: 50%; top: calc(50% + 38px); width: 64px; height: 4px; transform: translateX(-50%);
+  background: rgba(0,0,0,0.45); border-radius: 2px; overflow: hidden; pointer-events: none; }
+.ui .jet > i { display: block; height: 100%; background: rgba(140,210,255,0.85); }
+.ui .jet.on > i { background: #ffd27a; }
 @keyframes burnflicker { from { opacity: 0.65; } to { opacity: 1; } }
 .ui .badge { position: absolute; left: 50%; top: 70%; transform: translateX(-50%); color: #8fe3a0; font-weight: 700;
   letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; }

@@ -34,3 +34,23 @@ describe('snapshot shots (v5)', () => {
     expect(buildSnapshot(10, 3, 0, states, [], []).shots).toBeUndefined();
   });
 });
+
+describe('jetpack (v15)', () => {
+  it('sends the jetting bit for everyone and the fuel state on the own entry only', () => {
+    const me = createPlayerState(1, 'ar');
+    const other = createPlayerState(2, 'smg');
+    for (const s of [me, other]) s.alive = true;
+    me.jetFuel = 20;
+    me.jetTicks = 5;
+    me.jetDelayTicks = 24;
+    other.jetTicks = 3;
+    const snap = decodeSnapshot(encodeSnapshot(buildSnapshot(10, 1, 0, [me, other], [])));
+    const [a, b] = snap.players;
+    expect(a!.jetting).toBe(true);
+    expect(a!.own).toMatchObject({ jetFuel: 20, jetTicks: 5, jetDelayTicks: 24 });
+    expect(b!.jetting).toBe(true);
+    expect(b!.own).toBeUndefined();
+    other.jetTicks = 0;
+    expect(buildSnapshot(10, 1, 0, [other], []).players[0]!.jetting).toBeUndefined();
+  });
+});

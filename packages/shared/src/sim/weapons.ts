@@ -10,7 +10,7 @@ import { DEG2RAD, v3, viewDir } from '../math/vec3';
 import type { V3 } from '../math/vec3';
 import { eyePos } from './hitbox';
 import { pelletConeDeg, pelletDirections } from './shotgun';
-import { heldWeapon } from './state';
+import { heldWeapon, weaponCanAds } from './state';
 import type {
   ActiveSlot,
   AmmoState,
@@ -72,6 +72,7 @@ export const isReloading = (s: PlayerState): boolean => s.weapon.reloadEndTick !
 /**
  * Current spread cone (max deviation from center, degrees) for the next shot of the held gun.
  * Base = hipfire→ADS by `adsT`; ×crouch; ×moving or ×airborne; ×sustained-fire growth (capped).
+ * Jetpack thrust (s17) counts as moving, not airborne: you are accurate while flying.
  * The client uses this for the spread-reactive crosshair.
  */
 export function currentSpreadDeg(s: PlayerState): number {
@@ -81,7 +82,7 @@ export function currentSpreadDeg(s: PlayerState): number {
   const w = s.weapon;
   let spread = lerp(stats.hipSpreadDeg, stats.adsSpreadDeg, w.adsT);
   if (s.stance === 'crouch') spread *= CROUCH.hipSpreadMult;
-  if (!s.grounded && s.ladder < 0) spread *= SPREAD.airborneMult;
+  if (!s.grounded && s.ladder < 0 && s.jetTicks <= 0) spread *= SPREAD.airborneMult;
   else if (Math.hypot(s.vel.x, s.vel.z) > SPREAD_MOVING_SPEED)
     spread *= stats.spreadMovingMult ?? SPREAD.movingMult;
   const growth = stats.spreadPerShotGrowth ?? SPREAD.perShotGrowth;
@@ -260,10 +261,14 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     state.spawnProtectedUntilTick = Math.min(state.spawnProtectedUntilTick, tick);
   }
 
-  // ADS progress.
-  // s17: a `noAds` gun (Revolver) ignores the button and is never aimed (no zoom, no ADS spread).
+  // ADS progress. Allowed in the air and while Sprint is held (an aimed sprint is not `sprinting`, s17).
+  // A `noAds` gun (Revolver) ignores the button and is never aimed (no zoom, no ADS spread).
   const canAds =
-    hasButton(buttons, Button.Ads) && !state.sprinting && !bodyBusy && w.swapEndTick === null;
+    hasButton(buttons, Button.Ads) &&
+    weaponCanAds(id) &&
+    !state.sprinting &&
+    !bodyBusy &&
+    w.swapEndTick === null;
   if (stats.noAds) w.adsT = 0;
   else w.adsT = moveToward(w.adsT, canAds ? 1 : 0, TICK_DT / stats.adsSec);
 
@@ -284,13 +289,14 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     res.reloadStarted = true;
   }
 
-  // Fire.
+  // Fire. Aiming at least halfway in skips what is left of the sprint-out (s17).
+  const sprintedOut = tick >= w.sprintOutEndTick || w.adsT >= HANDLING.adsSkipsSprintOutAt;
   const canFire =
     !res.melee &&
     wantsFire &&
     ammo.mag >= perShot &&
     tick >= w.nextFireTick &&
-    tick >= w.sprintOutEndTick &&
+    sprintedOut &&
     w.swapEndTick === null &&
     w.reloadEndTick === null &&
     !state.sprinting &&
@@ -302,7 +308,7 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     stats.flame === true &&
     !res.melee &&
     fireHeld &&
-    tick >= w.sprintOutEndTick &&
+    sprintedOut &&
     w.swapEndTick === null &&
     w.reloadEndTick === null &&
     !state.sprinting &&

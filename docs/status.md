@@ -149,6 +149,19 @@ User goal: controller aim assist (modest), Super Shotgun as a spawn class with 4
 
 **State:** 1108 tests pass; typecheck, lint, build green (macOS). **Open:** nothing seen in a browser or on a real pad; aim assist strength untuned by play; the offline sandbox doesn't simulate rockets.
 
+## Session 12 (2026-12-09): revolver, jetpack, slide-jump, aim while moving, rocket fix, desert gate — merged and pushed
+
+User goal: Revolver as a choosable secondary (no ADS, one shot anywhere on the body, hard to hit); stronger rocket (toe hits didn't kill); keep momentum jumping out of a slide; short-burst jetpack, accurate while flying; sprint-jump and aim while jumping and sprinting. Added mid-goal: leave Desert Outpost's back gate ajar. Two subagents in worktrees plus two manager branches.
+
+| Branch | What | Notes |
+|---|---|---|
+| `track/s17-revolver` | Revolver, secondary picker, protocol v15 | D204–D206, D211 |
+| `track/s17-movement` | Slide-jump momentum, jetpack, air accuracy, aimed sprint, protocol v15 | D206–D212 |
+| `track/s17-rocket` | Splash to the body surface, 175 within 2 m, step/floor LOS | D202 |
+| `track/s17-desert-gate` | Back gate ajar, 1.85 m gap | D203 |
+
+**State:** 1309 tests pass; typecheck, lint, build green (macOS). **Open:** nothing seen in a browser yet (revolver model, jet plume, fuel bar, gate leaf); jetpack and revolver feel untuned by play; the 35% landing cost still applies after a slide-jump.
+
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
 2. **Integration playtest:** 2–6 browser tabs on Desert Outpost, a full match from lobby to results.

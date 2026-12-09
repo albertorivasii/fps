@@ -122,6 +122,9 @@ export class UiDom {
   private readonly badge: HTMLElement;
   /** s15: orange screen-edge tint while on fire. */
   private readonly burnEl: HTMLElement;
+  /** s17: jetpack fuel meter under the crosshair. */
+  private readonly jetEl: HTMLElement;
+  private readonly jetFill: HTMLElement;
   private readonly net: HTMLElement;
   private readonly crosshair: HTMLElement;
   private readonly hitEl: HTMLElement;
@@ -297,6 +300,8 @@ export class UiDom {
     this.prompt = h('div', { class: 'prompt' });
     this.badge = h('div', { class: 'badge', text: 'Protected' });
     this.burnEl = h('div', { class: 'burning' });
+    this.jetFill = h('i');
+    this.jetEl = h('div', { class: 'jet' }, this.jetFill);
     this.net = h('div', { class: 'net' });
     this.crosshair = h(
       'div',
@@ -336,6 +341,7 @@ export class UiDom {
         this.ammoThrowables,
       ),
       this.crosshair,
+      this.jetEl,
       this.hitEl,
       h('div', { class: 'dmgnums' }, ...this.dmgEls),
       this.arcs,
@@ -768,6 +774,11 @@ export class UiDom {
     if (hud.interactPrompt) setText(this.prompt, hud.interactPrompt);
     show(this.badge, hud.protected);
     show(this.burnEl, hud.burning);
+    show(this.jetEl, hud.jet !== null);
+    if (hud.jet) {
+      setStyle(this.jetFill, 'width', `${hud.jet.fill}%`);
+      toggleClass(this.jetEl, 'on', hud.jet.jetting);
+    }
 
     show(this.radar.el, v.radar !== null);
     if (v.radar) this.radar.draw(v.radar);

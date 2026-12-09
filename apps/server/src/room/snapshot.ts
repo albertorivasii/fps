@@ -1,5 +1,5 @@
 // PlayerState -> Snapshot entries (doc 04). Pure, so the layout rules are unit-tested here.
-import { heldWeapon, isBurning, isFlaming } from '@game/shared';
+import { heldWeapon, isBurning, isFlaming, isJetting } from '@game/shared';
 import type {
   PlayerState,
   Snapshot,
@@ -29,6 +29,7 @@ export function toSnapshotPlayer(s: PlayerState, tick: number, own: boolean): Sn
   };
   if (isFlaming(s, tick)) p.flaming = true; // v13 (s15)
   if (isBurning(s, tick)) p.burning = true;
+  if (isJetting(s)) p.jetting = true; // v15 (s17)
   if (own) {
     p.own = {
       health: s.health,
@@ -42,6 +43,9 @@ export function toSnapshotPlayer(s: PlayerState, tick: number, own: boolean): Sn
       slideCooldownTicks: s.slideCooldownTicks,
       grenades: w.grenades,
       knives: w.knives,
+      jetFuel: s.jetFuel,
+      jetTicks: s.jetTicks,
+      jetDelayTicks: s.jetDelayTicks,
     };
     if (w.specialAmmo)
       p.own.special = {

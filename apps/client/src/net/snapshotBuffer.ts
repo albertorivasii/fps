@@ -38,6 +38,8 @@ export interface InterpPlayer {
   flaming: boolean;
   /** v13: on fire (afterburn). */
   burning: boolean;
+  /** v15: jetpack thrust on (draw the plume, play the burst sound). */
+  jetting: boolean;
 }
 
 export interface InterpDrop {
@@ -89,6 +91,7 @@ const copyPlayer = (p: SnapshotPlayer): InterpPlayer => ({
   cls: p.cls,
   flaming: p.flaming === true,
   burning: p.burning === true,
+  jetting: p.jetting === true,
 });
 
 const copyProjectile = (p: SnapshotProjectile): InterpProjectile => ({ ...p, pos: { ...p.pos } });

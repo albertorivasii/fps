@@ -263,6 +263,7 @@ export async function startSandbox(opts: SandboxOptions): Promise<Sandbox> {
         if (!weaponStats(shot.weapon).flame) audio.localShot(shot.weapon);
       if (res.reloadStarted) audio.localReloadStart(heldWeapon(player));
       if (res.melee) audio.localMelee();
+      if (player.jetTicks > prev.jetTicks) audio.localJet(); // s17 jetpack burst
       recoil.step(player, input);
       if (player.pos.y < built.aabb.min.y - 20) respawn(); // fell out of the map
       (map.weaponPickups ?? []).forEach((p, i) => {
