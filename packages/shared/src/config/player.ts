@@ -119,20 +119,22 @@ export const MOVEMENT = {
 } as const;
 
 /**
- * Jetpack (s17, Black Ops 3-style thrust jump; everyone has it, it is not a weapon). In the air, a
- * jump press fires one burst: for `burstSec` the thrust replaces gravity and drives your upward
- * speed to `riseSpeed` at `thrustAccel` (a falling player stops falling at once), with
- * `airControl` steering. One press = one burst; holding does nothing more, and another press
- * mid-air fires another burst while fuel lasts. Fuel is counted in ticks of thrust (u8 on the
- * wire): `fuelSec` holds two full bursts. Back on the ground (or a ladder, or mantling), after
- * `rechargeDelaySec` it refills `rechargePerTick` ticks of thrust per tick (empty -> full in 0.45 s).
- * One burst from the top of a jump adds about 2.0 m (0.2 m reaching rise speed, 1.4 m at it, 0.4 m
- * coasting); a burst right after the jump about 1.5 m (2.5 m in all, against 1.0 m for the jump).
+ * Jetpack (s17, Black Ops 3-style thrust jump; everyone has it, it is not a weapon). s18: jump once,
+ * then press and HOLD jump in the air: thrust runs for as long as jump is held and fuel lasts, and
+ * stops on release. It needs a fresh press in the air (holding through the ground jump does
+ * nothing); walking off a ledge, the first press in the air starts it; press-hold again mid-air while
+ * fuel remains. While thrusting, the thrust replaces gravity and drives your upward speed to
+ * `riseSpeed` at `thrustAccel` (a falling player stops falling at once: a quick boost, then a slow
+ * climb), with `airControl` steering. Fuel is counted in ticks of thrust (u8 on the wire):
+ * `fuelSec` of continuous hold. Back on the ground (or a ladder, or mantling), after
+ * `rechargeDelaySec` it refills `rechargePerTick` ticks of thrust per tick (empty -> full in 0.6 s).
+ * A full tank held from the top of a jump climbs about 3.5 m; it reaches the 4.5 m cap from the
+ * ground, the same reach as s17's two bursts.
  *
  * Height cap: the thrust never carries your feet above the world's jet ceiling (world y; see
  * `PhysicsWorld.jetCeilingY`): `maxFeetY`, lowered on a map whose perimeter walls are low so the feet
  * stay `perimeterClearanceM` below the lowest perimeter top. The thrust eases off as you near the
- * cap (upward speed limited to what coasts exactly to it) and a burst can't start above it. Every
+ * cap (upward speed limited to what coasts exactly to it) and thrust can't start above it. Every
  * map puts its ground at y = 0 and its highest platforms at 3.5 m (doc 10), so `maxFeetY` is the
  * height of a jump from the highest platform: nothing is reachable with the jetpack that wasn't
  * already reachable by jumping (and mantling) from a roof. The three maps' perimeters are 7 m, so
@@ -140,12 +142,12 @@ export const MOVEMENT = {
  */
 export const JETPACK = {
   enabled: true,
-  burstSec: 0.45,
-  fuelSec: 0.9,
-  /** Upward speed the thrust drives you toward (m/s). */
-  riseSpeed: 4,
-  /** Upward acceleration while below `riseSpeed` (m/s^2, replaces gravity). */
-  thrustAccel: 40,
+  /** Continuous hold a full tank gives (s18; s17: 0.9 s = two 0.45 s bursts). */
+  fuelSec: 1.2,
+  /** Upward speed the thrust drives you toward (m/s). s18: 3 (s17: 4). */
+  riseSpeed: 3,
+  /** Upward acceleration while below `riseSpeed` (m/s^2, replaces gravity). s18: 30 (s17: 40). */
+  thrustAccel: 30,
   /** Air acceleration while thrusting, as a fraction of ground acceleration (MOVEMENT.airControl 0.1). */
   airControl: 0.3,
   rechargeDelaySec: 0.4,

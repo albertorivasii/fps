@@ -137,12 +137,21 @@ function scriptedSlides(seq: number): InputCmd {
   return { seq, renderTick: 0, buttons, yaw, pitch: 0, moveX: phase > 70 ? 60 : 0, moveZ: 127 };
 }
 
-/** Jump, then jetpack bursts mid-air (one or two presses), aiming and firing; sometimes sprinting. */
+/**
+ * Jump, then hold jump mid-air for the jetpack (s18; one long hold, or two shorter ones), aiming and
+ * firing; sometimes sprinting. Some laps hold jump straight through the ground jump (no thrust).
+ */
 function scriptedJets(seq: number): InputCmd {
   const phase = seq % 150;
   const lap = Math.floor(seq / 150);
   let buttons = lap % 2 === 0 ? Button.Sprint : Button.Ads;
-  if (phase === 10 || phase === 40 || (lap % 2 === 1 && phase === 75)) buttons |= Button.Jump;
+  const jump =
+    phase === 10 ||
+    (lap % 3 === 2 && phase >= 10 && phase < 35) ||
+    (lap % 2 === 0
+      ? phase >= 28 && phase < 80
+      : (phase >= 28 && phase < 45) || (phase >= 60 && phase < 85));
+  if (jump) buttons |= Button.Jump;
   if (phase > 30 && phase % 12 < 2) buttons |= Button.Fire;
   const yaw = lap * 1.7 + phase * 0.003;
   return { seq, renderTick: 0, buttons, yaw, pitch: 0, moveX: phase > 60 ? -50 : 0, moveZ: 127 };
@@ -247,7 +256,7 @@ describe('Predictor', () => {
     expect(predictor.state.slideCooldownTicks).toBe(server.state.slideCooldownTicks);
   });
 
-  it('predicts jetpack bursts exactly: no corrections, same fuel as the server', () => {
+  it('predicts jetpack thrust exactly: no corrections, same fuel as the server', () => {
     let jetted = 0;
     const { errors, predictor, server, drain } = runSession({
       up: 5,

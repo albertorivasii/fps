@@ -45,7 +45,6 @@ const SKIN = 0.02;
 export const SLIDE_TICKS = secToTicks(MOVEMENT.slideMaxSec);
 export const SLIDE_COOLDOWN_TICKS = secToTicks(MOVEMENT.slideCooldownSec);
 const SLIDE_STEER = MOVEMENT.slideSteerDegPerSec * DEG2RAD;
-export const JET_BURST_TICKS = secToTicks(JETPACK.burstSec);
 export const JET_RECHARGE_DELAY_TICKS = secToTicks(JETPACK.rechargeDelaySec);
 
 /** Horizontal forward and right unit vectors for a yaw (yaw 0 looks toward -z, +yaw turns left). */
@@ -376,13 +375,13 @@ function slideMove(s: PlayerState, wishX: number, wishZ: number, dt: number): vo
 }
 
 /**
- * Jetpack burst (JETPACK): needs fuel and the feet below the world's jet ceiling. A fall stops at once; the
- * thrust itself runs in `jetThrust` for the next `JET_BURST_TICKS` steps. A press during a burst
- * restarts it.
+ * Jetpack thrust start (JETPACK, s18): a fresh jump press in the air, with fuel and the feet below
+ * the world's jet ceiling. A fall stops at once. `jetTicks` then counts the ticks the thrust has been
+ * held (capped at a byte); it runs in `jetThrust` while jump stays held.
  */
-function startJetBurst(s: PlayerState, ceiling: number): void {
+function startJet(s: PlayerState, ceiling: number): void {
   if (!JETPACK.enabled || s.jetFuel <= 0 || s.pos.y >= ceiling) return;
-  s.jetTicks = JET_BURST_TICKS;
+  s.jetTicks = 1;
   if (s.vel.y < 0) s.vel.y = 0;
 }
 
@@ -390,12 +389,13 @@ function startJetBurst(s: PlayerState, ceiling: number): void {
  * One airborne step of jetpack thrust (instead of gravity). Upward speed is driven toward
  * `riseSpeed` at `thrustAccel`, or toward the speed that coasts exactly up to the ceiling when that is
  * lower; above the target (e.g. right after a jump) gravity brings it down to the target. Above the
- * cap (or out of fuel) the burst ends. Burns one tick of fuel and restarts the recharge delay.
+ * cap (or out of fuel) the thrust ends until the next press. Burns one tick of fuel and restarts the
+ * recharge delay.
  */
 function jetThrust(s: PlayerState, ceiling: number, dt: number): void {
   const room = ceiling - s.pos.y;
   if (room > 0 && s.jetFuel > 0) {
-    // Room left after this step's rise, so the coast after the burst never passes the cap.
+    // Room left after this step's rise, so the coast after the thrust never passes the cap.
     const after = Math.max(0, room - JETPACK.riseSpeed * dt);
     const target = Math.min(JETPACK.riseSpeed, Math.sqrt(2 * MOVEMENT.gravity * after));
     s.vel.y =
@@ -404,7 +404,7 @@ function jetThrust(s: PlayerState, ceiling: number, dt: number): void {
         : Math.max(target, s.vel.y - MOVEMENT.gravity * dt);
     s.jetFuel--;
     s.jetDelayTicks = JET_RECHARGE_DELAY_TICKS;
-    s.jetTicks = s.jetFuel > 0 ? s.jetTicks - 1 : 0;
+    s.jetTicks = s.jetFuel > 0 ? Math.min(255, s.jetTicks + 1) : 0;
   } else {
     s.vel.y -= MOVEMENT.gravity * dt;
     s.jetTicks = 0;
@@ -687,8 +687,10 @@ export function stepMovement(
       s.grounded = false;
     }
   } else {
-    // In the air a jump press fires a jetpack burst (a mantle, checked above, takes it first).
-    if (jumpPressed) startJetBurst(s, world.jetCeilingY);
+    // Jetpack (s18): a fresh jump press in the air starts thrust, which lasts while jump is held (a
+    // mantle, checked above, takes the press first). Holding through the ground jump does nothing.
+    if (!jumpHeld) s.jetTicks = 0;
+    else if (jumpPressed && s.jetTicks === 0) startJet(s, world.jetCeilingY);
     if (wishing) {
       // Air control steers toward the wish direction at the larger of the ground top speed and the
       // current speed: it never drags a slide-jump or sprint-jump back down to walk speed (s17).

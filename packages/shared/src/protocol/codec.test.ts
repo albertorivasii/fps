@@ -437,7 +437,7 @@ describe('Snapshot', () => {
     expect([bytes[ownEnd - 3], bytes[ownEnd - 2], bytes[ownEnd - 1]]).toEqual([54, 0, 12]);
   });
 
-  it('round-trips the jetpack state (v15): own fuel/burst/delay bytes and the jetting fx bit', () => {
+  it('round-trips the jetpack state (v15): own fuel/held-ticks/delay bytes and the jetting fx bit', () => {
     const own = snap.players[0]!.own!;
     const s: Snapshot = {
       ...snap,

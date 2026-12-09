@@ -456,10 +456,7 @@ export class OnlineGame {
     const tick = Math.max(this.lastPredTick + 1, Math.round(net.clock.predictedArrivalTick(now)));
     this.lastPredTick = tick;
     this.prevPos = { ...pred.state.pos };
-    const jetBefore = pred.state.jetTicks;
     const res = pred.predict(cmd, tick);
-    // A jetpack burst started (or restarted) on this step (s17).
-    if (pred.state.jetTicks > jetBefore) this.audio.localJet();
     this.recoil.step(pred.state, this.input);
     for (const shot of res.shots) {
       // A flamethrower "shot" only burns fuel: the flame is drawn per frame (`flameEmitters`).
@@ -606,6 +603,7 @@ export class OnlineGame {
     if (!alive || s.weapon.reloadEndTick === null) this.audio.localReloadCancel();
     const flaming = alive && isFlaming(s, this.lastPredTick);
     this.audio.localFlaming(flaming);
+    this.audio.localJetting(alive && isJetting(s)); // s18: held thrust loop
     this.flames.update(
       dt,
       this.flameEmitters(

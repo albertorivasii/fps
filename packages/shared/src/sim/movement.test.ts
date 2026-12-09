@@ -17,7 +17,6 @@ import {
 import type { PhysicsWorld } from './physics';
 import { stepPlayer } from './player';
 import {
-  JET_BURST_TICKS,
   JET_RECHARGE_DELAY_TICKS,
   MANTLE_TICKS,
   SLIDE_COOLDOWN_TICKS,
@@ -989,7 +988,7 @@ describe('sprint-jump and aiming on the move (s17)', () => {
   });
 });
 
-describe('jetpack (s17)', () => {
+describe('jetpack (s17; hold to thrust since s18)', () => {
   let open: PhysicsWorld;
   let ledge: PhysicsWorld;
   let tall: PhysicsWorld;
@@ -1020,93 +1019,144 @@ describe('jetpack (s17)', () => {
     }
   });
 
-  it('respects a low perimeter: thrust stops short of it', async () => {
-    const w = await createWorld(mapWith(...walls(5)));
-    const peak = script(standing(w), 200, [0, 19, 60]);
-    expect(peak).toBeLessThanOrEqual(w.jetCeilingY + 1e-6);
-    disposePhysicsWorld(w);
-  });
   const J = Button.Jump;
   const standing = (w = open, x = 0, y = 0, z = 0): Sim => {
     const sim = { p: spawn(x, y, z), w, tick: 0 };
     settle(sim);
     return sim;
   };
-  /** Runs `ticks` with jump pressed on the listed steps only; returns the peak feet height. */
-  function script(sim: Sim, ticks: number, presses: number[], moveZ = 0): number {
+  /** Jump on step 0, then hold jump on steps [from, to) (a fresh press at `from`). */
+  const jumpThenHold =
+    (from: number, to: number) =>
+    (i: number): number =>
+      i === 0 || (i >= from && i < to) ? J : 0;
+  /** Runs `ticks` steps with `buttons(i)`; returns the peak feet height and the thrust ticks. */
+  function script(
+    sim: Sim,
+    ticks: number,
+    buttons: (i: number) => number,
+    moveZ = 0,
+  ): { peak: number; thrust: number } {
     let peak = sim.p.pos.y;
+    let thrust = 0;
     for (let i = 0; i < ticks; i++) {
-      run(sim, 1, presses.includes(i) ? J : 0, 0, moveZ);
+      run(sim, 1, buttons(i), 0, moveZ);
       peak = Math.max(peak, sim.p.pos.y);
+      if (sim.p.jetTicks > 0) thrust++;
     }
-    return peak;
+    return { peak, thrust };
   }
 
-  it('spawns with full fuel: two bursts', () => {
+  it('respects a low perimeter: thrust stops short of it', async () => {
+    const w = await createWorld(mapWith(...walls(5)));
+    const { peak } = script(standing(w), 200, jumpThenHold(19, 200));
+    expect(peak).toBeLessThanOrEqual(w.jetCeilingY + 1e-6);
+    disposePhysicsWorld(w);
+  });
+
+  it('spawns with a full tank: 1.2 s of thrust', () => {
     const p = spawn(0, 0, 0);
     expect(p.jetFuel).toBe(JET_FUEL_TICKS);
-    expect(JET_FUEL_TICKS).toBe(2 * JET_BURST_TICKS);
+    expect(JET_FUEL_TICKS).toBe(Math.round(JETPACK.fuelSec * 60));
   });
 
-  it('a burst from the top of a jump adds about 2 m', () => {
-    const jump = script(standing(), 60, [0]);
-    expect(jump).toBeCloseTo(1.0, 1);
+  it('holding jump through the ground jump does not thrust: it takes a fresh press in the air', () => {
     const sim = standing();
-    const peak = script(sim, 200, [0, 19]);
-    expect(peak - jump).toBeGreaterThan(1.8);
-    expect(peak - jump).toBeLessThan(2.2);
-    expect(sim.p.jetFuel).toBe(JET_FUEL_TICKS); // landed and refilled
+    const held = script(sim, 120, (i) => (i < 100 ? J : 0));
+    expect(held.thrust).toBe(0);
+    expect(held.peak).toBeCloseTo(1.0, 1);
+    expect(sim.p.jetFuel).toBe(JET_FUEL_TICKS);
   });
 
-  it('a burst right after the jump: ~2.5 m in all', () => {
-    const peak = script(standing(), 120, [0, 2]);
-    expect(peak).toBeGreaterThan(2.3);
-    expect(peak).toBeLessThan(2.7);
+  it('thrust lasts exactly as long as jump is held, and stops on release', () => {
+    const sim = standing();
+    run(sim, 1, J);
+    run(sim, 18, 0);
+    run(sim, 1, J); // fresh press near the top of the jump
+    expect(sim.p.jetTicks).toBe(2); // started and thrusted this step
+    run(sim, 17, J);
+    expect(sim.p.jetTicks).toBe(19);
+    expect(sim.p.vel.y).toBeCloseTo(JETPACK.riseSpeed, 6); // the climb, not a rocket
+    expect(sim.p.jetFuel).toBe(JET_FUEL_TICKS - 18);
+    run(sim, 1, 0); // release
+    expect(sim.p.jetTicks).toBe(0);
+    expect(sim.p.vel.y).toBeLessThan(JETPACK.riseSpeed);
+    const fuel = sim.p.jetFuel;
+    run(sim, 5, 0);
+    expect(sim.p.jetFuel).toBe(fuel); // no thrust, no fuel burned
+    // Press and hold again mid-air while fuel remains.
+    run(sim, 1, J);
+    expect(sim.p.jetTicks).toBeGreaterThan(0);
+    expect(sim.p.vel.y).toBeGreaterThanOrEqual(0); // the fall stopped at once
+    expect(sim.p.jetFuel).toBe(fuel - 1);
   });
 
-  it('one press = one burst: holding jump neither hovers nor fires more bursts', () => {
+  it('a short hold from the top of a jump: a quick boost of about 1 m', () => {
+    const { peak } = script(standing(), 200, jumpThenHold(19, 37)); // 0.3 s
+    expect(peak).toBeGreaterThan(1.8);
+    expect(peak).toBeLessThan(2.2);
+  });
+
+  it('a full tank held from the ground reaches the 4.5 m cap and no higher', () => {
+    const apex = standing();
+    const fromApex = script(apex, 260, jumpThenHold(19, 200));
+    expect(fromApex.peak).toBeLessThanOrEqual(JETPACK.maxFeetY + 1e-6);
+    expect(fromApex.peak).toBeGreaterThan(JETPACK.maxFeetY - 0.1);
+    expect(fromApex.thrust).toBe(JET_FUEL_TICKS - 1); // the whole tank (the last tick ends it)
+    // Held from straight after the jump: still most of the way.
+    const { peak } = script(standing(), 260, jumpThenHold(2, 200));
+    expect(peak).toBeGreaterThan(3.9);
+    expect(peak).toBeLessThanOrEqual(JETPACK.maxFeetY + 1e-6);
+    expect(open.jetCeilingY).toBe(JETPACK.maxFeetY);
+  });
+
+  it('holding never hovers forever: the tank runs dry and you come down', () => {
     const sim = standing();
     run(sim, 1, J);
     run(sim, 1, 0);
-    let thrustTicks = 0;
     let n = 0;
-    run(sim, 1, J);
-    while (!sim.p.grounded && n++ < 200) {
-      run(sim, 1, J);
-      if (sim.p.jetTicks > 0) thrustTicks++;
-    }
-    expect(thrustTicks).toBeLessThanOrEqual(JET_BURST_TICKS);
+    while (n++ < 400 && !(n > 5 && sim.p.grounded)) run(sim, 1, J);
     expect(sim.p.grounded).toBe(true);
-    expect(n).toBeLessThan(90); // came back down
+    expect(n).toBeLessThan(JET_FUEL_TICKS + 120);
   });
 
-  it('fuel limits the bursts; it refills on the ground after a short delay', () => {
+  it('fuel refills on the ground after a short delay; an empty tank does nothing', () => {
     const sim = standing();
     run(sim, 1, J);
-    let fuelLow = JET_FUEL_TICKS;
-    // Press every 4 ticks: each press restarts the burst until the fuel is gone.
-    for (let i = 0; i < 200 && !(i > 5 && sim.p.grounded); i++) {
-      run(sim, 1, i % 4 === 0 ? J : 0);
-      fuelLow = Math.min(fuelLow, sim.p.jetFuel);
-    }
-    expect(fuelLow).toBe(0);
-    // With no fuel a press does nothing.
-    expect(sim.p.grounded).toBe(true);
-    run(sim, 1, J);
+    run(sim, 1, 0);
+    let n = 0;
+    while (sim.p.jetFuel > 0 && n++ < 200) run(sim, 1, J);
+    expect(sim.p.jetFuel).toBe(0);
+    expect(sim.p.jetTicks).toBe(0);
+    // Out of fuel: a fresh press does nothing.
     run(sim, 1, 0);
     run(sim, 1, J);
     expect(sim.p.jetTicks).toBe(0);
-    // Landed: the delay, then a fast refill.
-    let n = 0;
-    while (!sim.p.grounded && n++ < 120) run(sim, 1, 0);
-    const before = sim.p.jetFuel;
-    run(sim, JET_RECHARGE_DELAY_TICKS - 1, 0);
-    expect(sim.p.jetFuel).toBe(before);
+    n = 0;
+    while (!sim.p.grounded && n++ < 200) run(sim, 1, 0);
+    expect(sim.p.grounded).toBe(true);
+    // Landed: the delay (counted from the last thrust), then a fast refill.
+    run(sim, JET_RECHARGE_DELAY_TICKS + 2, 0);
+    expect(sim.p.jetFuel).toBeGreaterThan(0);
     run(sim, Math.ceil(JET_FUEL_TICKS / JETPACK.rechargePerTick) + 2, 0);
     expect(sim.p.jetFuel).toBe(JET_FUEL_TICKS);
   });
 
-  it('works after falling off a ledge: the fall stops at once', () => {
+  it('the delay holds the refill back right after landing', () => {
+    const sim = standing();
+    run(sim, 1, J);
+    run(sim, 1, 0);
+    run(sim, 10, J); // thrust from just after the jump
+    let n = 0;
+    while (!sim.p.grounded && n++ < 200) run(sim, 1, 0);
+    // The delay started at the last thrust tick and only counts down on the ground.
+    const before = sim.p.jetFuel;
+    expect(before).toBeLessThan(JET_FUEL_TICKS);
+    run(sim, 1, 0);
+    expect(sim.p.jetFuel).toBe(before);
+  });
+
+  it('works after falling off a ledge: the first press in the air thrusts, the fall stops at once', () => {
     const sim = standing(ledge, 0, 3, 11);
     // Walk forward (-z) off the platform's edge at z = 10.
     let n = 0;
@@ -1122,27 +1172,20 @@ describe('jetpack (s17)', () => {
     expect(sim.p.pos.y).toBeGreaterThan(y);
   });
 
-  it('never lifts the feet above JETPACK.maxFeetY', () => {
-    // From the ground: jump + two full bursts would reach ~5 m.
-    const ground = script(standing(), 200, [0, 19, 60]);
-    expect(ground).toBeLessThanOrEqual(JETPACK.maxFeetY + 1e-6);
-    expect(ground).toBeGreaterThan(JETPACK.maxFeetY - 0.1);
-    expect(open.jetCeilingY).toBe(JETPACK.maxFeetY);
-    // From a 3.5 m roof: a burst adds nothing above the cap; only the plain jump gets you higher.
+  it('above the cap no thrust starts and no fuel burns', () => {
     const roof = standing(tall, 0, 3.5, 0);
-    const roofJump = script(standing(tall, 0, 3.5, 0), 100, [0]);
-    const roofJet = script(roof, 200, [0, 5, 19, 40, 60]);
+    const roofJump = script(standing(tall, 0, 3.5, 0), 100, (i) => (i === 0 ? J : 0)).peak;
+    const roofJet = script(roof, 200, jumpThenHold(19, 120)).peak;
     expect(roofJet).toBeLessThanOrEqual(Math.max(roofJump, JETPACK.maxFeetY) + 1e-6);
-    expect(roof.p.jetFuel).toBe(JET_FUEL_TICKS); // above the cap no burst starts, no fuel burned
+    expect(roof.p.jetFuel).toBe(JET_FUEL_TICKS);
   });
 
-  it('jump, burst and hold jump at a wall: mantles onto a 3.5 m roof', () => {
+  it('jump, press-hold at a wall: mantles onto a 3.5 m roof (the mantle wins)', () => {
     const sim = standing(tall, 0, 0, 5.6); // facing -z, the roof's wall right ahead
     run(sim, 1, J);
     run(sim, 17, 0);
-    run(sim, 1, J); // burst near the top of the jump
     let n = 0;
-    while (!sim.p.mantle && n++ < 60) run(sim, 1, J, 0, FWD);
+    while (!sim.p.mantle && n++ < 90) run(sim, 1, J, 0, FWD);
     expect(sim.p.mantle).not.toBeNull();
     expect(sim.p.jetTicks).toBe(0);
     run(sim, MANTLE_TICKS + 5, 0);
@@ -1154,8 +1197,7 @@ describe('jetpack (s17)', () => {
       const sim = standing();
       run(sim, 1, J);
       run(sim, 1, 0);
-      run(sim, 1, jet ? J : 0, FWD, 0);
-      run(sim, 20, 0, FWD, 0);
+      run(sim, 21, jet ? J : 0, FWD, 0);
       return sim.p.vel.x;
     };
     expect(drift(true)).toBeGreaterThan(drift(false) * 2);
@@ -1167,7 +1209,7 @@ describe('jetpack (s17)', () => {
     run(sim, 1, 0);
     run(sim, 1, J);
     expect(sim.p.jetTicks).toBeGreaterThan(0);
-    run(sim, 120, 0);
+    run(sim, 120, J);
     expect(sim.p.grounded).toBe(true);
     expect(sim.p.jetTicks).toBe(0);
     sim.p.jetFuel = 3;
@@ -1181,7 +1223,7 @@ describe('jetpack (s17)', () => {
     const snap = clonePlayerState(sim.p);
     const a = sim.p;
     for (let i = 0; i < 150; i++) {
-      const b = i === 0 || i === 15 || i === 50 || i === 51 || i === 70 ? J : 0;
+      const b = i === 0 || (i >= 15 && i < 40) || (i >= 52 && i < 75) ? J : 0;
       const cmd = { ...input(a, b, i % 30 < 15 ? 60 : -60, FWD), yaw: i * 0.01 };
       stepPlayer(a, cmd, open, 100 + i);
       stepPlayer(snap, cmd, open, 100 + i);

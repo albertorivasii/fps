@@ -150,7 +150,7 @@ export interface PlayerState {
    * own snapshot entry (v15).
    */
   jetFuel: number;
-  /** Ticks left of the current jetpack burst, 0 = not thrusting. Own entry (v15). */
+  /** Ticks the current jetpack thrust has been held (s18; capped at 255), 0 = not thrusting. Own entry (v15). */
   jetTicks: number;
   /** Steps on the ground before fuel starts refilling (set by every thrust tick). Own entry (v15). */
   jetDelayTicks: number;

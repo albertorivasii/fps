@@ -73,9 +73,9 @@ describe('synth', () => {
     const total = SOUND_IDS.reduce((n, id) => n + all[id].length, 0);
     // Seconds of mono audio (6.4 before the v11 throwables added about 1.8 s, the explosion most;
     // the v12 rocket launch adds 1.2 s, the s15 flamethrower ignition 0.6 s; its 1.6 s roar loop
-    // is counted below; the s17 revolver adds 0.85 s, the s17 jetpack burst 0.55 s).
+    // is counted below; the s17 revolver adds 0.85 s, the s18 jetpack ignition 0.2 s; its 1 s thrust loop is counted below too).
     expect(total / SR).toBeLessThan(11.65);
     const loops = synthLoops(SR);
-    expect(LOOP_IDS.reduce((n, id) => n + loops[id].length, 0) / SR).toBeLessThan(2);
+    expect(LOOP_IDS.reduce((n, id) => n + loops[id].length, 0) / SR).toBeLessThan(2.7);
   });
 });

@@ -189,7 +189,7 @@ The alternative secondary: pick **Pistol** or **Revolver** independently of the 
 | Falloff | full to **35 m**, linear to ×0.5 (80) at 60 m | One-shot out to ~38 m (×0.9375); a 40 m hit does 144, 50 m 128: long range is a two-shot, not a free kill |
 | Walls (D187) | ×0.5 per wall | 80 through one wall: never a one-shot through cover |
 | Fire | semi, **0.9 s** between shots | A miss costs most of a second; against an SMG (200 ms TTK) you get one try |
-| Spread | **1.5°** hip cone, no ADS to tighten it; ×1.5 moving (2.25°), ×2.5 in the air (3.75°), ×0.75 crouched; no burst growth | The first shot is not pinpoint: certain at 10 m, a coin flip at 20–30 m, poor on the move or jumping (table below). Uses the shared `SPREAD` multipliers, no special code |
+| Spread | **1.5°** hip cone, no ADS to tighten it; ×1.5 moving (2.25°), ×1.5 in the air (2.25°, s17; jetting counts as moving), ×0.75 crouched; no burst growth | The first shot is not pinpoint: certain at 10 m, a coin flip at 20–30 m, poor on the move or jumping (table below). Uses the shared `SPREAD` multipliers, no special code |
 | ADS | **none** (`noAds`) | The ADS button does nothing: no zoom, no tighter cone, no ADS move speed |
 | Recoil | 6° kick, ±1° wobble, recovers at 10°/s | A big visible flip; back on target in 0.6 s, before the hammer is ready |
 | Cylinder | **6** rounds + 18 spare (3 reloads), reserve cap 18 | Few shots per life |
