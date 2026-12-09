@@ -107,6 +107,22 @@ describe('pickups', () => {
     expect(dm.list()[0]!.pistolRounds).toBe(6);
   });
 
+  it('s17: a revolver carrier takes the secondary mag as one revolver mag (6 rounds)', () => {
+    const dm = new DropManager();
+    dm.add('sniper', { x: 0, y: 0, z: 0 }, { mag: 5, reserve: 0 }, 12, 0);
+    const p = spawnPlayer(createPlayerState(1, 'smg', 'revolver'), { x: 0, y: 0, z: 0 }, 0, 0);
+    p.weapon.pistolAmmo.reserve = 6;
+    dm.update([p], 1);
+    expect(p.weapon.pistolAmmo.reserve).toBe(12);
+    expect(dm.list()[0]!.pistolRounds).toBe(0);
+    // Near the cap (18) it takes only what fits and leaves the rest for someone else.
+    dm.add('ar', { x: 0, y: 0, z: 0 }, { mag: 30, reserve: 0 }, 12, 0);
+    p.weapon.pistolAmmo.reserve = 16;
+    dm.update([p], 2);
+    expect(p.weapon.pistolAmmo.reserve).toBe(18);
+    expect(dm.list().find((d) => d.cls === 'ar')!.pistolRounds).toBe(8);
+  });
+
   it('out of range: nothing happens', () => {
     const dm = new DropManager();
     dm.add('ar', { x: 1.5, y: 0, z: 0 }, { mag: 30, reserve: 0 }, 12, 0);

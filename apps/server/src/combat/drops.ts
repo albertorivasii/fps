@@ -20,6 +20,7 @@ import type {
   DropWeaponId,
   PhysicsWorld,
   PlayerState,
+  SecondaryId,
   SnapshotDrop,
   V3,
 } from '@game/shared';
@@ -32,13 +33,16 @@ export interface Drop {
   pos: V3;
   /** Primary ammo carried by the drop. */
   ammo: AmmoState;
-  /** Pistol rounds carried by the drop (1 mag), takeable by anyone. */
+  /**
+   * Secondary ammo carried by the drop, counted in pistol rounds (1 pistol mag = 1 mag of any
+   * secondary, s17), takeable by anyone.
+   */
   pistolRounds: number;
   createdTick: number;
 }
 
 /** Reserve cap: 3 mags, or the gun's spare mags when it spawns with more (Super Shotgun: 4). */
-const reserveCap = (cls: ClassId | 'pistol'): number => reserveCapRounds(cls);
+const reserveCap = (cls: ClassId | SecondaryId): number => reserveCapRounds(cls);
 
 /** Drop position snapped to the ground below `pos` (doc 09). */
 export function groundBelow(world: PhysicsWorld, pos: V3): V3 {
@@ -54,6 +58,23 @@ function takeRounds(from: AmmoState, max: number): number {
   from.reserve -= fromReserve;
   from.mag -= n - fromReserve;
   return n;
+}
+
+/**
+ * Moves the drop's secondary mag into `p`'s secondary reserve, up to the cap. `d.pistolRounds` counts
+ * pistol rounds; for another secondary (s17 revolver) they convert by magazine size, so one drop is
+ * one mag of whichever secondary the taker carries.
+ */
+function takeSecondaryMag(d: Drop, p: PlayerState): void {
+  const w = p.weapon;
+  const sec = w.secondary;
+  const room = reserveCap(sec) - w.pistolAmmo.reserve;
+  if (d.pistolRounds <= 0 || room <= 0) return;
+  const perRound = WEAPONS.pistol.magSize / WEAPONS[sec].magSize; // pistol rounds per round of `sec`
+  const n = Math.min(Math.floor(d.pistolRounds / perRound + 1e-9), room);
+  if (n <= 0) return;
+  w.pistolAmmo.reserve += n;
+  d.pistolRounds = Math.max(0, d.pistolRounds - Math.ceil(n * perRound - 1e-9));
 }
 
 type ClassDrop = Drop & { cls: ClassId };
@@ -165,13 +186,9 @@ export class DropManager {
       let swapCandidate: ClassDrop | null = null;
       for (const d of this.drops) {
         if (!this.inRange(p, d)) continue;
-        // Pistol mag: anyone.
-        const pistolRoom = reserveCap('pistol') - w.pistolAmmo.reserve;
-        if (d.pistolRounds > 0 && pistolRoom > 0) {
-          const n = Math.min(d.pistolRounds, pistolRoom);
-          w.pistolAmmo.reserve += n;
-          d.pistolRounds -= n;
-        }
+        // Secondary mag: anyone. The drop holds it as pistol rounds; a revolver carrier (s17) gets
+        // the same share of a revolver mag (12 pistol rounds = 6 revolver rounds).
+        takeSecondaryMag(d, p);
         if (!isClassDrop(d)) {
           if (isSpecialWeaponId(d.cls))
             takeRounds(d.ammo, giveSpecialAmmo(p, { weapon: d.cls, ...d.ammo }, tick));

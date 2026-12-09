@@ -1,8 +1,8 @@
 // Factories and helpers for sim state. Implemented in M0 because every track needs them.
 import { BODY, HEALTH } from '../config/player';
-import { WEAPONS } from '../config/weapons';
+import { DEFAULT_SECONDARY, WEAPONS } from '../config/weapons';
 import { GRENADE, KNIFE } from '../config/throwables';
-import type { ClassId, WeaponId } from '../config/weapons';
+import type { ClassId, SecondaryId, WeaponId } from '../config/weapons';
 import type { PlayerId } from '../protocol/types';
 import { cloneV3, v3 } from '../math/vec3';
 import type { V3 } from '../math/vec3';
@@ -13,13 +13,17 @@ const fullAmmo = (w: WeaponId) => ({
   reserve: WEAPONS[w].magSize * WEAPONS[w].spareMags,
 });
 
-/** Spawn loadout: primary + pistol, each with a full mag and 3 spare mags (doc 09), plus the throwables. */
-export function createWeaponState(primary: ClassId): WeaponState {
+/** Spawn loadout: primary + secondary (pistol or revolver, s17), each with a full mag and 3 spare mags (doc 09), plus the throwables. */
+export function createWeaponState(
+  primary: ClassId,
+  secondary: SecondaryId = DEFAULT_SECONDARY,
+): WeaponState {
   return {
     primary,
     active: 'primary',
     primaryAmmo: fullAmmo(primary),
-    pistolAmmo: fullAmmo('pistol'),
+    pistolAmmo: fullAmmo(secondary),
+    secondary,
     specialAmmo: null,
     nextFireTick: 0,
     reloadEndTick: null,
@@ -43,10 +47,15 @@ export function createWeaponState(primary: ClassId): WeaponState {
 }
 
 /** A dead player waiting to spawn. Use `spawnPlayer` to bring them in. */
-export function createPlayerState(id: PlayerId, cls: ClassId): PlayerState {
+export function createPlayerState(
+  id: PlayerId,
+  cls: ClassId,
+  secondary: SecondaryId = DEFAULT_SECONDARY,
+): PlayerState {
   return {
     id,
     cls,
+    secondary,
     alive: false,
     pos: v3(),
     vel: v3(),
@@ -65,7 +74,7 @@ export function createPlayerState(id: PlayerId, cls: ClassId): PlayerState {
     lastDamageTick: Number.NEGATIVE_INFINITY,
     spawnProtectedUntilTick: 0,
     prevButtons: 0,
-    weapon: createWeaponState(cls),
+    weapon: createWeaponState(cls, secondary),
     burn: null,
   };
 }
@@ -99,7 +108,7 @@ export function spawnPlayer(
   s.lastDamageTick = Number.NEGATIVE_INFINITY;
   s.spawnProtectedUntilTick = spawnProtectedUntilTick;
   s.prevButtons = 0;
-  s.weapon = createWeaponState(s.cls);
+  s.weapon = createWeaponState(s.cls, s.secondary);
   s.burn = null;
   return s;
 }
@@ -138,5 +147,5 @@ export function isBurning(s: PlayerState, tick: number): boolean {
 export function heldWeapon(s: PlayerState): WeaponId {
   const w = s.weapon;
   if (w.active === 'special' && w.specialAmmo) return w.specialAmmo.weapon;
-  return w.active === 'pistol' ? 'pistol' : w.primary;
+  return w.active === 'pistol' ? w.secondary : w.primary;
 }

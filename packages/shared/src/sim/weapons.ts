@@ -29,8 +29,14 @@ export const FIRE_INTERVAL_TICKS: Record<WeaponId, number> = {
   shotgun: Math.max(1, secToTicks(WEAPONS.shotgun.fireIntervalSec)),
   rocket: Math.max(1, secToTicks(WEAPONS.rocket.fireIntervalSec)),
   flamethrower: Math.max(1, secToTicks(WEAPONS.flamethrower.fireIntervalSec)),
+  revolver: Math.max(1, secToTicks(WEAPONS.revolver.fireIntervalSec)),
 };
 export const SWAP_TICKS = secToTicks(HANDLING.swapSec);
+/** Ticks to bring `w` up on a swap: its own `swapSec` (s17 revolver) or `HANDLING.swapSec`. */
+export const swapTicksTo = (w: WeaponId): number => {
+  const stats: WeaponStats = WEAPONS[w];
+  return stats.swapSec !== undefined ? secToTicks(stats.swapSec) : SWAP_TICKS;
+};
 export const SPRINT_OUT_TICKS = secToTicks(HANDLING.sprintOutSec);
 /** D101a: early semi/bolt presses within this many ticks of ready are kept (6 at 60 Hz). */
 export const FIRE_BUFFER_TICKS = secToTicks(HANDLING.fireBufferSec);
@@ -139,7 +145,7 @@ export function viewRecoil(s: PlayerState): { yaw: number; pitch: number } {
 function startSwap(s: PlayerState, to: ActiveSlot, tick: number): void {
   const w = s.weapon;
   w.active = to;
-  w.swapEndTick = tick + SWAP_TICKS;
+  w.swapEndTick = tick + swapTicksTo(heldWeapon(s));
   w.reloadEndTick = null; // reloads cancel on swap, ammo kept (doc 08)
   w.burstCount = 0;
   w.flameEndTick = 0;
@@ -255,9 +261,11 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
   }
 
   // ADS progress.
+  // s17: a `noAds` gun (Revolver) ignores the button and is never aimed (no zoom, no ADS spread).
   const canAds =
     hasButton(buttons, Button.Ads) && !state.sprinting && !bodyBusy && w.swapEndTick === null;
-  w.adsT = moveToward(w.adsT, canAds ? 1 : 0, TICK_DT / stats.adsSec);
+  if (stats.noAds) w.adsT = 0;
+  else w.adsT = moveToward(w.adsT, canAds ? 1 : 0, TICK_DT / stats.adsSec);
 
   // Reload: R, or on its own once the mag can't fire (D146). Not while sprinting unless the gun has
   // `reloadWhileSprinting`, so an empty gun starts reloading the tick the sprint ends.

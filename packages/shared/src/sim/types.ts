@@ -1,6 +1,12 @@
 // Simulation state. Owned by track C; shape agreed in M0 so client, server, and combat can build against it.
 // All timers are absolute server ticks (shared never reads a clock). Angles are radians.
-import type { ClassId, KillWeapon, SpecialWeaponId, WeaponId } from '../config/weapons';
+import type {
+  ClassId,
+  KillWeapon,
+  SecondaryId,
+  SpecialWeaponId,
+  WeaponId,
+} from '../config/weapons';
 import type { ThrowableKind } from '../config/throwables';
 import type { InputCmd, PlayerId } from '../protocol/types';
 import type { V3 } from '../math/vec3';
@@ -56,7 +62,10 @@ export interface WeaponState {
   primary: ClassId;
   active: ActiveSlot;
   primaryAmmo: AmmoState;
+  /** Ammo of the secondary slot (the slot keeps its old name `pistol`; s17: pistol or revolver). */
   pistolAmmo: AmmoState;
+  /** s17: the gun in the secondary (`'pistol'`) slot this life. Set at spawn from `PlayerState.secondary`. */
+  secondary: SecondaryId;
   /**
    * The special-slot gun (Rocket Launcher or Flamethrower) and its ammo (flamethrower: fuel), or null
    * when the player doesn't carry one. Given by a map pickup or a special drop; removed once spent.
@@ -113,6 +122,8 @@ export interface PlayerState {
   id: PlayerId;
   /** Class selected for the next spawn (SelectClass). The current life's gun is `weapon.primary`. */
   cls: ClassId;
+  /** s17: secondary selected for the next spawn (SelectSecondary). This life's is `weapon.secondary`. */
+  secondary: SecondaryId;
   alive: boolean;
   /** Feet position (bottom of the capsule), meters. */
   pos: V3;

@@ -1,5 +1,5 @@
 // JSON codec for the rare messages (lobby, events, results). Sent as text frames with a string `t`.
-import { CLASS_IDS } from '../config/weapons';
+import { CLASS_IDS, isSecondaryId } from '../config/weapons';
 import type { ClassId } from '../config/weapons';
 import { isGameModeId, isTeamId } from '../config/match';
 import { ProtocolError } from './binary';
@@ -57,6 +57,9 @@ export function decodeClientJson(text: string): ClientJsonMessage {
     case 'selectClass':
       if (!isClass(o.cls)) throw new ProtocolError('bad selectClass');
       return { t: 'selectClass', cls: o.cls };
+    case 'selectSecondary':
+      if (!isSecondaryId(o.secondary)) throw new ProtocolError('bad selectSecondary');
+      return { t: 'selectSecondary', secondary: o.secondary };
     case 'selectColor':
       // Shape only (a u8). Whether the index is in the palette and free is the server's call.
       if (!Number.isInteger(o.color) || (o.color as number) < 0 || (o.color as number) > 255) {

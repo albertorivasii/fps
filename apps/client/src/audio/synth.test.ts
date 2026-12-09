@@ -50,6 +50,13 @@ describe('synth', () => {
         if (a < b) expect(rms(all[`shot_${a}`])).not.toBe(rms(all[`shot_${b}`]));
   });
 
+  it('the revolver (s17) is a heavier, longer boom than the pistol', () => {
+    expect(GUN_RECIPES.revolver.dur).toBeGreaterThan(GUN_RECIPES.pistol.dur * 2);
+    expect(GUN_RECIPES.revolver.thump.f1).toBeLessThan(GUN_RECIPES.pistol.thump.f1);
+    expect(rms(all.shot_revolver)).toBeGreaterThan(rms(all.shot_pistol) * 0.5);
+    expect(all.shot_revolver.length).toBeGreaterThan(all.shot_pistol.length);
+  });
+
   it('footstep variants differ', () => {
     expect(all.step0).not.toEqual(all.step1);
     expect(all.step2).not.toEqual(all.step3);
@@ -66,8 +73,8 @@ describe('synth', () => {
     const total = SOUND_IDS.reduce((n, id) => n + all[id].length, 0);
     // Seconds of mono audio (6.4 before the v11 throwables added about 1.8 s, the explosion most;
     // the v12 rocket launch adds 1.2 s, the s15 flamethrower ignition 0.6 s; its 1.6 s roar loop
-    // is counted below).
-    expect(total / SR).toBeLessThan(10.2);
+    // is counted below; the s17 revolver adds 0.85 s).
+    expect(total / SR).toBeLessThan(11.1);
     const loops = synthLoops(SR);
     expect(LOOP_IDS.reduce((n, id) => n + loops[id].length, 0) / SR).toBeLessThan(2);
   });

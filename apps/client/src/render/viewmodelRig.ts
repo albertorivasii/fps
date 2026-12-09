@@ -22,6 +22,7 @@ import {
   FLAMETHROWER_SIGHT_Y,
   FLAMETHROWER_STOCK_Z,
 } from './flamethrowerModel';
+import { REVOLVER_FRONT_Z, REVOLVER_REAR_Z, REVOLVER_SIGHT_Y } from './revolverModel';
 
 /** The viewmodel camera keeps this vertical FOV at all times, also while the world camera zooms for ADS. */
 export const VIEWMODEL_VFOV = 55;
@@ -289,6 +290,37 @@ export const WEAPON_RIGS: Record<WeaponId, WeaponRigSpec> = {
       halfW: 0.013,
       halfD: 0.015,
       forearm: [-0.6, -0.55, 0.58],
+    },
+  },
+  // The Revolver is procedural (revolverModel.ts) and can't aim (`noAds`): it only ever sits at the
+  // hip, two-handed like the pistol. The sight numbers are nominal (the front blade over the bore).
+  // A heavy viewmodel kick: the muzzle flips up and the gun shoves back.
+  revolver: {
+    hipPos: [0.09, -0.15, -0.4],
+    hipRot: [0.02, 0.05, -0.03],
+    sightY: REVOLVER_SIGHT_Y,
+    eyeZ: 0.26,
+    rearZ: REVOLVER_REAR_Z,
+    frontZ: REVOLVER_FRONT_Z,
+    stockZ: Infinity,
+    sights: null,
+    kickBack: 0.05,
+    kickRise: 0.18,
+    right: {
+      pos: [0, -0.016, 0.012],
+      up: [0, 0.95, -0.31],
+      back: [0, 0.31, 0.95],
+      halfW: 0.015,
+      halfD: 0.02,
+      forearm: [0.28, -0.42, 0.86],
+    },
+    left: {
+      pos: [-0.004, -0.024, 0.002],
+      up: [0, 0.9, -0.43],
+      back: [-0.75, 0.1, 0.65],
+      halfW: 0.03,
+      halfD: 0.034,
+      forearm: [-0.5, -0.45, 0.74],
     },
   },
 };

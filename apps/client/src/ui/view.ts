@@ -2,6 +2,7 @@
 // made in model.ts (tested); this file just mirrors UiView into elements.
 import {
   CLASS_IDS,
+  SECONDARY_IDS,
   GAME_MODE_IDS,
   MATCH_MAP_IDS,
   SETTINGS,
@@ -10,7 +11,7 @@ import {
   maps,
   scoreLimitRange,
 } from '@game/shared';
-import type { ClassId, GameModeId, MatchSettings, TeamId } from '@game/shared';
+import type { ClassId, GameModeId, MatchSettings, SecondaryId, TeamId } from '@game/shared';
 import { VOLUME_RANGE } from '../audio/logic';
 import type { Action } from '../input/bindings';
 import { MAX_FOV, MIN_FOV } from '../render/fpCamera';
@@ -19,7 +20,7 @@ import type { PresetId } from '../render/presets';
 import { h, replaceIfChanged, setStyle, setText, show, toggleClass } from './dom';
 import { controllerSection } from './controllerSettings';
 import { DAMAGE_NUMBERS_MAX, DAMAGE_NUMBER_STACK_PX } from './damageNumbers';
-import { CLASS_LABEL } from './format';
+import { CLASS_LABEL, SECONDARY_LABEL } from './format';
 import { RadarView } from './radarView';
 import type { ColorSwatch, ScoreRow, TeamGroup, TeamSwitch, UiView } from './model';
 import { ADS_MULT_RANGE, SENSITIVITY_RANGE, keyLabel, rebind } from './settings';
@@ -28,6 +29,8 @@ import type { ClientSettings } from './types';
 export interface ViewCallbacks {
   join(nickname: string, code: string): void;
   selectClass(cls: ClassId): void;
+  /** v15 (s17): pistol or revolver for the next spawn. */
+  selectSecondary(secondary: SecondaryId): void;
   selectColor(color: number): void;
   /** v14 Team Deathmatch. */
   selectTeam(team: TeamId): void;
@@ -57,7 +60,7 @@ const ACTION_LABEL: Record<Action, string> = {
   interact: 'Interact / swap',
   switchWeapon: 'Switch weapon',
   selectPrimary: 'Primary',
-  selectPistol: 'Pistol',
+  selectPistol: 'Secondary (pistol / revolver)',
   selectSpecial: 'Special weapon (map pickup)',
   throwGrenade: 'Throw sticky grenade',
   throwKnife: 'Throw knife',
@@ -92,6 +95,7 @@ export class UiDom {
   /** Mode the score-limit options were built for. */
   private scoreMode: GameModeId | null = null;
   private readonly lobbyClasses: HTMLDivElement;
+  private readonly lobbySecondaries: HTMLDivElement;
   private readonly lobbyColors: HTMLDivElement;
   private readonly mapSel: HTMLSelectElement;
   private readonly scoreSel: HTMLSelectElement;
@@ -133,6 +137,7 @@ export class UiDom {
   private readonly deathKilled: HTMLElement;
   private readonly deathTimer: HTMLElement;
   private readonly deathClasses: HTMLDivElement;
+  private readonly deathSecondaries: HTMLDivElement;
   private readonly scoreWrap: HTMLElement;
   private readonly scoreBody: HTMLTableSectionElement;
   private readonly resultsWrap: HTMLElement;
@@ -141,6 +146,8 @@ export class UiDom {
   private readonly menuWrap: HTMLElement;
   private readonly menuColors: HTMLDivElement;
   private readonly menuColorsWrap: HTMLDivElement;
+  private readonly menuSecondaries: HTMLDivElement;
+  private readonly menuSecondaryWrap: HTMLDivElement;
   private readonly menuTeamBtn: HTMLButtonElement;
   private readonly resultsSub: HTMLElement;
   private readonly resultsTable: HTMLElement;
@@ -191,6 +198,7 @@ export class UiDom {
     this.lobbyTeams = h('div', { class: 'teamcols' });
     this.lobbySwitch = h('button', { class: 'small', text: 'Switch team' });
     this.lobbyClasses = this.classButtons();
+    this.lobbySecondaries = this.secondaryButtons();
     this.lobbyColors = h('div', { class: 'colors' });
     const sel = (onchange: () => void) => h('select', { onchange });
     const changed = () =>
@@ -245,6 +253,8 @@ export class UiDom {
           this.lobbyTeams,
           h('label', { text: 'Your class' }),
           this.lobbyClasses,
+          h('label', { text: 'Your secondary' }),
+          this.lobbySecondaries,
           h('label', { text: 'Your color' }),
           this.lobbyColors,
         ),
@@ -338,13 +348,16 @@ export class UiDom {
     this.deathKilled = h('div', { class: 'killed' });
     this.deathTimer = h('div', { class: 'muted' });
     this.deathClasses = this.classButtons();
+    this.deathSecondaries = this.secondaryButtons();
     this.deathEl = h(
       'div',
       { class: 'panel death' },
       this.deathKilled,
       this.deathTimer,
-      h('label', { text: 'Next life (1 / 2 / 3)' }),
+      h('label', { text: 'Next life (1 / 2 / 3 / 4)' }),
       this.deathClasses,
+      h('label', { text: 'Secondary (5 / 6)' }),
+      this.deathSecondaries,
     );
 
     // ---- Scoreboard ----
@@ -398,6 +411,13 @@ export class UiDom {
     this.menuColors = h('div', { class: 'colors' });
     this.menuColorsWrap = h('div', {}, h('label', { text: 'Your color' }), this.menuColors);
     this.menuTeamBtn = h('button', { text: 'Switch team' });
+    this.menuSecondaries = this.secondaryButtons();
+    this.menuSecondaryWrap = h(
+      'div',
+      {},
+      h('label', { text: 'Secondary (next spawn)' }),
+      this.menuSecondaries,
+    );
     this.menuWrap = h(
       'div',
       { class: 'center' },
@@ -407,6 +427,7 @@ export class UiDom {
         h('h2', { text: 'Paused' }),
         h('div', { class: 'muted', text: 'The match keeps going.' }),
         this.menuColorsWrap,
+        this.menuSecondaryWrap,
         this.menuTeamBtn,
         h('button', { class: 'primary', text: 'Resume', onclick: () => cb.resume() }),
         h('button', { text: 'Settings', onclick: () => cb.openSettings() }),
@@ -461,6 +482,26 @@ export class UiDom {
       );
     }
     return wrap;
+  }
+
+  /** s17: Pistol / Revolver buttons (applies at the next spawn). */
+  private secondaryButtons(): HTMLDivElement {
+    const wrap = h('div', { class: 'classes' });
+    for (const sec of SECONDARY_IDS) {
+      wrap.append(
+        h('button', {
+          'data-sec': sec,
+          text: SECONDARY_LABEL[sec],
+          onclick: () => this.cb.selectSecondary(sec),
+        }),
+      );
+    }
+    return wrap;
+  }
+
+  private markSecondary(wrap: HTMLElement, sec: SecondaryId): void {
+    for (const b of Array.from(wrap.children) as HTMLElement[])
+      toggleClass(b, 'selected', b.dataset.sec === sec);
   }
 
   /** Rebuilds a color picker when the swatches change (taken / mine). */
@@ -559,6 +600,7 @@ export class UiDom {
         this.renderSwitch(this.lobbySwitch, L.teamSwitch);
       }
       this.markClass(this.lobbyClasses, L.myClass);
+      this.markSecondary(this.lobbySecondaries, L.mySecondary);
       this.renderColors(this.lobbyColors, L.colors);
       const mode = L.settings.mode ?? 'ffa';
       if (document.activeElement !== this.scoreSel) this.fillScoreOptions(mode);
@@ -602,6 +644,7 @@ export class UiDom {
       );
       setText(this.deathTimer, v.death.respawnText);
       this.markClass(this.deathClasses, v.death.myClass);
+      this.markSecondary(this.deathSecondaries, v.death.mySecondary);
     }
 
     // Scoreboard
@@ -679,6 +722,8 @@ export class UiDom {
 
     show(this.menuWrap, v.menuOpen && !v.settingsOpen);
     show(this.menuColorsWrap, v.menuColors !== null);
+    show(this.menuSecondaryWrap, v.menuSecondary !== null);
+    if (v.menuSecondary) this.markSecondary(this.menuSecondaries, v.menuSecondary);
     if (v.menuColors) this.renderColors(this.menuColors, v.menuColors);
     this.renderSwitch(this.menuTeamBtn, v.menuTeam);
     show(this.settingsWrap, v.settingsOpen);

@@ -7,6 +7,7 @@
 import {
   PHASES,
   isPlayerColor,
+  isSecondaryId,
   RESPAWN,
   SCOREBOARD,
   SPAWN_PROTECTION,
@@ -22,6 +23,7 @@ import type {
   PlayerId,
   PlayerState,
   ScoreboardMsg,
+  SecondaryId,
   TeamId,
 } from '@game/shared';
 import type { Room } from '../room/room';
@@ -142,6 +144,20 @@ export class MatchController {
     if (this.phase === 'playing' && p.state.alive) return false;
     p.state.cls = cls;
     this.room.broadcastLobby();
+    return true;
+  }
+
+  /**
+   * v15 (s17): the secondary (pistol or revolver) for the next spawn, independent of the class.
+   * Accepted in any phase, alive or not: it only changes `PlayerState.secondary`, which `spawnPlayer`
+   * reads at the next spawn; the gun in hand this life (`weapon.secondary`) never changes.
+   */
+  selectSecondary(p: RoomPlayer, secondary: SecondaryId): boolean {
+    if (!isSecondaryId(secondary)) return false;
+    if (p.state.secondary !== secondary) {
+      p.state.secondary = secondary;
+      this.room.broadcastLobby();
+    }
     return true;
   }
 

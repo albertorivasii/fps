@@ -16,6 +16,7 @@ import { AvatarPose } from './avatarPose';
 import { buildShotgunWorldModel } from './shotgunModel';
 import { buildRocketWorldModel } from './rocketModel';
 import { buildFlamethrowerWorldModel } from './flamethrowerModel';
+import { buildRevolverWorldModel } from './revolverModel';
 
 export interface AvatarState {
   id: number;
@@ -496,7 +497,7 @@ export class PlayerAvatars {
           guns.set(id, g);
         }),
       );
-      // The Super Shotgun, Rocket Launcher and Flamethrower have no asset; their procedural world
+      // The Super Shotgun, Rocket Launcher, Flamethrower and Revolver have no asset; their procedural world
       // models are one mesh each.
       const shotgun = buildShotgunWorldModel();
       shotgun.castShadow = true;
@@ -507,6 +508,9 @@ export class PlayerAvatars {
       const flamethrower = buildFlamethrowerWorldModel();
       flamethrower.castShadow = true;
       guns.set('flamethrower', flamethrower);
+      const revolver = buildRevolverWorldModel();
+      revolver.castShadow = true;
+      guns.set('revolver', revolver);
       this.art = {
         scene: gltf.scene,
         clips: new Map(gltf.animations.map((c) => [c.name, c])),

@@ -1,11 +1,16 @@
 // Display strings (pure).
-import type { ClassId, JoinRejectReason, KillWeapon } from '@game/shared';
+import type { ClassId, JoinRejectReason, KillWeapon, SecondaryId } from '@game/shared';
 
 export const CLASS_LABEL: Record<ClassId, string> = {
   sniper: 'Sniper',
   ar: 'Assault Rifle',
   smg: 'SMG',
   shotgun: 'Super Shotgun',
+};
+/** s17: the secondary picker's labels. */
+export const SECONDARY_LABEL: Record<SecondaryId, string> = {
+  pistol: 'Pistol',
+  revolver: 'Revolver',
 };
 export const WEAPON_LABEL: Record<KillWeapon, string> = {
   sniper: 'Sniper',
@@ -15,6 +20,7 @@ export const WEAPON_LABEL: Record<KillWeapon, string> = {
   shotgun: 'Shotgun',
   rocket: 'Rocket',
   flamethrower: 'Flamethrower',
+  revolver: 'Revolver',
   melee: 'Melee',
   grenade: 'Grenade',
   knife: 'Knife',

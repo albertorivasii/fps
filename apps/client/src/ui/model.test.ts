@@ -14,6 +14,7 @@ import {
   damageArcCssDeg,
   initialState,
   preferredColorRequest,
+  preferredSecondaryRequest,
   prune,
   specialAmmoText,
 } from './model';
@@ -291,6 +292,18 @@ describe('HUD', () => {
     s.frame = frame({ weapon: 'pistol' });
     expect(buildView(s, 0, opts).hud).toMatchObject({
       ammoText: '12 / 36',
+      pistolText: 'Assault Rifle 24 / 90',
+    });
+    // s17: a revolver in the secondary slot.
+    s.frame = frame({ secondary: 'revolver', pistolMag: 6, pistolReserve: 18 });
+    expect(buildView(s, 0, opts).hud).toMatchObject({
+      ammoText: '24 / 90',
+      pistolText: 'Revolver 6 / 18',
+    });
+    s.frame = frame({ weapon: 'revolver', secondary: 'revolver', pistolMag: 5, pistolReserve: 18 });
+    expect(buildView(s, 0, opts).hud).toMatchObject({
+      ammoText: '5 / 18',
+      weaponText: 'Revolver',
       pistolText: 'Assault Rifle 24 / 90',
     });
   });
@@ -682,6 +695,31 @@ describe('player colors (v7)', () => {
     expect(preferredColorRequest(s, NaN)).toBeNull();
     expect(preferredColorRequest(s, PLAYER_COLORS.length)).toBeNull();
     expect(preferredColorRequest(initialState(), 4)).toBeNull(); // not joined
+  });
+
+  it('s17: asks for the remembered secondary after joining only when it differs', () => {
+    const s = joined(1);
+    expect(preferredSecondaryRequest(s, 'revolver')).toBe('revolver');
+    expect(preferredSecondaryRequest(s, 'pistol')).toBeNull(); // the default, already mine
+    expect(preferredSecondaryRequest(s, 'sniper')).toBeNull();
+    expect(preferredSecondaryRequest(s, null)).toBeNull();
+    expect(preferredSecondaryRequest(initialState(), 'revolver')).toBeNull(); // not joined
+    const r = joined(1, {
+      players: [{ id: 1, nickname: 'Ace', cls: 'ar', color: 0, secondary: 'revolver' }],
+    });
+    expect(preferredSecondaryRequest(r, 'revolver')).toBeNull();
+    expect(preferredSecondaryRequest(r, 'pistol')).toBe('pistol');
+  });
+
+  it('s17: the secondary picker shows the lobby choice (lobby, death screen, Esc menu)', () => {
+    const s = joined(1, {
+      players: [{ id: 1, nickname: 'Ace', cls: 'ar', color: 0, secondary: 'revolver' }],
+    });
+    expect(buildView(s, 0, opts).lobby.mySecondary).toBe('revolver');
+    expect(buildView(s, 0, opts).menuSecondary).toBeNull();
+    s.menuOpen = true;
+    expect(buildView(s, 0, opts).menuSecondary).toBe('revolver');
+    expect(buildView(joined(2), 0, opts).lobby.mySecondary).toBe('pistol');
   });
 });
 

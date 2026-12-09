@@ -58,6 +58,7 @@ describe('fire timing', () => {
       shotgun: 36,
       rocket: 60,
       flamethrower: 3,
+      revolver: 54,
     });
   });
 

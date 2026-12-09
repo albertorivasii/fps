@@ -1,6 +1,6 @@
 // Track F entry point: createGameUi(root, actions) -> GameUi (the N <-> F seam, see types.ts).
-import type { ClassId, ServerJsonMessage } from '@game/shared';
-import { CLASS_IDS } from '@game/shared';
+import type { ClassId, SecondaryId, ServerJsonMessage } from '@game/shared';
+import { CLASS_IDS, SECONDARY_IDS } from '@game/shared';
 import {
   applyDisconnect,
   applyMessage,
@@ -8,6 +8,7 @@ import {
   colorHex,
   initialState,
   preferredColorRequest,
+  preferredSecondaryRequest,
   prune,
 } from './model';
 import type { UiView } from './model';
@@ -24,6 +25,8 @@ export { DEFAULT_SETTINGS, loadSettings } from './settings';
 
 /** localStorage key of the preferred player color (palette index, v7). Asked for on every join. */
 export const COLOR_KEY = 'fps.color';
+/** localStorage key of the chosen secondary (s17: pistol or revolver). Asked for on every join. */
+export const SECONDARY_KEY = 'fps.secondary';
 
 export interface GameUiOptions {
   /** Defaults to window.localStorage (null if unavailable). */
@@ -66,6 +69,16 @@ export function createGameUi(
     dom.render(view);
   };
 
+  /** s17: remember the secondary (applies at the next spawn) and ask the server for it. */
+  const selectSecondary = (sec: SecondaryId) => {
+    try {
+      storage?.setItem(SECONDARY_KEY, sec);
+    } catch {
+      // Storage unavailable.
+    }
+    actions.selectSecondary?.(sec);
+  };
+
   const dom = new UiDom({
     rememberedNickname: storage?.getItem(NICKNAME_KEY) ?? '',
     join(nickname, code) {
@@ -87,6 +100,7 @@ export function createGameUi(
       actions.join(nick, code);
     },
     selectClass: (cls) => actions.selectClass(cls),
+    selectSecondary,
     selectColor(color) {
       try {
         storage?.setItem(COLOR_KEY, String(color));
@@ -154,6 +168,9 @@ export function createGameUi(
     const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
     const cls: ClassId | undefined = CLASS_IDS[i];
     if (cls) actions.selectClass(cls);
+    // s17: 5 / 6 pick the secondary.
+    const sec: SecondaryId | undefined = SECONDARY_IDS[['Digit5', 'Digit6'].indexOf(e.code)];
+    if (sec) selectSecondary(sec);
   };
   window.addEventListener('keydown', onKey);
   const onResize = () => render();
@@ -174,6 +191,9 @@ export function createGameUi(
         const saved = storage?.getItem(COLOR_KEY);
         const want = preferredColorRequest(state, saved ? Number(saved) : null);
         if (want !== null) actions.selectColor(want);
+        // s17: and the remembered secondary.
+        const sec = preferredSecondaryRequest(state, storage?.getItem(SECONDARY_KEY) ?? null);
+        if (sec !== null) actions.selectSecondary?.(sec);
       }
       if (!wasJoined && state.connection !== 'joined' && state.connection === 'idle')
         dom.focusJoin();

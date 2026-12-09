@@ -4,10 +4,11 @@
 // viewmodelRig.ts. Poses are per weapon: aimed, the sight line sits on the camera axis.
 // The Super Shotgun has no asset: its procedural model (shotgunModel.ts) is attached right away, and its
 // barrels hinge open while it reloads. The Rocket Launcher (rocketModel.ts) and the Flamethrower
-// (flamethrowerModel.ts) are procedural too.
+// (flamethrowerModel.ts) are procedural too, and so is the Revolver (revolverModel.ts, s17), which
+// never aims (`noAds`): it always stays on its hip pose.
 import * as THREE from 'three';
 import { WEAPON_IDS, WEAPONS } from '@game/shared';
-import type { WeaponId } from '@game/shared';
+import type { WeaponId, WeaponStats } from '@game/shared';
 import { loadManifest, loadModel } from './assets';
 import { mergeStatic } from './modelMerge';
 import { easeAds } from './fpCamera';
@@ -22,6 +23,7 @@ import {
 import { SHOTGUN_BARRELS_NAME, SHOTGUN_OPEN_RAD, buildShotgunModel } from './shotgunModel';
 import { buildRocketModel } from './rocketModel';
 import { buildFlamethrowerModel } from './flamethrowerModel';
+import { buildRevolverModel } from './revolverModel';
 
 /** Placeholder gun body size (x, y, z in meters) per weapon. */
 const GUN_SIZE: Record<WeaponId, [number, number, number]> = {
@@ -32,6 +34,7 @@ const GUN_SIZE: Record<WeaponId, [number, number, number]> = {
   shotgun: [0.05, 0.06, 0.6],
   rocket: [0.07, 0.07, 0.9],
   flamethrower: [0.06, 0.06, 0.7],
+  revolver: [0.03, 0.05, 0.22],
 };
 
 /** Seconds for a newly held gun to come up from below the screen. */
@@ -146,6 +149,7 @@ export class Viewmodel {
     this.attachModel('shotgun', buildShotgunModel());
     this.attachModel('rocket', buildRocketModel());
     this.attachModel('flamethrower', buildFlamethrowerModel());
+    this.attachModel('revolver', buildRevolverModel());
   }
 
   /** Replaces the box guns with the art models (plus sights and arms) when they're available. */
@@ -218,7 +222,9 @@ export class Viewmodel {
     const scoped = WEAPONS[s.weapon].scopeOverlay;
     // A scoped gun finishes coming up by the time the overlay takes over, so the scope is already
     // centered on the eye in the last frame it is drawn.
-    const ads = easeAds(scoped ? s.adsT / SCOPE_OVERLAY_ADS_T : s.adsT);
+    // s17: a gun that can't aim (Revolver) stays at the hip whatever adsT says.
+    const adsT = (WEAPONS[s.weapon] as WeaponStats).noAds ? 0 : s.adsT;
+    const ads = easeAds(scoped ? adsT / SCOPE_OVERLAY_ADS_T : adsT);
     const hip = 1 - ads;
     // The sniper's scope overlay (track F) replaces the viewmodel once mostly aimed.
     gun.visible = !(scoped && s.adsT > SCOPE_OVERLAY_ADS_T);
