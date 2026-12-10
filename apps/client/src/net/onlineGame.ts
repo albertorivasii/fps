@@ -64,6 +64,7 @@ import { MaterialLibrary } from '../render/materials';
 import { PickupsView } from '../render/pickupsView';
 import { CameraShake, ProjectilesView, shakeStrength } from '../render/projectiles';
 import { PlayerAvatars } from '../render/players';
+import { FLING_CAM, deathCamShove, flingForKill, flingLaunch } from '../render/fling';
 import { PRESETS } from '../render/presets';
 import type { PresetId } from '../render/presets';
 import { createRenderer } from '../render/renderer';
@@ -168,6 +169,14 @@ export class OnlineGame {
   private raf = 0;
   private prevPos = v3();
   private deadCam: { x: number; y: number; z: number } | null = null;
+  /** s19: our own shotgun death shoves the death camera back along the blast. */
+  private deathShove: {
+    dirX: number;
+    dirZ: number;
+    near: number;
+    room: number;
+    at: number;
+  } | null = null;
   private corrections = 0;
   private maxCorrection = 0;
   private correctionLog: { tick: number; err: number; pending: number }[] = [];
@@ -281,9 +290,42 @@ export class OnlineGame {
         if (m.kind === 'spawn' && m.playerId === this.myId) {
           const [x, y, z] = m.pos;
           this.respawn({ x, y, z }, m.yaw);
+        } else if (m.kind === 'kill' && m.killerId !== m.victimId && flingForKill(m.weapon)) {
+          this.onFlingKill(m.killerId, m.victimId);
         }
         break;
     }
+  }
+
+  /**
+   * s19: a Super Shotgun kill. A remote victim's body is flung back from the killer (where the killer is
+   * drawn now: our predicted position, or their interpolated one); our own death shoves the camera.
+   */
+  private onFlingKill(killerId: PlayerId, victimId: PlayerId): void {
+    const pred = this.predictor;
+    const posOf = (id: PlayerId) =>
+      id === this.myId && pred
+        ? pred.state.pos
+        : (this.interp?.players.find((p) => p.id === id)?.pos ?? null);
+    const shooter = posOf(killerId);
+    if (victimId !== this.myId) {
+      this.avatars.queueFling(victimId, shooter ? { ...shooter } : null);
+      return;
+    }
+    if (!pred) return;
+    const me = pred.state.pos;
+    const l = flingLaunch({ victim: me, shooter, yaw: this.input.yaw });
+    const eye = { x: me.x, y: me.y + 1.2, z: me.z };
+    const world = this.view?.world;
+    const hit = world ? raycastWorld(world, eye, { x: l.dirX, y: 0, z: l.dirZ }, 3) : null;
+    this.deathShove = {
+      dirX: l.dirX,
+      dirZ: l.dirZ,
+      near: l.near,
+      room: hit ? hit.dist - FLING_CAM.wallGapM : 3,
+      at: this.time,
+    };
+    this.shake.add(0.5 + 0.5 * l.near);
   }
 
   private updateMyClass(
@@ -350,6 +392,7 @@ export class OnlineGame {
     this.aimAssist.reset();
     this.prevPos = { ...s.pos };
     this.deadCam = null;
+    this.deathShove = null;
   }
 
   // -------------------------------------------------------------------------------------------
@@ -366,6 +409,8 @@ export class OnlineGame {
       disposePhysicsWorld(world);
       return;
     }
+    this.avatars.setRay((o, d, max) => raycastWorld(world, o, d, max));
+    this.deathShove = null;
     this.loadingMap = null;
     this.view?.dispose();
     this.effects?.dispose();
@@ -561,15 +606,27 @@ export class OnlineGame {
     const alpha = this.acc * 60;
     const o = this.smoother.offset;
     this.stepAimAssist(s, alpha, adsT, dt);
-    const look = alive ? this.recoil.view(this.input, alpha) : this.input;
+    let look: { yaw: number; pitch: number } = alive
+      ? this.recoil.view(this.input, alpha)
+      : this.input;
     const sh = this.shake.sample(dt);
-    const base = alive
+    let base = alive
       ? {
           x: this.prevPos.x + (s.pos.x - this.prevPos.x) * alpha + o.x,
           y: this.prevPos.y + (s.pos.y - this.prevPos.y) * alpha + o.y,
           z: this.prevPos.z + (s.pos.z - this.prevPos.z) * alpha + o.z,
         }
       : (this.deadCam ?? s.pos);
+    const shove = this.deathShove;
+    if (!alive && shove) {
+      const c = deathCamShove(this.time - shove.at, shove.near, shove.room);
+      base = {
+        x: base.x + shove.dirX * c.back,
+        y: base.y - c.drop,
+        z: base.z + shove.dirZ * c.back,
+      };
+      look = { yaw: look.yaw, pitch: Math.min(look.pitch + c.tilt, Math.PI / 2 - 0.05) };
+    }
     const camPos = { x: base.x + sh.x, y: base.y + sh.y, z: base.z + sh.z };
     this.fp.update(
       {
