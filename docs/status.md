@@ -162,6 +162,12 @@ User goal: Revolver as a choosable secondary (no ADS, one shot anywhere on the b
 
 **State:** 1309 tests pass; typecheck, lint, build green (macOS). **Open:** nothing seen in a browser yet (revolver model, jet plume, fuel bar, gate leaf); jetpack and revolver feel untuned by play; the 35% landing cost still applies after a slide-jump.
 
+## Session 13 (2026-12-10): BO3 jetpack hold, flamethrower fix, s19 tuning + shotgun fling — merged and pushed
+
+PR #2 (jetpack jump-then-hold, D213; flamethrower own stream + 360/s flame, 12 afterburn, D214–D215) merged on the user's word. Then the s19 goal: rocket reload 1.6 s (D217), sniper ADS 0.32 s (D218), aim and fire while jetpacking (D219), and a client-only ragdoll-like fling for Super Shotgun kills (`track/s19-shotgun-ragdoll`, D216).
+
+**State:** 1345 tests pass; typecheck, lint, build green (macOS). **Open:** the fling, own flame stream and jet loop not yet seen in a browser.
+
 ## Next up
 1. Merge E → D → N → F as each reports, with typecheck, test, lint and build green before every push.
 2. **Integration playtest:** 2–6 browser tabs on Desert Outpost, a full match from lobby to results.
