@@ -2,7 +2,7 @@
 // `update(dt)` each frame. Each avatar starts as a placeholder (capsule body, head sphere, colored armband,
 // visor showing facing); once `loadModels` finishes it becomes the CC0 rigged soldier (track I) with
 // idle/walk/run/strafe/death clips, a player-colored uniform tint and the held gun. Crouching and aiming
-// are posed on top of the clips by avatarPose.ts.
+// are posed on top of the clips by avatarPose.ts. Super Shotgun kills (s19) fling the body back (fling.ts).
 // Team Deathmatch (v14): every avatar also wears a team-coloured chest band (unlit, so it reads at a
 // glance in any light), and teammates get a nameplate drawn through walls.
 import * as THREE from 'three';
@@ -17,6 +17,8 @@ import { buildShotgunWorldModel } from './shotgunModel';
 import { buildRocketWorldModel } from './rocketModel';
 import { buildFlamethrowerWorldModel } from './flamethrowerModel';
 import { buildRevolverWorldModel } from './revolverModel';
+import { BodyFling, FLING, FLING_LIMBS } from './fling';
+import type { FlingRay } from './fling';
 
 export interface AvatarState {
   id: number;
@@ -99,6 +101,10 @@ type Move = Exclude<keyof typeof CLIP, 'death'>;
 /** Ground speed the run clips were authored at (m/s); playback rate scales from this. */
 const RUN_CLIP_SPEED = 5.5;
 const WALK_CLIP_SPEED = 2.2;
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
+const FLAIL_Q = new THREE.Quaternion();
+
 /** Positions jumping farther than this between frames are teleports (respawns), not movement. */
 const TELEPORT_M = 4;
 
@@ -112,6 +118,10 @@ export function pickMove(vx: number, vz: number, yaw: number): { move: Move; spe
   if (fwd < 0) return { move: 'back', speed };
   return { move: speed < 3 ? 'walk' : 'run', speed };
 }
+
+/** s19: a queued shotgun kill waits this long for the death to show; a late one still flings this soon after. */
+const FLING_PENDING_SEC = 2;
+const FLING_LATE_SEC = 0.3;
 
 /** Bind-pose sphere of a skinned part, enlarged to hold every animated pose (crouch, run, death). */
 export const AVATAR_SPHERE_SCALE = 1.6;
@@ -137,6 +147,10 @@ export class Soldier {
   private readonly tints: { mat: THREE.MeshStandardMaterial; palette: Palette }[] = [];
   private readonly legacyTints: { mat: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
   dead = false;
+  /** s19 shotgun fling: the bone of each `FLING_LIMBS` channel, and the clip pose under the flail. */
+  private readonly flailBones: (THREE.Object3D | undefined)[];
+  private readonly flailSaved = new Map<THREE.Object3D, THREE.Quaternion>();
+  private flailApplied = false;
 
   constructor(
     private readonly art: SoldierArt,
@@ -172,6 +186,27 @@ export class Soldier {
     // Evaluate the idle pose once so the pose layer can measure the limbs.
     this.mixer.update(0);
     this.pose = new AvatarPose(this.root);
+    this.flailBones = FLING_LIMBS.map((l) => this.root.getObjectByName(l.bone));
+    for (const b of this.flailBones) if (b) this.flailSaved.set(b, b.quaternion.clone());
+  }
+
+  /** Puts the flailed bones back to the clip pose (before the mixer writes the next frame). */
+  private restoreFlail(): void {
+    if (!this.flailApplied) return;
+    for (const [b, q] of this.flailSaved) b.quaternion.copy(q);
+    this.flailApplied = false;
+  }
+
+  /** Layers the fling's limb springs over the clip pose (local-axis turns per bone). */
+  private applyFlail(limbs: Float32Array): void {
+    for (const [b, q] of this.flailSaved) q.copy(b.quaternion);
+    for (let i = 0; i < FLING_LIMBS.length; i++) {
+      const b = this.flailBones[i];
+      if (!b) continue;
+      const axis = FLING_LIMBS[i]!.axis === 'x' ? AXIS_X : AXIS_Z;
+      b.quaternion.multiply(FLAIL_Q.setFromAxisAngle(axis, limbs[i]!));
+    }
+    this.flailApplied = true;
   }
 
   /**
@@ -204,7 +239,10 @@ export class Soldier {
     if (gun) this.gunHolder.add(gun.clone());
   }
 
-  /** `snap` skips the crouch blend (first frame, respawn). */
+  /**
+   * `snap` skips the crouch blend (first frame, respawn). `fling` (s19, dead only): the death clip runs
+   * `FLING.clipSpeed` times faster and the limbs flail on top of it.
+   */
   update(
     alive: boolean,
     vx: number,
@@ -214,9 +252,11 @@ export class Soldier {
     crouching: boolean,
     dt: number,
     snap = false,
+    fling: BodyFling | null = null,
   ): void {
     if (!alive) {
-      if (!this.dead) this.play(CLIP.death, 0.1);
+      const death = this.dead ? this.actions.get(CLIP.death) : this.play(CLIP.death, 0.1);
+      if (death) death.timeScale = fling ? FLING.clipSpeed : 1;
       this.dead = true;
     } else {
       this.dead = false;
@@ -228,7 +268,9 @@ export class Soldier {
       } else if (action) action.timeScale = 1;
     }
     this.pose.reset();
+    this.restoreFlail();
     this.mixer.update(dt);
+    if (!alive && fling) this.applyFlail(fling.limbs);
     this.gunHolder.visible = alive && this.pose.ok;
     // The death clip plays untouched; alive, crouch and aim go on top of the clip.
     if (!alive || !this.pose.ok) return;
@@ -275,6 +317,11 @@ class Avatar {
   private team: TeamId | null = null;
   private nameplate: THREE.Sprite | null = null;
   private nameplateKey = '';
+  /** s19: the shotgun-kill fling in progress (or settled), until respawn. */
+  fling: BodyFling | null = null;
+  /** Alive flag of the last `apply` (null before the first), and seconds since the death showed. */
+  alive: boolean | null = null;
+  deadSec = 0;
 
   constructor(
     readonly id: number,
@@ -371,7 +418,30 @@ class Avatar {
     this.soldier?.setColor(playerColor(color));
   }
 
+  /** s19: throws the (now dead) body back from `shooter`. Needs a soldier: the placeholder just vanishes. */
+  startFling(shooter: { x: number; y: number; z: number } | null, ray: FlingRay | null): void {
+    const s = this.last;
+    if (!s || s.alive || !this.soldier) return;
+    this.fling = new BodyFling(
+      { victim: { x: s.x, y: s.y, z: s.z }, shooter, yaw: s.yaw, seed: this.id },
+      ray,
+    );
+    this.placeFling();
+  }
+
+  private placeFling(): void {
+    const f = this.fling;
+    if (!f) return;
+    this.root.position.set(f.pos.x, f.pos.y, f.pos.z);
+    this.root.rotation.y = f.yaw;
+  }
+
   apply(s: AvatarState): void {
+    if (s.alive) {
+      this.fling = null;
+      this.deadSec = 0;
+    } else if (this.alive) this.deadSec = 0;
+    this.alive = s.alive;
     this.last = s;
     this.setColor(s.color ?? this.id);
     this.setTeam(s);
@@ -379,6 +449,7 @@ class Avatar {
     this.root.visible = s.alive || this.soldier !== null;
     this.root.position.set(s.x, s.y, s.z);
     this.root.rotation.y = s.yaw;
+    this.placeFling();
     if (this.soldier) {
       this.soldier.setWeapon(s.weapon ?? 'ar');
       return;
@@ -396,6 +467,11 @@ class Avatar {
   update(dt: number): void {
     const s = this.last;
     if (!s || dt <= 0) return;
+    if (!s.alive) this.deadSec += dt;
+    if (this.fling) {
+      this.fling.step(dt);
+      this.placeFling();
+    }
     // Velocity from the snapshot when given, otherwise smoothed from movement (teleports reset it).
     const p = this.root.position;
     if (s.vx !== undefined && s.vz !== undefined) {
@@ -418,6 +494,7 @@ class Avatar {
       s.crouching,
       dt,
       !this.posed,
+      this.fling,
     );
     this.posed = this.soldier !== null;
   }
@@ -438,6 +515,14 @@ export class PlayerAvatars {
   private readonly bodyGeo: THREE.BufferGeometry;
   private readonly bodyMat = new THREE.MeshStandardMaterial({ color: '#6b6f58', roughness: 0.85 });
   private art: SoldierArt | null = null;
+  /** s19: map raycast for flings (null = flat ground at the death spot). */
+  private ray: FlingRay | null = null;
+  /** s19: shotgun kills heard before the interpolated view shows the death, by victim id. */
+  private readonly pendingFlings = new Map<
+    number,
+    { shooter: { x: number; y: number; z: number } | null; at: number }
+  >();
+  private clock = 0;
 
   constructor() {
     // Capsule with total height 1 so apply() can scale it in y.
@@ -459,7 +544,13 @@ export class PlayerAvatars {
         this.avatars.set(s.id, a);
         this.group.add(a.root);
       }
+      const died = a.alive === true && !s.alive;
       a.apply(s);
+      if (died) {
+        const p = this.pendingFlings.get(s.id);
+        this.pendingFlings.delete(s.id);
+        if (p && this.clock - p.at <= FLING_PENDING_SEC) a.startFling(p.shooter, this.ray);
+      }
     }
     for (const [id, a] of this.avatars) {
       if (!seen.has(id)) {
@@ -472,7 +563,40 @@ export class PlayerAvatars {
 
   /** Advances animation. Call once per rendered frame after `sync`. */
   update(dt: number): void {
+    this.clock += dt;
     for (const a of this.avatars.values()) a.update(dt);
+  }
+
+  /** s19: the map the flings collide with (call on every map load; flings in progress stop). */
+  setRay(ray: FlingRay | null): void {
+    this.ray = ray;
+    this.pendingFlings.clear();
+    for (const a of this.avatars.values()) a.fling = null;
+  }
+
+  /**
+   * s19: a shotgun kill of `victimId` by a shooter at `shooter` (null = unknown). The kill event comes
+   * before the interpolated view shows the death, so the fling starts when the avatar's alive flag
+   * drops; if the death already shows (event late), it starts now.
+   */
+  queueFling(victimId: number, shooter: { x: number; y: number; z: number } | null): void {
+    const a = this.avatars.get(victimId);
+    if (a && a.alive === false) {
+      if (!a.fling && a.deadSec <= FLING_LATE_SEC) a.startFling(shooter, this.ray);
+      return;
+    }
+    this.pendingFlings.set(victimId, { shooter, at: this.clock });
+  }
+
+  /** s19: the fling of a player (tests, debugging). */
+  flingOf(id: number): BodyFling | null {
+    return this.avatars.get(id)?.fling ?? null;
+  }
+
+  /** Switches every avatar (and later ones) to the soldier model. */
+  setArt(art: SoldierArt): void {
+    this.art = art;
+    for (const a of this.avatars.values()) a.useSoldier(art);
   }
 
   /** Loads the soldier and gun models; avatars switch over when they arrive. Placeholders on failure. */
@@ -511,12 +635,11 @@ export class PlayerAvatars {
       const revolver = buildRevolverWorldModel();
       revolver.castShadow = true;
       guns.set('revolver', revolver);
-      this.art = {
+      this.setArt({
         scene: gltf.scene,
         clips: new Map(gltf.animations.map((c) => [c.name, c])),
         guns,
-      };
-      for (const a of this.avatars.values()) a.useSoldier(this.art);
+      });
     } catch (err) {
       console.warn('soldier model failed to load; keeping placeholders', err);
     }

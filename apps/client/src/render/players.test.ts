@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { PLAYER_COLORS, TDM } from '@game/shared';
 import { mergeSkinned, paletteOf } from './modelMerge';
 import { PlayerAvatars, Soldier, playerColor } from './players';
+import { BodyFling } from './fling';
 import type { AvatarState } from './players';
 
 let soldierScene: THREE.Object3D;
@@ -129,5 +130,98 @@ describe('player colors', () => {
     expect(teamBand().visible).toBe(false);
     // The player color (armband / uniform) is kept as chosen.
     avatars.dispose();
+  });
+});
+
+describe('s19 shotgun kill fling on the avatars', () => {
+  const soldierArt = () => ({
+    scene: soldierScene,
+    clips: new Map(clips.map((c) => [c.name, c])),
+    guns: new Map(),
+  });
+  /** Avatars with the soldier model, player 3 alive at the origin facing -z. */
+  const withSoldier = (): PlayerAvatars => {
+    const avatars = new PlayerAvatars();
+    avatars.setArt(soldierArt());
+    avatars.sync([state(3)]);
+    avatars.update(1 / 60);
+    return avatars;
+  };
+  const frames = (avatars: PlayerAvatars, s: AvatarState, n: number) => {
+    for (let i = 0; i < n; i++) {
+      avatars.sync([s]);
+      avatars.update(1 / 60);
+    }
+  };
+  const dead = { ...state(3), alive: false };
+
+  it('a queued shotgun kill flings the body back from the shooter when the death shows', () => {
+    const avatars = withSoldier();
+    avatars.queueFling(3, { x: 0, y: 0, z: -2 });
+    // Still alive in the interpolated view: nothing yet.
+    frames(avatars, state(3), 3);
+    expect(avatars.flingOf(3)).toBeNull();
+    frames(avatars, dead, 90);
+    const f = avatars.flingOf(3)!;
+    expect(f).not.toBeNull();
+    const root = avatars.rootOf(3)!;
+    expect(root.position.z).toBeGreaterThan(2);
+    expect(root.position.z).toBe(f.pos.z);
+    // Respawn: the fling ends and the avatar is back on its snapshot position.
+    frames(avatars, { ...state(3), x: 10 }, 1);
+    expect(avatars.flingOf(3)).toBeNull();
+    expect(root.position.x).toBe(10);
+    expect(root.position.z).toBe(0);
+    avatars.dispose();
+  });
+
+  it('other deaths (no queued shotgun kill) keep the plain death clip in place', () => {
+    const avatars = withSoldier();
+    frames(avatars, dead, 60);
+    expect(avatars.flingOf(3)).toBeNull();
+    expect(avatars.rootOf(3)!.position.z).toBe(0);
+    avatars.dispose();
+  });
+
+  it('a kill event arriving just after the death shows still flings; a stale one does not', () => {
+    const late = withSoldier();
+    frames(late, dead, 5);
+    late.queueFling(3, { x: 0, y: 0, z: -2 });
+    expect(late.flingOf(3)).not.toBeNull();
+    late.dispose();
+
+    const stale = withSoldier();
+    frames(stale, dead, 60);
+    stale.queueFling(3, { x: 0, y: 0, z: -2 });
+    expect(stale.flingOf(3)).toBeNull();
+    stale.dispose();
+  });
+
+  it('the limb flail moves the bones and leaves nothing behind after respawn', () => {
+    const run = (fling: boolean): Soldier => {
+      const s = new Soldier(soldierArt(), '#ff0000');
+      const f = fling
+        ? new BodyFling(
+            { victim: { x: 0, y: 0, z: 0 }, shooter: { x: 0, y: 0, z: -2 }, yaw: 0, seed: 3 },
+            null,
+          )
+        : null;
+      for (let i = 0; i < 20; i++) {
+        f?.step(1 / 60);
+        s.update(false, 0, 0, 0, 0, false, 1 / 60, false, f);
+      }
+      return s;
+    };
+    const arm = (s: Soldier) => s.root.getObjectByName('UpperArmL')!.quaternion.clone();
+    const plain = run(false);
+    const flung = run(true);
+    expect(arm(flung).angleTo(arm(plain))).toBeGreaterThan(0.05);
+    for (const s of [plain, flung])
+      for (let i = 0; i < 60; i++) s.update(true, 0, 0, 0, 0, false, 1 / 60, i === 0);
+    for (const name of ['UpperArmL', 'UpperLegR', 'Neck', 'Chest']) {
+      const a = plain.root.getObjectByName(name)!.quaternion;
+      const b = flung.root.getObjectByName(name)!.quaternion;
+      expect(a.angleTo(b), name).toBeLessThan(1e-3);
+    }
   });
 });
