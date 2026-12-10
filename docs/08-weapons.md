@@ -20,7 +20,7 @@ Targets are 150 HP (50 shield + 100 health).
 | Magazine | 5 | 30 | 32 | 12 | 6 (cylinder) |
 | Spare mags at spawn | 3 (15) | 3 (90) | 3 (96) | 3 (36) | 3 (18) |
 | Reload time | 2.8 s | 2.3 s | 1.9 s (works while sprinting) | 1.5 s | 2.6 s |
-| ADS time | 0.4 s | 0.22 s | 0.15 s | 0.12 s | **no ADS** |
+| ADS time | 0.32 s (s19, was 0.4) | 0.22 s | 0.15 s | 0.12 s | **no ADS** |
 | ADS zoom (FOV ÷) | 4× scope overlay | 1.3× | 1.15× | 1.1× | none |
 | Hipfire spread | 8° (useless unscoped) | 1.8° | 1.3° | 2.0° | 1.5° (its only cone) |
 | ADS spread | 0.3° | 0.1° | 0.3° | 0.6° | n/a |
@@ -37,7 +37,7 @@ Targets are 150 HP (50 shield + 100 health).
 
 ## Weapon swap
 - Primary ↔ pistol takes 0.35 s. Bringing up the Revolver takes 0.6 s (`swapSec`, s17); swapping away from it is the normal 0.35 s. Reloads cancel on swap, keeping the ammo state.
-- Sprinting lowers the weapon. Firing needs a 0.2 s sprint-out first, unless you aim: once ADS is half in (`HANDLING.adsSkipsSprintOutAt` 0.5) the rest of the sprint-out is skipped (s17), so aiming out of a sprint fires after 0.11 s with the AR and 0.2 s with the sniper (its scope-in is as slow as the sprint-out).
+- Sprinting lowers the weapon. Firing needs a 0.2 s sprint-out first, unless you aim: once ADS is half in (`HANDLING.adsSkipsSprintOutAt` 0.5) the rest of the sprint-out is skipped (s17), so aiming out of a sprint fires after 0.11 s with the AR and about 0.16 s with the sniper (s19: its scope-in is 0.32 s). Jetpack thrust also skips it (s19): you can fire the moment you take off.
 
 ## ADS (D22: recommendation for the browser)
 
@@ -91,7 +91,7 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 
 | Weapon | Range | Zone | Ideal | Controlled | No control |
 |---|---|---|---|---|---|
-| Sniper | 5–30 m | chest / head | 1 shot | instant (after the 0.4 s ADS) | instant |
+| Sniper | 5–30 m | chest / head | 1 shot | instant (after the 0.32 s ADS) | instant |
 | Sniper | 50 m | chest / head | 1 shot | instant / 1.10 (4.40) | same |
 | AR | 5 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 / 0.20 |
 | AR | 15 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 / 0.20 |
@@ -220,7 +220,7 @@ The map pickup in the third **special** slot (key `3`, joins the Q cycle), repla
 | Stat | Value |
 |---|---|
 | Rockets | 1 loaded + 2 spare = **3** per pickup; removed 1 s after the last |
-| Reload | 2.5 s, starts by itself when empty |
+| Reload | 1.6 s (s19, was 2.5 s), starts by itself when empty |
 | Fire interval | 1 s (semi) |
 | ADS | 0.25 s, zoom ×1.5, iron sights over the tube |
 | Spread | none: the rocket leaves along the crosshair |

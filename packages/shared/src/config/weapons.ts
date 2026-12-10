@@ -168,7 +168,7 @@ export const WEAPONS = {
     magSize: 5,
     spareMags: 3,
     reloadSec: 2.8,
-    adsSec: 0.4, // D146: 20% faster (was 0.5, D100)
+    adsSec: 0.32, // s19: 20% faster (D146 0.4, D100 0.5)
     adsZoom: 4,
     scopeOverlay: true,
     hipSpreadDeg: 8,
@@ -294,7 +294,7 @@ export const WEAPONS = {
     falloff: null,
     magSize: 1,
     spareMags: 2, // the pickup is 1 loaded + 2 spare = 3 rockets
-    reloadSec: 2.5,
+    reloadSec: 1.6, // s19 (was 2.5)
     adsSec: 0.25,
     adsZoom: 1.5,
     scopeOverlay: false,

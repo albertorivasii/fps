@@ -289,8 +289,10 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     res.reloadStarted = true;
   }
 
-  // Fire. Aiming at least halfway in skips what is left of the sprint-out (s17).
-  const sprintedOut = tick >= w.sprintOutEndTick || w.adsT >= HANDLING.adsSkipsSprintOutAt;
+  // Fire. Aiming at least halfway in skips what is left of the sprint-out (s17), and so does
+  // jetpack thrust (s19): you can shoot the moment you take off.
+  const sprintedOut =
+    tick >= w.sprintOutEndTick || w.adsT >= HANDLING.adsSkipsSprintOutAt || state.jetTicks > 0;
   const canFire =
     !res.melee &&
     wantsFire &&

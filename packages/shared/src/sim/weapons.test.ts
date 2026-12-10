@@ -327,13 +327,16 @@ describe('ADS', () => {
     const half = Math.ceil(HANDLING.adsSkipsSprintOutAt * WEAPONS.ar.adsSec * 60 - 1e-9);
     expect(first).toBe(half - 1); // adsT is raised before the fire check on the same step
     expect(first).toBeLessThan(SPRINT_OUT_TICKS);
-    // The sniper's scope-in is slower: about the same as the sprint-out.
+    // The sniper's scope-in is slower (0.32 s since s19): half up after ~0.16 s, still later than the AR.
     const s = spawn('sniper');
     s.sprinting = true;
     run(s, 0, 10, 0);
     s.sprinting = false;
     const ss = run(s, 10, 40, (t) => (t % 2 ? Button.Fire : 0) | Button.Ads); // bolt: presses
-    expect(ss.findIndex((r) => r.shots.length > 0)).toBeGreaterThanOrEqual(SPRINT_OUT_TICKS - 1);
+    const sHalf = Math.ceil(HANDLING.adsSkipsSprintOutAt * WEAPONS.sniper.adsSec * 60 - 1e-9);
+    const sFirst = ss.findIndex((r) => r.shots.length > 0);
+    expect(sFirst).toBeGreaterThanOrEqual(sHalf - 1);
+    expect(sFirst).toBeGreaterThan(first);
   });
 });
 

@@ -35,7 +35,7 @@ Arena style: one Rocket Launcher lies at a fixed, central spot on each map (`wea
 
 - **On the map.** It is on its pad when the match starts. When someone takes it, it comes back **60 s** later (`PICKUPS.rocket.respawnSec`), counted from the tick it was taken. A new match puts it back.
 - **Taking it.** Walk over it (1 m radius, no key). It goes into the **special slot**: you keep your primary and pistol. You switch to it automatically (the normal 0.35 s swap). Key `3` selects it later, and it is part of the Q / scroll cycle (primary → pistol → launcher).
-- **Ammo.** It comes with 1 rocket loaded plus 2 spare: three rockets, a 2.5 s reload between them. Nothing else gives it ammo: not class drops, not the pistol mag in a drop, not respawning.
+- **Ammo.** It comes with 1 rocket loaded plus 2 spare: three rockets, a 1.6 s reload between them (s19, was 2.5 s). Nothing else gives it ammo: not class drops, not the pistol mag in a drop, not respawning.
 - **Used up.** 1 s (its fire interval) after the last rocket the launcher is removed and you switch back to your primary.
 - **Already carrying one.** If you have fewer than 3 rockets, walking over the pickup tops you up to 3 (into the spare rockets) and takes it off the pad. If you are full, it stays where it is.
 - **Death.** If you die with rockets left, the launcher drops next to your primary as its own drop, holding exactly those rockets (no pistol mag). It follows the normal drop rules: 30 s despawn, counts toward the 12-drop cap. Anyone can walk over it to take it, or to top up if they already carry one (a partly emptied drop stays with what is left). An empty launcher is not dropped. A drop has nothing to do with the map pad's timer.

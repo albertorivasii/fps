@@ -691,6 +691,8 @@ export function stepMovement(
     // mantle, checked above, takes the press first). Holding through the ground jump does nothing.
     if (!jumpHeld) s.jetTicks = 0;
     else if (jumpPressed && s.jetTicks === 0) startJet(s, world.jetCeilingY);
+    // Thrusting is never sprinting (s19): the gun stays up, so every gun can aim and fire while flying.
+    if (s.jetTicks > 0) s.sprinting = false;
     if (wishing) {
       // Air control steers toward the wish direction at the larger of the ground top speed and the
       // current speed: it never drags a slide-jump or sprint-jump back down to walk speed (s17).

@@ -60,12 +60,12 @@ describe('Rocket Launcher config', () => {
     expect(PROJECTILE_KINDS).toEqual(['grenade', 'knife', 'rocket']);
   });
 
-  it('carries 1 loaded + 2 spare, 2.5 s reload, 1 s between rockets, 1.5x zoom, 0.9 move speed', () => {
+  it('carries 1 loaded + 2 spare, 1.6 s reload, 1 s between rockets, 1.5x zoom, 0.9 move speed', () => {
     expect(RL.magSize).toBe(1);
     expect(RL.spareMags).toBe(2);
     expect(SPECIAL_FULL_ROUNDS).toBe(3);
     expect(fullSpecialAmmo()).toEqual({ weapon: 'rocket', mag: 1, reserve: 2 });
-    expect(RL.reloadSec).toBe(2.5);
+    expect(RL.reloadSec).toBe(1.6);
     expect(RL.fireIntervalSec).toBe(1);
     expect(RL.adsZoom).toBe(1.5);
     expect(RL.moveSpeedMult).toBe(0.9);
@@ -126,7 +126,7 @@ describe('special slot with the Rocket Launcher', () => {
     expect(p.weapon.specialAmmo).toEqual({ weapon: 'rocket', mag: 1, reserve: 2 });
   });
 
-  it('fires one straight rocket shot per pull (no spread), then reloads for 2.5 s', () => {
+  it('fires one straight rocket shot per pull (no spread), then reloads for 1.6 s', () => {
     const p = armed();
     expect(currentSpreadDeg(p)).toBe(0);
     const r = step(p, 10, Button.Fire);
@@ -136,7 +136,7 @@ describe('special slot with the Rocket Launcher', () => {
     expect(r.shots[0]!.dir.z).toBeCloseTo(-1, 9);
     expect(p.weapon.specialAmmo).toEqual({ weapon: 'rocket', mag: 0, reserve: 2 });
     expect(step(p, 11, 0).reloadStarted).toBe(true);
-    expect(reloadTicks('rocket')).toBe(150);
+    expect(reloadTicks('rocket')).toBe(96);
     for (let t = 12; t < 11 + reloadTicks('rocket'); t++)
       expect(step(p, t, t % 2 ? Button.Fire : 0).shots).toHaveLength(0);
     expect(step(p, 11 + reloadTicks('rocket'), 0).reloadFinished).toBe(true);
