@@ -6,7 +6,9 @@
 // real hitbox raycast decides hits. Two players:
 //   - 'none':    the mouse is held still; recoil climbs freely.
 //   - 'pull':    a steady pull-down at the gun's average climb rate, wrong by -30 % .. +30 %
-//                (five players), so a rough effort, not a perfect one.
+//                (five players), so a rough effort, not a perfect one. The same player also leans
+//                against the gun's learnable side sway (`recoilDriftDeg`, s21) with the same error;
+//                the random side wobble can't be learned, so nobody counters it.
 // "Strafing" sets the walk velocity (aimed: walk x ADS speed) so the movement spread modifier
 // applies; the shooter is assumed to keep the aim on the target while moving.
 // Each cell is the mean over SEEDS player ids (the spread/recoil seed).
@@ -23,6 +25,7 @@ import {
   raycastHitboxes,
   spawnPlayer,
   stepWeapon,
+  weaponStats,
 } from '@game/shared';
 import type { InputCmd } from '@game/shared';
 
@@ -53,6 +56,8 @@ function spray(
   moving: boolean,
   id: number,
   pullRadPerSec: number,
+  /** Share of the learnable side sway the player counters (0 = none). */
+  follow = 0,
 ): Spray {
   const p = spawnPlayer(createPlayerState(id, gun), { x: 0, y: 0, z: 0 }, 0, 0);
   p.pos.y = 0;
@@ -63,10 +68,17 @@ function spray(
   const speed = MOVEMENT.walkSpeed * WEAPONS[gun].moveSpeedMult * (ads ? MOVEMENT.adsSpeedMult : 1);
   const out: Spray = { hits: 0, shots: 0, endRecoil: 0, ticks: 0 };
   const mag = WEAPONS[gun].magSize;
+  const st = weaponStats(gun);
+  const driftPerShot = (n: number) =>
+    st.recoilDriftDeg && st.recoilDriftPeriodShots
+      ? ((st.recoilDriftDeg * Math.PI) / 180) *
+        Math.cos((2 * Math.PI * n) / st.recoilDriftPeriodShots)
+      : 0;
+  let drift = 0;
   for (let t = 0; out.shots < mag; t++) {
     // What stepMovement would have set before the weapon step.
     p.vel.x = moving ? speed : 0;
-    p.yaw = 0;
+    p.yaw = -follow * drift;
     p.pitch = pitch0 - (pullRadPerSec * t) / TICK_RATE;
     const cmd: InputCmd = {
       seq: t,
@@ -80,6 +92,7 @@ function spray(
     const res = stepWeapon(p, cmd, t);
     p.prevButtons = buttons;
     for (const s of res.shots) {
+      drift += driftPerShot(out.shots);
       out.shots++;
       if (raycastHitboxes(s.origin, s.dir, hb, 500)) out.hits++;
     }
@@ -98,12 +111,12 @@ function climbRate(gun: Gun, ads: boolean): number {
 /** Mean hit share (0..1) of a full magazine. */
 function hitShare(gun: Gun, range: number, ads: boolean, moving: boolean, player: Player): number {
   const rate = climbRate(gun, ads);
-  const pulls = player === 'none' ? [0] : PULL_ERRORS.map((e) => e * rate);
+  const errs = player === 'none' ? [0] : PULL_ERRORS;
   let hits = 0;
   let shots = 0;
-  for (const pull of pulls) {
+  for (const e of errs) {
     for (let id = 1; id <= SEEDS; id++) {
-      const s = spray(gun, range, ads, moving, id, pull);
+      const s = spray(gun, range, ads, moving, id, e * rate, e);
       hits += s.hits;
       shots += s.shots;
     }
@@ -139,22 +152,24 @@ describe('AR and SMG accuracy: share of a held magazine on a body-sized target',
   });
 
   it('aimed, with a rough pull-down: nearly the whole magazine lands at the intended ranges', () => {
-    for (const gun of GUNS) {
-      expect(get(gun, 10, true, false, 'pull'), `${gun} 10 m`).toBeGreaterThanOrEqual(0.98);
-      expect(get(gun, 20, true, false, 'pull'), `${gun} 20 m`).toBeGreaterThanOrEqual(0.93);
-    }
-    expect(get('ar', 35, true, false, 'pull')).toBeGreaterThanOrEqual(0.8);
-    expect(get('smg', 35, true, false, 'pull')).toBeGreaterThanOrEqual(0.75);
+    // s21 archetypes: the AR's heavy climb and sway can be learned and held to mid range; the
+    // SMG's random side shake can't, so it is a close-range gun.
+    for (const gun of GUNS)
+      expect(get(gun, 10, true, false, 'pull'), `${gun} 10 m`).toBeGreaterThanOrEqual(0.97);
+    expect(get('ar', 20, true, false, 'pull')).toBeGreaterThanOrEqual(0.9);
+    expect(get('smg', 20, true, false, 'pull')).toBeGreaterThanOrEqual(0.8);
+    expect(get('ar', 35, true, false, 'pull')).toBeGreaterThanOrEqual(0.7);
+    expect(get('smg', 35, true, false, 'pull')).toBeGreaterThanOrEqual(0.5);
   });
 
-  it('aimed, with no control: fine up close, half the magazine or less from 20 m', () => {
+  it('aimed, with no control: a third or more up close, half the magazine or less from 20 m', () => {
     for (const gun of GUNS) {
       const near = get(gun, 10, true, false, 'none');
       const mid = get(gun, 20, true, false, 'none');
       const far = get(gun, 35, true, false, 'none');
-      expect(near, `${gun} 10 m`).toBeGreaterThanOrEqual(0.5);
+      expect(near, `${gun} 10 m`).toBeGreaterThanOrEqual(0.3);
       expect(near, `${gun} 10 m`).toBeLessThanOrEqual(0.85);
-      expect(mid, `${gun} 20 m`).toBeGreaterThanOrEqual(0.2);
+      expect(mid, `${gun} 20 m`).toBeGreaterThanOrEqual(0.1);
       expect(mid, `${gun} 20 m`).toBeLessThanOrEqual(0.5);
       expect(far, `${gun} 35 m`).toBeLessThanOrEqual(0.3);
       // Trying is worth a lot more than not trying.
@@ -187,7 +202,10 @@ describe('AR and SMG accuracy: share of a held magazine on a body-sized target',
   });
 
   it('weapon identity: the AR holds up better at range, the SMG from the hip', () => {
-    expect(get('ar', 35, true, false, 'pull')).toBeGreaterThan(get('smg', 35, true, false, 'pull'));
+    for (const range of [20, 35])
+      expect(get('ar', range, true, false, 'pull'), `${range} m ADS`).toBeGreaterThan(
+        get('smg', range, true, false, 'pull'),
+      );
     for (const range of [10, 20])
       expect(get('smg', range, false, false, 'pull'), `${range} m hip`).toBeGreaterThan(
         get('ar', range, false, false, 'pull'),

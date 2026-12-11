@@ -115,6 +115,13 @@ export interface WeaponStats {
    * climbs slower than the raw kick. 0 = no recovery until you stop firing.
    */
   recoilRecoverWhileFiringFrac: number;
+  /**
+   * s21 learnable side pattern: shot n of a held burst also turns the aim sideways by
+   * `recoilDriftDeg * cos(2π n / recoilDriftPeriodShots)` (yaw: + = left, − = right). Summed over a burst it sways
+   * one way, back through center and the other way, peaking at `recoilDriftDeg * period / 2π`. Omitted = none.
+   */
+  recoilDriftDeg?: number;
+  recoilDriftPeriodShots?: number;
   /** Spread multiplier while walking. Omitted = `SPREAD.movingMult`. */
   spreadMovingMult?: number;
   /** Sustained-fire spread growth per consecutive shot. Omitted = `SPREAD.perShotGrowth`. */
@@ -197,8 +204,11 @@ export const WEAPONS = {
     hipSpreadDeg: 1.8, // S5 accuracy pass (was 3.0)
     adsSpreadDeg: 0.1, // was 0.4
     moveSpeedMult: 1.0,
-    recoilKickDeg: 0.2, // was 0.6 (net climb was 0.35 per shot after the in-fire recovery)
-    recoilWobbleDeg: 0.04, // was 0.25
+    // s21 archetype: a heavy, steady climb with a learnable sway (right, then back left); little noise.
+    recoilKickDeg: 0.32, // s21 (was 0.2): 3.2°/s
+    recoilWobbleDeg: 0.06, // s21 (was 0.04)
+    recoilDriftDeg: -0.1, // s21: right first, then back left; ±0.48° over a magazine
+    recoilDriftPeriodShots: 30,
     recoilRecoverDegPerSec: 10,
     recoilRecoverWhileFiringFrac: 0, // was 0.25: the climb is now just the kick
     spreadMovingMult: 1, // walking and strafing cost no accuracy
@@ -222,8 +232,9 @@ export const WEAPONS = {
     hipSpreadDeg: 1.3, // S5 accuracy pass (was 2.5)
     adsSpreadDeg: 0.3, // was 0.65 (D101b)
     moveSpeedMult: 1.05,
-    recoilKickDeg: 0.17, // was 0.45 (net climb was 0.25 per shot after the in-fire recovery)
-    recoilWobbleDeg: 0.07, // was 0.35
+    // s21 archetype: a lighter kick per shot but 900 RPM, and a jittery, random side shake.
+    recoilKickDeg: 0.23, // s21 (was 0.17): 3.45°/s
+    recoilWobbleDeg: 0.2, // s21 (was 0.07)
     recoilRecoverDegPerSec: 12,
     recoilRecoverWhileFiringFrac: 0, // was 0.25: the climb is now just the kick
     spreadMovingMult: 1, // walking and strafing cost no accuracy

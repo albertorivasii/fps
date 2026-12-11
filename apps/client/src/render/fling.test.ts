@@ -93,14 +93,14 @@ describe('shotgun kill fling', () => {
     expect(Math.abs(f.pos.z)).toBeLessThan(1e-9);
   });
 
-  it('throws farther the closer the shooter: about 2–4 m', () => {
+  it('throws farther the closer the shooter: about 3.5–9 m (s21: was 2–4 m)', () => {
     const ray = boxesRay([FLOOR]);
     const d = [1, 2, 4, 6, 8, 10, 12, 14].map((r) => run(shotFrom(r), ray).distance);
     for (let i = 1; i < d.length; i++) expect(d[i]!).toBeLessThanOrEqual(d[i - 1]! + 1e-9);
-    expect(d[0]).toBeGreaterThan(3.5);
-    expect(d[0]).toBeLessThan(4.6);
-    expect(d[d.length - 1]).toBeGreaterThan(1.6);
-    expect(d[d.length - 1]).toBeLessThan(2.6);
+    expect(d[0]).toBeGreaterThan(7.5);
+    expect(d[0]).toBeLessThan(10);
+    expect(d[d.length - 1]).toBeGreaterThan(3);
+    expect(d[d.length - 1]).toBeLessThan(4.5);
     expect(flingLaunch(shotFrom(1)).near).toBe(1);
     expect(flingLaunch(shotFrom(FLING.farM + 3)).near).toBe(0);
   });
@@ -117,7 +117,7 @@ describe('shotgun kill fling', () => {
       if (low && !wasGroundedOrLow) landed++;
       wasGroundedOrLow = low;
     }
-    expect(f.apex).toBeGreaterThan(0.4);
+    expect(f.apex).toBeGreaterThan(1);
     expect(landed).toBeGreaterThanOrEqual(2); // first landing plus at least one bounce
     expect(f.settled).toBe(true);
     expect(f.grounded).toBe(true);
@@ -152,8 +152,8 @@ describe('shotgun kill fling', () => {
       expect(f.pos.z).toBeLessThanOrEqual(1.8 - FLING.radiusM + 1e-6);
       expect(f.pos.z + f.reach()).toBeLessThanOrEqual(1.8 + 0.05);
     }
-    // Ends lying against the wall, head first.
-    expect(f.pos.z + FLING.headReachM).toBeGreaterThan(1.8 - 0.3);
+    // Ends lying near the wall, head first (a hard hit rebounds a little).
+    expect(f.pos.z + FLING.headReachM).toBeGreaterThan(1.8 - 0.4);
     // Without the wall it would have gone much farther.
     expect(run(shotFrom(1), boxesRay([FLOOR])).pos.z).toBeGreaterThan(3);
   });

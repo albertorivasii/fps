@@ -26,27 +26,27 @@ export const FLING = {
   nearM: 2,
   /** At or past this distance: the weakest throw (shotgun kills end at about 14 m, doc 08). */
   farM: 12,
-  /** Horizontal launch speed, far → near. */
-  speedFar: 3.2,
-  speedNear: 5,
-  /** Upward launch speed, far → near (apex 0.25–0.6 m). */
-  upFar: 2.2,
-  upNear: 3.4,
+  /** Horizontal launch speed, far → near (s21: was 3.2 → 5). */
+  speedFar: 4,
+  speedNear: 6.6,
+  /** Upward launch speed, far → near (apex 0.6–1.2 m; s21: was 2.2 → 3.4). */
+  upFar: 3.4,
+  upNear: 4.9,
   gravity: 9.81,
   /** Landing: vertical speed kept on a bounce, and the share of horizontal speed kept per impact. */
-  bounce: 0.35,
+  bounce: 0.42,
   /** Landings slower than this don't bounce. */
   bounceMinUp: 0.8,
-  impactKeep: 0.6,
+  impactKeep: 0.65,
   /** Sliding deceleration on the ground. */
-  friction: 8,
+  friction: 7,
   /** Walls: body radius around the feet line, and the speed kept off a wall (restitution). */
   radiusM: 0.25,
-  wallBounce: 0.15,
+  wallBounce: 0.1,
   /** The lying soldier's head ends this far past its feet (measured from the death clip: 1.33 m + skull). */
   headReachM: 1.45,
   /** The death clip plays this much faster during a fling, so the fall matches the flight. */
-  clipSpeed: 1.6,
+  clipSpeed: 1.8,
   /** Seconds the death clip takes to reach the floor at 1× (measured, of 1.04 s). */
   clipFallSec: 0.67,
   /** Wall rays start this high above the feet: standing, and once lying. */
@@ -61,11 +61,11 @@ export const FLING = {
   limbOmega: 10,
   limbZeta: 0.3,
   /** Limb kick speeds at launch, and per m/s of landing speed. */
-  limbKick: 7,
-  limbImpact: 1.1,
-  limbMax: 1.6,
+  limbKick: 11,
+  limbImpact: 1.4,
+  limbMax: 2,
   /** Hard stop: the body freezes this long after the kill even if something still wobbles. */
-  maxSec: 3,
+  maxSec: 4,
 } as const;
 
 /** Kills that fling the body. Only the Super Shotgun; every other weapon keeps the plain death clip. */
@@ -342,8 +342,8 @@ export class BodyFling {
     if (vn < 0) {
       this.vx -= (1 + FLING.wallBounce) * vn * n.x;
       this.vz -= (1 + FLING.wallBounce) * vn * n.z;
-      this.vx *= 0.5;
-      this.vz *= 0.5;
+      this.vx *= 0.3;
+      this.vz *= 0.3;
     }
   }
 
@@ -368,14 +368,14 @@ export class BodyFling {
 /** Our own shotgun death (s19): the death camera is shoved back and down, tipping up a little. */
 export const FLING_CAM = {
   /** Back distance far → near (m), stopped `wallGapM` short of a wall. */
-  backFar: 0.5,
-  backNear: 1.1,
+  backFar: 1,
+  backNear: 2.2,
   wallGapM: 0.3,
   /** Drop (m) and upward tilt (rad) at the end. */
-  dropM: 0.5,
-  tiltRad: 0.3,
+  dropM: 0.7,
+  tiltRad: 0.45,
   /** Seconds for the shove (ease-out). */
-  sec: 0.45,
+  sec: 0.55,
 } as const;
 
 /** Camera offset `elapsed` s into our own shotgun death; `maxBack` = the room behind (m). */

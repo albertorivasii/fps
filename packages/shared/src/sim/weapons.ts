@@ -344,6 +344,11 @@ export function stepWeapon(state: PlayerState, input: InputCmd, tick: number): W
     const wobble = shotRng(state.id, w.shotIndex, 1);
     w.recoilPitch += stats.recoilKickDeg * DEG2RAD;
     w.recoilYaw += stats.recoilWobbleDeg * DEG2RAD * wobble.range(-1, 1);
+    if (stats.recoilDriftDeg && stats.recoilDriftPeriodShots)
+      w.recoilYaw +=
+        stats.recoilDriftDeg *
+        DEG2RAD *
+        Math.cos((2 * Math.PI * w.burstCount) / stats.recoilDriftPeriodShots);
 
     ammo.mag -= perShot;
     w.shotIndex += 1;

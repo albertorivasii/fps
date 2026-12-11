@@ -116,8 +116,8 @@ export const WEAPON_RIGS: Record<WeaponId, WeaponRigSpec> = {
     frontZ: -0.612,
     stockZ: 0.04,
     sights: { rearBaseY: 0.134, frontBaseY: 0.138, notchW: 0.009, earW: 0.006, postW: 0.005 },
-    kickBack: 0.022,
-    kickRise: 0.02,
+    kickBack: 0.034, // s21 (was 0.022): a heavier shove
+    kickRise: 0.03,
     right: {
       pos: [0, 0.004, -0.004],
       up: [0, 0.94, -0.33],
@@ -144,8 +144,8 @@ export const WEAPON_RIGS: Record<WeaponId, WeaponRigSpec> = {
     frontZ: -0.258,
     stockZ: 0.06,
     sights: { rearBaseY: 0.116, frontBaseY: 0.116, notchW: 0.012, earW: 0.007, postW: 0.004 },
-    kickBack: 0.016,
-    kickRise: 0.015,
+    kickBack: 0.022, // s21 (was 0.016): rattlier
+    kickRise: 0.02,
     right: {
       pos: [0, -0.022, 0.003],
       up: [0, 1, -0.06],

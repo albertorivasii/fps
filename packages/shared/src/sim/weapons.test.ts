@@ -440,6 +440,42 @@ describe('spread and recoil', () => {
     expect(p.weapon.recoilYaw).toBe(0);
   });
 
+  it('s21 archetypes: the AR climbs hardest per shot and sways right then left; the SMG shakes at random', () => {
+    // Side offset (recoilYaw, + = left) after each shot of a held magazine.
+    const sides = (gun: 'ar' | 'smg', id: number): number[] => {
+      const p = spawn(gun, id);
+      const out: number[] = [];
+      for (let t = 0; out.length < 30; t++) {
+        const r = stepWeapon(p, cmd(Button.Fire), t);
+        p.prevButtons = Button.Fire;
+        if (r.shots.length) out.push(p.weapon.recoilYaw / DEG2RAD);
+      }
+      return out;
+    };
+    const mean = (gun: 'ar' | 'smg', i: number) => {
+      let sum = 0;
+      for (let id = 1; id <= 40; id++) sum += sides(gun, id)[i]!;
+      return sum / 40;
+    };
+    // AR: right (negative yaw) through the first half, back past center by the end, the same for everyone.
+    expect(mean('ar', 7)).toBeLessThan(-0.35);
+    expect(mean('ar', 14)).toBeLessThan(-0.05);
+    expect(mean('ar', 22)).toBeGreaterThan(0.25);
+    // SMG: no pattern on average, but each spray wanders far more shot to shot than the AR.
+    expect(Math.abs(mean('smg', 7))).toBeLessThan(0.15);
+    const jitter = (gun: 'ar' | 'smg') => {
+      let sum = 0;
+      for (let id = 1; id <= 40; id++) {
+        const s = sides(gun, id);
+        const pattern = gun === 'ar' ? (i: number) => mean('ar', i) : () => 0;
+        sum += Math.abs(s[15]! - pattern(15));
+      }
+      return sum / 40;
+    };
+    expect(jitter('smg')).toBeGreaterThan(jitter('ar') * 2);
+    expect(WEAPONS.ar.recoilKickDeg).toBeGreaterThan(WEAPONS.smg.recoilKickDeg);
+  });
+
   it('the camera offset (viewRecoil) is exactly where the next shot is aimed', () => {
     const p = spawn('ar');
     let look = 0; // the client's look pitch

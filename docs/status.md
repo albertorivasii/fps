@@ -182,3 +182,9 @@ PR #2 (jetpack jump-then-hold, D213; flamethrower own stream + 360/s flame, 12 a
 ## How to resume after a restart
 - **Manager:** ask each worker session what it was previously before assigning. Then read this page and run `git worktree list` and `git log main..track/<x>` for each in-progress branch. Look for uncommitted work in each worktree, then re-brief the workers using `workstreams.md`.
 - **Workers:** read `CLAUDE.md`, this page, then your track in `workstreams.md`. Your worktree may contain uncommitted work from a previous session: review it before starting over.
+
+## Session 14 (2026-12-11): jetpack wall climb, bigger shotgun fling, AR/SMG recoil archetypes — merged and pushed
+
+s20: the jetpack keeps climbing when you fly into a wall (D220). s21: the Super Shotgun kill fling roughly doubles (8.8 m point blank, apex 1.2 m, harder limb flail, bigger own death-camera shove; D221). AR and SMG recoil re-tuned to their archetypes (D222): the AR climbs hardest with a learnable right-then-left sway; the SMG kicks less per shot but shakes at random, so it falls off at range. Accuracy and TTK tables in doc 08 re-measured.
+
+**Open:** the new fling and recoil not yet felt in a browser.
