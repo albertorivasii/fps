@@ -162,22 +162,39 @@ function moveCharacter(
   dt: number,
 ): void {
   const col = w.capsules[s.stance];
-  col.setTranslation(capsuleCenter(s.pos, s.stance));
-  w.controller.computeColliderMovement(
-    col,
-    { x: dx, y: dy, z: dz },
-    WORLD_QUERY_FLAGS,
-    WORLD_QUERY_GROUPS,
-  );
-  const m = w.controller.computedMovement();
+  const sweep = (x: number, y: number, z: number) => {
+    col.setTranslation(capsuleCenter(s.pos, s.stance));
+    w.controller.computeColliderMovement(col, { x, y, z }, WORLD_QUERY_FLAGS, WORLD_QUERY_GROUPS);
+    const c = w.controller.computedMovement();
+    return { x: c.x, y: c.y, z: c.z, grounded: w.controller.computedGrounded() };
+  };
+  let m = sweep(dx, dy, dz);
+  // Rising while pushing into a wall (a jump or jetpack thrust, s20): the capsule's rounded top can
+  // catch the wall's top edge, which then acts like a ceiling and pins you just under the lip. If
+  // going straight up gets further, it was a lip, not a ceiling: rise first, then move across.
+  if (dy > 1e-6 && m.y < dy - 1e-4 && (dx !== 0 || dz !== 0)) {
+    const up = sweep(0, dy, 0);
+    if (up.y > m.y + 1e-4) {
+      s.pos.y += up.y;
+      const across = sweep(dx, 0, dz);
+      m = { x: across.x, y: up.y + across.y, z: across.z, grounded: across.grounded };
+      s.pos.y -= up.y;
+    }
+  }
   s.pos.x += m.x;
   s.pos.y += m.y;
   s.pos.z += m.z;
-  s.grounded = w.controller.computedGrounded();
+  s.grounded = m.grounded;
 
   if (s.grounded && s.vel.y < 0) s.vel.y = 0;
-  // Bumped a ceiling.
-  if (dy > 0 && m.y < dy - 1e-4) s.vel.y = Math.min(s.vel.y, 0);
+  // Bumped a ceiling: only when the capsule really can't go higher from here (a wall's edge that
+  // grazed it is not a ceiling and must not kill a jump or jetpack thrust, s20).
+  if (
+    dy > 0 &&
+    m.y < dy - 1e-4 &&
+    capsuleBlocked(w, { x: s.pos.x, y: s.pos.y + (dy - m.y), z: s.pos.z }, s.stance)
+  )
+    s.vel.y = Math.min(s.vel.y, 0);
   // Blocked horizontally: keep only the velocity that actually happened (slides along walls).
   // Resting on the floor the controller can return a hair less than asked (skin correction); that is
   // not a wall, and feeding it back into the velocity would bleed speed every tick.
