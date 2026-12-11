@@ -7,8 +7,8 @@
 //   - 'none':    the mouse is held still; recoil climbs freely.
 //   - 'pull':    a steady pull-down at the gun's average climb rate, wrong by -30 % .. +30 %
 //                (five players), so a rough effort, not a perfect one. The same player also leans
-//                against the gun's learnable side sway (`recoilDriftDeg`, s21) with the same error;
-//                the random side wobble can't be learned, so nobody counters it.
+//                against the gun's learnable side pattern (`recoilDriftDeg`, s21/s22) with the
+//                same error.
 // "Strafing" sets the walk velocity (aimed: walk x ADS speed) so the movement spread modifier
 // applies; the shooter is assumed to keep the aim on the target while moving.
 // Each cell is the mean over SEEDS player ids (the spread/recoil seed).
@@ -30,7 +30,8 @@ import {
 import type { InputCmd } from '@game/shared';
 
 type Gun = 'ar' | 'smg';
-type Player = 'none' | 'pull';
+/** 'down' = pulls down only and ignores the side pattern (the untrained player). */
+type Player = 'none' | 'pull' | 'down';
 
 const GUNS: Gun[] = ['ar', 'smg'];
 const RANGES = [10, 20, 35];
@@ -116,7 +117,7 @@ function hitShare(gun: Gun, range: number, ads: boolean, moving: boolean, player
   let shots = 0;
   for (const e of errs) {
     for (let id = 1; id <= SEEDS; id++) {
-      const s = spray(gun, range, ads, moving, id, e * rate, e);
+      const s = spray(gun, range, ads, moving, id, e * rate, player === 'pull' ? e : 0);
       hits += s.hits;
       shots += s.shots;
     }
@@ -136,8 +137,8 @@ describe('AR and SMG accuracy: share of a held magazine on a body-sized target',
 
   it('writes the table', () => {
     const lines = [
-      '| Weapon | Range | Aim | Pull-down, standing | Pull-down, strafing | No control, standing | No control, strafing |',
-      '|---|---|---|---|---|---|---|',
+      '| Weapon | Range | Aim | Pattern learned, standing | Pattern learned, strafing | Pulls down only, standing | No control, standing | No control, strafing |',
+      '|---|---|---|---|---|---|---|---|',
     ];
     for (const gun of GUNS)
       for (const ads of [true, false])
@@ -145,6 +146,7 @@ describe('AR and SMG accuracy: share of a held magazine on a body-sized target',
           lines.push(
             `| ${WEAPONS[gun].name} | ${range} m | ${ads ? 'ADS' : 'hip'} | ` +
               `${pct(get(gun, range, ads, false, 'pull'))} | ${pct(get(gun, range, ads, true, 'pull'))} | ` +
+              `${pct(get(gun, range, ads, false, 'down'))} | ` +
               `${pct(get(gun, range, ads, false, 'none'))} | ${pct(get(gun, range, ads, true, 'none'))} |`,
           );
     if (process.env.ACCURACY_OUT) writeFileSync(process.env.ACCURACY_OUT, lines.join('\n') + '\n');
@@ -152,8 +154,8 @@ describe('AR and SMG accuracy: share of a held magazine on a body-sized target',
   });
 
   it('aimed, with a rough pull-down: nearly the whole magazine lands at the intended ranges', () => {
-    // s21 archetypes: the AR's heavy climb and sway can be learned and held to mid range; the
-    // SMG's random side shake can't, so it is a close-range gun.
+    // s22: recoil is all pattern (no random side movement), so a player who has learned it lands
+    // nearly everything; the AR's heavier climb costs a little more at range.
     for (const gun of GUNS)
       expect(get(gun, 10, true, false, 'pull'), `${gun} 10 m`).toBeGreaterThanOrEqual(0.97);
     expect(get('ar', 20, true, false, 'pull')).toBeGreaterThanOrEqual(0.9);
@@ -175,6 +177,18 @@ describe('AR and SMG accuracy: share of a held magazine on a body-sized target',
       // Trying is worth a lot more than not trying.
       expect(get(gun, 20, true, false, 'pull') - mid, `${gun} 20 m gap`).toBeGreaterThanOrEqual(
         0.4,
+      );
+    }
+  });
+
+  it('skill gap: learning the side pattern is worth a lot at range, and there is no random side movement', () => {
+    for (const gun of GUNS) {
+      expect(WEAPONS[gun].recoilWobbleDeg, gun).toBe(0);
+      const learned = get(gun, 35, true, false, 'pull');
+      const downOnly = get(gun, 35, true, false, 'down');
+      expect(learned - downOnly, `${gun} 35 m`).toBeGreaterThanOrEqual(0.15);
+      expect(get(gun, 20, true, false, 'pull'), `${gun} 20 m`).toBeGreaterThan(
+        get(gun, 20, true, false, 'down'),
       );
     }
   });
@@ -202,10 +216,9 @@ describe('AR and SMG accuracy: share of a held magazine on a body-sized target',
   });
 
   it('weapon identity: the AR holds up better at range, the SMG from the hip', () => {
-    for (const range of [20, 35])
-      expect(get('ar', range, true, false, 'pull'), `${range} m ADS`).toBeGreaterThan(
-        get('smg', range, true, false, 'pull'),
-      );
+    // The patterns: the AR climbs more per shot and sways slowly; the SMG zig-zags fast.
+    expect(WEAPONS.ar.recoilKickDeg).toBeGreaterThan(WEAPONS.smg.recoilKickDeg);
+    expect(WEAPONS.smg.recoilDriftPeriodShots).toBeLessThan(WEAPONS.ar.recoilDriftPeriodShots);
     for (const range of [10, 20])
       expect(get('smg', range, false, false, 'pull'), `${range} m hip`).toBeGreaterThan(
         get('ar', range, false, false, 'pull'),

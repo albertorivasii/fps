@@ -440,7 +440,7 @@ describe('spread and recoil', () => {
     expect(p.weapon.recoilYaw).toBe(0);
   });
 
-  it('s21 archetypes: the AR climbs hardest per shot and sways right then left; the SMG shakes at random', () => {
+  it('s22 archetypes: recoil is a fixed pattern, the same for every player and every magazine', () => {
     // Side offset (recoilYaw, + = left) after each shot of a held magazine.
     const sides = (gun: 'ar' | 'smg', id: number): number[] => {
       const p = spawn(gun, id);
@@ -452,27 +452,18 @@ describe('spread and recoil', () => {
       }
       return out;
     };
-    const mean = (gun: 'ar' | 'smg', i: number) => {
-      let sum = 0;
-      for (let id = 1; id <= 40; id++) sum += sides(gun, id)[i]!;
-      return sum / 40;
-    };
-    // AR: right (negative yaw) through the first half, back past center by the end, the same for everyone.
-    expect(mean('ar', 7)).toBeLessThan(-0.35);
-    expect(mean('ar', 14)).toBeLessThan(-0.05);
-    expect(mean('ar', 22)).toBeGreaterThan(0.25);
-    // SMG: no pattern on average, but each spray wanders far more shot to shot than the AR.
-    expect(Math.abs(mean('smg', 7))).toBeLessThan(0.15);
-    const jitter = (gun: 'ar' | 'smg') => {
-      let sum = 0;
-      for (let id = 1; id <= 40; id++) {
-        const s = sides(gun, id);
-        const pattern = gun === 'ar' ? (i: number) => mean('ar', i) : () => 0;
-        sum += Math.abs(s[15]! - pattern(15));
-      }
-      return sum / 40;
-    };
-    expect(jitter('smg')).toBeGreaterThan(jitter('ar') * 2);
+    // No random side movement: every player id gets the identical pattern.
+    for (const gun of ['ar', 'smg'] as const)
+      for (const id of [2, 7, 13]) expect(sides(gun, id)).toEqual(sides(gun, 1));
+    const ar = sides('ar', 1);
+    const smg = sides('smg', 1);
+    // AR: a slow sway, right (negative yaw) through the first half, back left by the end.
+    expect(ar[7]!).toBeLessThan(-0.35);
+    expect(ar[22]!).toBeGreaterThan(0.25);
+    // SMG: a fast zig-zag, left first, then right, left again within 10 shots.
+    expect(smg[2]!).toBeGreaterThan(0.3);
+    expect(smg[7]!).toBeLessThan(-0.1);
+    expect(smg[11]!).toBeGreaterThan(0.3);
     expect(WEAPONS.ar.recoilKickDeg).toBeGreaterThan(WEAPONS.smg.recoilKickDeg);
   });
 

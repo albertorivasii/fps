@@ -25,8 +25,8 @@ Targets are 150 HP (50 shield + 100 health).
 | Hipfire spread | 8° (useless unscoped) | 1.8° | 1.3° | 2.0° | 1.5° (its only cone) |
 | ADS spread | 0.3° | 0.1° | 0.3° | 0.6° | n/a |
 | Recoil climb per shot | 4° | 0.32° (3.2°/s; s21, was 0.20°) | 0.23° (3.45°/s; s21, was 0.17°) | 1.2° | 6° |
-| Recoil side wobble per shot (max, random) | 0.5° | 0.06° (s21, was 0.04°) | 0.2° (s21, was 0.07°) | 0.3° | 1.0° |
-| Recoil side sway (learnable pattern, s21) | none | right then back left, ±0.48° per magazine | none | none | none |
+| Recoil side wobble per shot (max, random) | 0.5° | **none** (s22) | **none** (s22) | 0.3° | 1.0° |
+| Recoil side pattern (fixed, learnable) | none | slow sway: right then back left, ±0.48° per magazine | fast zig-zag: left, right, left every 10 shots, ±0.48° | none | none |
 | Move speed × | 0.92 | 1.00 | 1.05 | 1.05 | 1.00 |
 
 **Design check (D190):** the AR takes 4 body shots (300 ms) to 42 m and 5 beyond, and 3 head shots (200 ms). The SMG kills in 4 body shots to 14 m (200 ms), 5 to 20 m (267 ms), 6 to 24 m (333 ms) and 7 beyond (400 ms): it wins inside 20 m, the AR from 21 m, and past 42 m (longer than any lane) they tie on paper while the SMG's spread loses. The sniper wins whenever it lands the first shot, but its 1.1 s bolt and 0.4 s ADS lose to anyone who closes the distance.
@@ -54,29 +54,29 @@ ADS works well in the browser. It feels clunky when the transition is slow or th
 - **Spread:** a random cone angle per shot from the seeded RNG (see [03](03-netcode.md)), so client and server agree.
 - **Recoil:** a fixed vertical kick per shot plus a small seeded horizontal wobble. The sim adds it to the aim of every shot (`aimAngles`), and **the camera shows the same offset** (`viewRecoil`, client `input/recoilView.ts`), so the crosshair and the sights are always where the next bullet goes. Pulling the mouse down cancels it.
 - **Recovery:** once you stop firing the view comes back down at `recoilRecoverDegPerSec`, but only by the part you did not pull down against (`WeaponState.recoilComp`). The part you did cancel is folded into your look pitch (`recoilFold`: the sim drops it from the offset and the client adds it to the look input on the same tick), so the view never sinks below where you held it. A client that ignores the fold gets plain recovery to zero.
-- **AR and SMG archetypes (s21, D222):** both kick harder than after the accuracy pass. The **AR** is the heavy, steady rifle: the biggest climb per shot (3.2°/s) and a fixed, learnable side sway (`recoilDriftDeg` −0.1°, `recoilDriftPeriodShots` 30: shot *n* of a burst also turns the aim by −0.1° × cos(2π n / 30), so a held magazine drifts right about 0.48° by shot 8, back through center around shot 15 and left after), with almost no random noise. Learn the pull (down and a little left, then right) and it holds to mid range. The **SMG** kicks less per shot but fires 900 RPM (3.45°/s) and shakes at random side to side (±0.2° per shot), which nobody can learn: it lasers up close and sprays at range.
-- **AR and SMG (accuracy pass):** recoil is the only thing to control. Aimed spread is close to nil (0.1° / 0.3°), walking and strafing cost no accuracy (`spreadMovingMult: 1`), and holding the trigger does not widen the cone (`spreadPerShotGrowth: 0`). The climb is steady (the rates above, s21); with the AR a rough pull-down that follows its sway holds over 90% of a magazine on a body at 20 m, while the SMG's random shake keeps it near 86%. They no longer recover while firing (`recoilRecoverWhileFiringFrac: 0`): the climb is just the kick. Hipfire is a fixed 1.8° / 1.3° cone.
+- **AR and SMG archetypes (s21–s22, D222–D223):** all AR and SMG recoil is a **fixed pattern, identical for every player and every magazine**: no random side movement, so it can be learned and mastered (a skill gap). Shot *n* of a held burst kicks up by `recoilKickDeg` and turns the aim sideways by `recoilDriftDeg` × cos(2π n / `recoilDriftPeriodShots`) (yaw + = left). The **AR** is the heavy, steady rifle: the biggest climb per shot (0.32°, 3.2°/s) and a slow sway (−0.1°, 30 shots): right about 0.48° by shot 8, back through center around shot 15, then left. Pull down and a little left, then ease right. The **SMG** kicks less per shot but fires 900 RPM (0.23°, 3.45°/s) and zig-zags fast (+0.3°, 10 shots): left, right, left again about every 10 shots, ±0.48°. It is harder to track; its range is limited by its 0.3° aimed spread and its damage falloff.
+- **AR and SMG (accuracy pass):** recoil is the only thing to control. Aimed spread is close to nil (0.1° / 0.3°), walking and strafing cost no accuracy (`spreadMovingMult: 1`), and holding the trigger does not widen the cone (`spreadPerShotGrowth: 0`). The climb is steady (the rates above, s21); a rough pull-down that also follows the side pattern holds over 90% of a magazine on a body at 20 m with either gun. They no longer recover while firing (`recoilRecoverWhileFiringFrac: 0`): the climb is just the kick. Hipfire is a fixed 1.8° / 1.3° cone.
 - **Other guns** (and the defaults for any new one): spread grows ×1.5 while moving and by 8% per consecutive shot up to ×1.6 (`SPREAD`). Every gun: ×1.5 in the air (s17, was ×2.5: a jump shot is viable but never beats standing still), ×0.75 crouched. Jetpack thrust (doc 07) counts as moving on the ground, not as airborne: you are as accurate flying as walking.
 - The viewmodel's own muzzle rise is cosmetic and is cut by 92% when aimed, so the sights stay on the screen centre.
 
 ## Measured accuracy (AR and SMG)
 
-From `apps/server/src/combat/accuracy.test.ts`: the share of one held magazine that lands on a standing player (real hitboxes, aim at the chest), through the real weapon sim. **Pull-down** = a steady pull at the gun's average climb rate, wrong by −30% to +30% (five players); the same player leans against the AR's learnable sway with the same error (the SMG's random shake can't be countered). **No control** = the mouse is held still. Mean of 24 spread seeds. Regenerate with `ACCURACY_OUT=<file> pnpm --filter @game/server exec vitest run src/combat/accuracy.test.ts`. The test pins the bands (s21): aimed with pull-down ≥ 97% at 10 m for both, at 20 m ≥ 90% (AR) / ≥ 80% (SMG), at 35 m ≥ 70% / ≥ 50%, and the AR ahead of the SMG at 20 and 35 m; aimed with no control 10–50% at 20 m; strafing within 3 points of standing; hipfire ≥ 90% at 10 m, the SMG ahead from the hip.
+From `apps/server/src/combat/accuracy.test.ts`: the share of one held magazine that lands on a standing player (real hitboxes, aim at the chest), through the real weapon sim. **Pull-down** = a steady pull at the gun's average climb rate, wrong by −30% to +30% (five players); the same player also follows the side pattern with the same error. **Pulls down only** = the same pull-down but ignoring the side pattern: the gap to "pattern learned" is the skill gap. **No control** = the mouse is held still. Mean of 24 spread seeds. Regenerate with `ACCURACY_OUT=<file> pnpm --filter @game/server exec vitest run src/combat/accuracy.test.ts`. The test pins the bands (s22): aimed with the pattern learned ≥ 97% at 10 m for both, at 20 m ≥ 90% (AR) / ≥ 80% (SMG), at 35 m ≥ 70% / ≥ 50%; learning the side pattern is worth ≥ 15 points at 35 m aimed for both guns, and neither gun has random side movement; aimed with no control 10–50% at 20 m; strafing within 3 points of standing; hipfire ≥ 90% at 10 m, the SMG ahead from the hip.
 
-| Weapon | Range | Aim | Pull-down, standing | Pull-down, strafing | No control, standing | No control, strafing |
-|---|---|---|---|---|---|---|
-| Assault Rifle | 10 m | ADS | 99% | 99% | 37% | 37% |
-| Assault Rifle | 20 m | ADS | 92% | 92% | 14% | 14% |
-| Assault Rifle | 35 m | ADS | 74% | 74% | 8% | 8% |
-| Assault Rifle | 10 m | hip | 93% | 93% | 28% | 28% |
-| Assault Rifle | 20 m | hip | 43% | 43% | 9% | 9% |
-| Assault Rifle | 35 m | hip | 19% | 19% | 4% | 4% |
-| SMG | 10 m | ADS | 98% | 98% | 48% | 48% |
-| SMG | 20 m | ADS | 86% | 86% | 24% | 24% |
-| SMG | 35 m | ADS | 61% | 61% | 13% | 13% |
-| SMG | 10 m | hip | 95% | 95% | 40% | 40% |
-| SMG | 20 m | hip | 62% | 62% | 14% | 14% |
-| SMG | 35 m | hip | 27% | 27% | 6% | 6% |
+| Weapon | Range | Aim | Pattern learned, standing | Pattern learned, strafing | Pulls down only, standing | No control, standing | No control, strafing |
+|---|---|---|---|---|---|---|---|
+| Assault Rifle | 10 m | ADS | 99% | 99% | 98% | 38% | 38% |
+| Assault Rifle | 20 m | ADS | 93% | 93% | 88% | 15% | 15% |
+| Assault Rifle | 35 m | ADS | 77% | 77% | 57% | 8% | 8% |
+| Assault Rifle | 10 m | hip | 93% | 93% | 89% | 28% | 28% |
+| Assault Rifle | 20 m | hip | 45% | 45% | 42% | 8% | 8% |
+| Assault Rifle | 35 m | hip | 19% | 19% | 19% | 4% | 4% |
+| SMG | 10 m | ADS | 100% | 100% | 100% | 52% | 52% |
+| SMG | 20 m | ADS | 98% | 98% | 93% | 21% | 21% |
+| SMG | 35 m | ADS | 81% | 81% | 59% | 7% | 7% |
+| SMG | 10 m | hip | 98% | 98% | 97% | 42% | 42% |
+| SMG | 20 m | hip | 67% | 67% | 64% | 14% | 14% |
+| SMG | 35 m | hip | 31% | 31% | 32% | 5% | 5% |
 
 Before this pass the same test gave, aimed at 20 m: AR 85% standing / 80% strafing with pull-down and 18% with no control; SMG 82% / 59% and 18%. Hipfire with pull-down at 10 m was 37% (AR) and 47% (SMG). Those pull-down numbers were also out of reach in play, because the camera did not show the recoil.
 
@@ -97,12 +97,12 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 | Sniper | 50 m | chest / head | 1 shot | instant / 1.10 (4.40) | same |
 | AR | 5 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 / 0.20 |
 | AR | 15 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 0.30 / 5.32 |
-| AR | 30 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 5.42 (no kill) / no kill |
+| AR | 30 m | body / head | 0.30 / 0.20 | 0.30 / 0.20 | 5.32 (5.52) / no kill |
 | AR | 50 m | body / head | 0.40 / 0.20 | 0.40 / 0.20 | no kill / no kill |
 | SMG | 5 m | body / head | 0.20 / 0.13 | 0.20 / 0.13 | 0.20 / 0.13 |
-| SMG | 15 m | body / head | 0.27 / 0.13 | 0.27 / 0.13 | 0.27 / 0.13 (3.98) |
-| SMG | 30 m | body / head | 0.40 / 0.27 | 0.40 / 0.27 | 4.05 (4.25) / 8.03 (no kill) |
-| SMG | 50 m | body / head | 0.40 / 0.27 | 0.40 / 0.67 (1.13) | 7.97 (8.23) / no kill |
+| SMG | 15 m | body / head | 0.27 / 0.13 | 0.27 / 0.13 | 0.27 (0.33) / 3.98 |
+| SMG | 30 m | body / head | 0.40 / 0.27 | 0.40 / 0.27 | 7.97 (no kill) / no kill |
+| SMG | 50 m | body / head | 0.40 / 0.27 | 0.40 / 0.67 (1.13) | no kill / no kill |
 | Pistol | 5–15 m | body / head | 0.60 / 0.45 | 0.60 / 0.45 | same |
 | Pistol | 30 m | body / head | 1.05 / 0.60 | 1.05 / 3.17 (4.82) | same |
 | Pistol | 50 m | body / head | 1.20 / 0.75 | 3.17 (3.77) / 4.52 (no kill) | same |
@@ -111,7 +111,7 @@ These numbers come from `apps/server/src/match/ttk.test.ts`. It runs the real si
 | Revolver | 30 m | body / head | instant / instant | 0.90 (2.70) / 2.70 (no kill) | same |
 | Revolver | 50 m | body / head | 0.90 / 0.90 | no kill / no kill | same |
 
-Re-measured after D190 (AR 38 falling to 85% at 70 m from 40 m, SMG 40 falling to 60% at 25 m from 12 m; 2026-12-08); AR and SMG no-control columns re-measured after the s21 recoil (2026-12-11): an uncontrolled AR now only kills reliably inside 15 m. The Revolver rows (s17, 2026-12-09) are hipfire: it can't aim, so the test's ADS input does nothing; its misses are spread, not recoil (6° of kick is gone 0.6 s later, before the hammer is back).
+Re-measured after D190 (AR 38 falling to 85% at 70 m from 40 m, SMG 40 falling to 60% at 25 m from 12 m; 2026-12-08); AR and SMG no-control columns re-measured after the s22 recoil patterns (2026-12-11): an uncontrolled AR now only kills reliably inside 15 m. The Revolver rows (s17, 2026-12-09) are hipfire: it can't aim, so the test's ADS input does nothing; its misses are spread, not recoil (6° of kick is gone 0.6 s later, before the hammer is back).
 
 **What changed with the accuracy pass (2026-12-04):** with perfect control the AR and SMG now kill at the ideal time at every range except SMG headshots at 50 m; range is limited by damage falloff, not by spread. With no control, a first body kill on a standing 150 HP target still works to about 30 m with the AR (6 shots is only 1.2° of climb) and about 15 m with the SMG; past that, and on any longer spray, the climb leaves the target.
 

@@ -206,7 +206,7 @@ export const WEAPONS = {
     moveSpeedMult: 1.0,
     // s21 archetype: a heavy, steady climb with a learnable sway (right, then back left); little noise.
     recoilKickDeg: 0.32, // s21 (was 0.2): 3.2°/s
-    recoilWobbleDeg: 0.06, // s21 (was 0.04)
+    recoilWobbleDeg: 0, // s22: no random side movement (s21 0.06): recoil is all pattern
     recoilDriftDeg: -0.1, // s21: right first, then back left; ±0.48° over a magazine
     recoilDriftPeriodShots: 30,
     recoilRecoverDegPerSec: 10,
@@ -232,9 +232,11 @@ export const WEAPONS = {
     hipSpreadDeg: 1.3, // S5 accuracy pass (was 2.5)
     adsSpreadDeg: 0.3, // was 0.65 (D101b)
     moveSpeedMult: 1.05,
-    // s21 archetype: a lighter kick per shot but 900 RPM, and a jittery, random side shake.
+    // s22 archetype: a lighter kick per shot but 900 RPM, and a fast, learnable left-right zig-zag.
     recoilKickDeg: 0.23, // s21 (was 0.17): 3.45°/s
-    recoilWobbleDeg: 0.2, // s21 (was 0.07)
+    recoilWobbleDeg: 0, // s22: no random side movement (s21 0.2)
+    recoilDriftDeg: 0.3, // s22: left first, a fast learnable zig-zag
+    recoilDriftPeriodShots: 10,
     recoilRecoverDegPerSec: 12,
     recoilRecoverWhileFiringFrac: 0, // was 0.25: the climb is now just the kick
     spreadMovingMult: 1, // walking and strafing cost no accuracy
