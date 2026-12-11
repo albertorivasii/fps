@@ -74,7 +74,8 @@ export interface WeaponRigSpec {
   kickBack: number;
   kickRise: number;
   right: HandSpec;
-  left: HandSpec;
+  /** The support hand; null = held in the right hand only (the Revolver, s23). */
+  left: HandSpec | null;
 }
 
 export const WEAPON_RIGS: Record<WeaponId, WeaponRigSpec> = {
@@ -293,7 +294,7 @@ export const WEAPON_RIGS: Record<WeaponId, WeaponRigSpec> = {
     },
   },
   // The Revolver is procedural (revolverModel.ts) and can't aim (`noAds`): it only ever sits at the
-  // hip, two-handed like the pistol. The sight numbers are nominal (the front blade over the bore).
+  // hip, held in the right hand only (s23; was two-handed like the pistol). The sight numbers are nominal (the front blade over the bore).
   // A heavy viewmodel kick: the muzzle flips up and the gun shoves back.
   revolver: {
     hipPos: [0.09, -0.15, -0.4],
@@ -314,14 +315,7 @@ export const WEAPON_RIGS: Record<WeaponId, WeaponRigSpec> = {
       halfD: 0.02,
       forearm: [0.28, -0.42, 0.86],
     },
-    left: {
-      pos: [-0.004, -0.024, 0.002],
-      up: [0, 0.9, -0.43],
-      back: [-0.75, 0.1, 0.65],
-      halfW: 0.03,
-      halfD: 0.034,
-      forearm: [-0.5, -0.45, 0.74],
-    },
+    left: null,
   },
 };
 
@@ -566,11 +560,12 @@ function buildArm(spec: HandSpec, mats: RigMaterials, side: 'left' | 'right'): T
   return arm;
 }
 
-/** Both arms, in gun space: add the group to the gun so the arms follow it through every motion. */
+/** The arms (both, or the right only), in gun space: add the group to the gun so they follow it. */
 export function buildArms(id: WeaponId, mats: RigMaterials): THREE.Group {
   const r = WEAPON_RIGS[id];
   const g = new THREE.Group();
   g.name = 'arms';
-  g.add(buildArm(r.right, mats, 'right'), buildArm(r.left, mats, 'left'));
+  g.add(buildArm(r.right, mats, 'right'));
+  if (r.left) g.add(buildArm(r.left, mats, 'left'));
   return g;
 }

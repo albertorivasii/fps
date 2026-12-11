@@ -39,8 +39,8 @@ type V3 = readonly [number, number, number];
 export interface HoldSpec {
   /** Gun origin (its grip) relative to the neck, in the aim frame: +x right, +y up, -z along the view. */
   grip: V3;
-  /** Where the left palm goes, in gun space (muzzle toward -z). */
-  support: V3;
+  /** Where the left palm goes, in gun space (muzzle toward -z); null = one-handed, the left arm hangs. */
+  support: V3 | null;
 }
 
 /** How each gun is held. Arms on this rig reach about 0.4 m, so the guns sit close to the chest. */
@@ -54,8 +54,8 @@ export const HOLDS: Record<WeaponId, HoldSpec> = {
   rocket: { grip: [0.09, -0.12, -0.17], support: [0, -0.005, -0.25] },
   // Held at the hip line, the left hand on the front grip under the wand.
   flamethrower: { grip: [0.09, -0.15, -0.17], support: [0, 0.005, -0.28] },
-  // Two-handed like the pistol (s17).
-  revolver: { grip: [0.02, -0.1, -0.34], support: [-0.03, -0.04, 0.0] },
+  // One-handed (s23; was two-handed like the pistol): the left arm hangs at the side.
+  revolver: { grip: [0.02, -0.1, -0.34], support: null },
 };
 
 const X = new THREE.Vector3(1, 0, 0);
@@ -339,6 +339,24 @@ export class AvatarPose {
     // The gun rides on the hand: its grip is the palm, whether or not the arm reached the ideal spot.
     this.rightPalm(this.gunPos);
     this.gunQuat.copy(wristRQ).multiply(tmpQ.copy(RIGHT_HAND_IN_GUN).invert());
+
+    // One-handed gun: the left arm hangs relaxed at the side, the elbow a little bent and back.
+    if (!hold.support) {
+      const reach = this.len.upperArm + this.len.lowerArm;
+      const hang = worldPos(this.bone('UpperArmL'))
+        .addScaledVector(Y, -reach * 0.93)
+        .addScaledVector(right, -0.06)
+        .addScaledVector(forward, 0.04);
+      solveLimb(
+        this.bone('UpperArmL'),
+        this.bone('LowerArmL'),
+        this.len.upperArm,
+        this.len.lowerArm,
+        hang,
+        new THREE.Vector3().copy(forward).negate().addScaledVector(right, -0.3),
+      );
+      return;
+    }
 
     // Left arm: palm to the support point on the gun (as far as the arm reaches).
     const wristLQ = new THREE.Quaternion().copy(this.gunQuat).multiply(LEFT_HAND_IN_GUN);

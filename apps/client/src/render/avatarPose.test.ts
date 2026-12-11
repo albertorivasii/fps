@@ -210,12 +210,20 @@ describe('held gun', () => {
     );
     const want = new THREE.Vector3(...HOLDS[o.weapon!].grip).applyQuaternion(aim).add(neck);
     expect(gunPos.distanceTo(want)).toBeLessThan(0.03);
-    // The left hand is on (or within a few cm of) its spot on the gun.
-    const support = soldier.gunHolder.localToWorld(new THREE.Vector3(...HOLDS[o.weapon!].support));
     const wristL = soldier.pose.bone('WristL');
     const palmL = new THREE.Vector3(0, 0.075, -0.028)
       .applyQuaternion(wristL.getWorldQuaternion(new THREE.Quaternion()))
       .add(wristL.getWorldPosition(new THREE.Vector3()));
+    const spec = HOLDS[o.weapon!].support;
+    if (!spec) {
+      // One-handed (the Revolver): the left hand hangs at the side, well below and away from the gun.
+      const shoulderL = soldier.pose.bone('UpperArmL').getWorldPosition(new THREE.Vector3());
+      expect(shoulderL.y - palmL.y).toBeGreaterThan(0.3);
+      expect(palmL.distanceTo(gunPos)).toBeGreaterThan(0.2);
+      return;
+    }
+    // The left hand is on (or within a few cm of) its spot on the gun.
+    const support = soldier.gunHolder.localToWorld(new THREE.Vector3(...spec));
     expect(palmL.distanceTo(support)).toBeLessThan(0.03);
   });
 

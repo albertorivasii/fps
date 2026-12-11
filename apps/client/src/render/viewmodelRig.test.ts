@@ -353,7 +353,7 @@ describe('viewmodel arms', () => {
       gun.traverse((o) => {
         if (o.name === 'sleeve') sleeves.push(o as THREE.Mesh);
       });
-      expect(sleeves).toHaveLength(2);
+      expect(sleeves).toHaveLength(WEAPON_RIGS[id].left ? 2 : 1); // the Revolver is one-handed
       for (const sleeve of sleeves) {
         const pos = sleeve.geometry.getAttribute('position');
         for (let i = 0; i < pos.count; i++) {
@@ -375,11 +375,24 @@ describe('viewmodel arms', () => {
     const gun = buildRig(id, 0);
     const tris = triangles(gun);
     expect(tris.some((t) => t.part === 'gun' && onScreen(project(t)))).toBe(true);
-    const [x, y] = ndcOf(gun, ...rig.left.pos);
-    expect(Math.abs(x)).toBeLessThan(1);
-    expect(Math.abs(y)).toBeLessThan(1);
+    // One-handed guns (the Revolver) have no support hand.
+    if (rig.left) {
+      const [x, y] = ndcOf(gun, ...rig.left.pos);
+      expect(Math.abs(x)).toBeLessThan(1);
+      expect(Math.abs(y)).toBeLessThan(1);
+    }
     // The hip gun leaves the center of the screen clear.
     expect(hit(tris, 0, 0)).toBeNull();
+  });
+});
+
+describe('one-handed Revolver (s23)', () => {
+  it('has a right arm only; every other gun keeps both', () => {
+    for (const id of WEAPON_IDS) {
+      const arms = buildArms(id, makeRigMaterials());
+      expect(arms.getObjectByName('arm-right'), id).toBeDefined();
+      expect(arms.getObjectByName('arm-left') !== undefined, id).toBe(id !== 'revolver');
+    }
   });
 });
 
